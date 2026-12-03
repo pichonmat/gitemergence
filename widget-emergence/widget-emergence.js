@@ -1,6 +1,6 @@
-// Widget Emergence — v0.170
-// Numéro de release : <majeure>.<build> (0.170 = release majeure 0, build 170).
-const VERSION_WIDGET = "0.170";
+// Widget Emergence — v0.171
+// Numéro de release : <majeure>.<build> (0.171 = release majeure 0, build 171).
+const VERSION_WIDGET = "0.171";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -1367,7 +1367,7 @@ let rechercheGlobaleTexte = "";
 let indexRechercheGlobale = { lignes: null, rida: null, acteurs: null, textes: new Map() };
 
 function rechercheGlobaleEstActive() {
-  return rechercheGlobaleTexte.trim().length >= RECHERCHE_GLOBALE_MIN_CAR;
+  return rechercheGlobaleTexte.trim().length >= RECHERCHE_GLOBALE_MIN_CAR || texteContientFlagRida(rechercheGlobaleTexte);
 }
 
 function valeurVersTexteRecherche(cle, valeur) {
@@ -4836,7 +4836,7 @@ const groupesActionsReplies = new Set(); // ids de demandes dont le groupe est r
 let cacheTexteDemandesActions = { lignes: null, acteurs: null, map: new Map() };
 
 function rechercheActionsEstActive() {
-  return rechercheActionsTexte.trim().length >= RECHERCHE_GLOBALE_MIN_CAR;
+  return (rechercheActionsTexte.trim().length >= RECHERCHE_GLOBALE_MIN_CAR || texteContientFlagRida(rechercheActionsTexte));
 }
 
 function texteRechercheDemandeSeule(demandeId) {
@@ -7169,11 +7169,49 @@ function majBarreFlags(textarea) {
   const cur = flagEnTete(textarea.value);
   wrap.querySelectorAll(".btn-flag-rida").forEach(b => b.classList.toggle("actif", !!cur && b.getAttribute("data-emoji") === cur.emoji));
 }
+function texteContientFlagRida(t) { t = String(t || ""); return flagsRida().some(f => t.includes(f.emoji)); }
+
+// Zones de recherche (demandes, RIDA, planning) : la liste des flags est proposée pendant la saisie ;
+// un clic ajoute (ou retire) l'émoticône dans le champ, ce qui filtre les descriptions qui la portent.
+const CHAMPS_RECHERCHE_FLAGS = ["champ-recherche-globale", "champ-recherche-actions", "planning-general"];
+let popupFlagsRecherche = null;
+function fermerPopupFlagsRecherche() { if (popupFlagsRecherche) { popupFlagsRecherche.el.remove(); popupFlagsRecherche = null; } }
+function ouvrirPopupFlagsRecherche(champ) {
+  fermerPopupFlagsRecherche();
+  const html = barreFlagsRidaHtml();
+  if (!html) return;
+  const el = document.createElement("div");
+  el.className = "popup-flags-recherche";
+  el.innerHTML = html;
+  document.body.appendChild(el);
+  const r = champ.getBoundingClientRect();
+  el.style.top = (r.bottom + 2) + "px";
+  el.style.left = Math.max(4, Math.min(r.left, window.innerWidth - el.offsetWidth - 4)) + "px";
+  popupFlagsRecherche = { el, champ };
+  majPopupFlagsRecherche();
+}
+function majPopupFlagsRecherche() {
+  if (!popupFlagsRecherche) return;
+  const { el, champ } = popupFlagsRecherche;
+  el.querySelectorAll(".btn-flag-rida").forEach(b => b.classList.toggle("actif", champ.value.includes(b.getAttribute("data-emoji"))));
+}
+document.addEventListener("focusin", (e) => { if (e.target.id && CHAMPS_RECHERCHE_FLAGS.includes(e.target.id)) ouvrirPopupFlagsRecherche(e.target); });
+document.addEventListener("focusout", (e) => { if (e.target.id && CHAMPS_RECHERCHE_FLAGS.includes(e.target.id)) setTimeout(() => { if (popupFlagsRecherche && popupFlagsRecherche.champ === e.target && document.activeElement !== e.target) fermerPopupFlagsRecherche(); }, 0); });
+document.addEventListener("input", (e) => { if (popupFlagsRecherche && e.target === popupFlagsRecherche.champ) majPopupFlagsRecherche(); });
+window.addEventListener("resize", fermerPopupFlagsRecherche);
+
 document.addEventListener("mousedown", (e) => { if (e.target.closest && e.target.closest(".btn-flag-rida")) e.preventDefault(); }); // garde le focus du champ
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest(".btn-flag-rida");
   if (!b) return;
   e.stopPropagation();
+  if (b.closest(".popup-flags-recherche")) {
+    const ch = popupFlagsRecherche.champ, em = b.getAttribute("data-emoji");
+    ch.value = ch.value.includes(em) ? ch.value.split(em).join("").replace(/\s{2,}/g, " ").trim() : (em + " " + ch.value).trim() + " ";
+    ch.dispatchEvent(new Event("input", { bubbles: true }));
+    ch.focus();
+    return;
+  }
   const wrap = b.closest(".rida-desc-wrap"), ta = wrap && wrap.querySelector("textarea");
   if (!ta) return;
   ta.value = appliquerFlagTexte(ta.value, b.getAttribute("data-emoji"));
