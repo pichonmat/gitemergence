@@ -1,6 +1,6 @@
-// Widget Emergence — v0.166
-// Numéro de release : <majeure>.<build> (0.166 = release majeure 0, build 166).
-const VERSION_WIDGET = "0.166";
+// Widget Emergence — v0.167
+// Numéro de release : <majeure>.<build> (0.167 = release majeure 0, build 167).
+const VERSION_WIDGET = "0.167";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -6391,6 +6391,7 @@ if (btnExportPdfActivite) btnExportPdfActivite.addEventListener("click", exporte
 // organisation, recherche générale, actions non terminées. Navigation semaine par semaine.
 let planningDecalage = 0; // 0 = semaine en cours
 const planningFiltres = { types: new Set(["A", "I", "D"]), porteur: "", partiePrenante: "", titre: "", organisation: "", general: "", actionsOuvertes: false };
+let planningMode = "rida"; // "rida" | "dem-passe" | "dem-dernier"
 const JOURS_COURTS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
 function datePlanningRida(r) {
@@ -6452,16 +6453,40 @@ function afficherPlanning() {
   const retenus = ridaToutes.filter(ridaPassePlanning);
   const sansDate = retenus.filter(r => !datePlanningRida(r)).length;
   const ordreType = { A: 0, D: 1, I: 2 };
+  // Mode « Demandes » : une carte par demande, placée à la date d'une de ses lignes RIDA
+  // (lignes retenues par les filtres, hors lignes automatiques).
+  const modeDemandes = planningMode !== "rida";
+  const parDemande = new Map();
+  if (modeDemandes) {
+    const dates = new Map();
+    retenus.forEach(r => {
+      const dt = datePlanningRida(r), id = idDepuisRef(r.ID2);
+      if (!dt || !id) return;
+      if (planningMode === "dem-passe" && dt > aujourdhui) return;
+      const cur = dates.get(id);
+      if (!cur || dt > cur.dt) dates.set(id, { dt, r });
+    });
+    dates.forEach((v, id) => parDemande.set(id, v));
+  }
   let total = 0;
   let html = "";
   for (let i = 0; i < 7; i++) {
     const jour = lundi + i * 24 * 3600;
-    const items = retenus.filter(r => datePlanningRida(r) === jour)
+    const demJour = modeDemandes ? [...parDemande.entries()].filter(([, v]) => v.dt === jour).map(([id, v]) => ({ id, r: v.r })).sort((a, b) => a.id - b.id) : [];
+    const items = modeDemandes ? demJour : retenus.filter(r => datePlanningRida(r) === jour)
       .sort((a, b) => (a.Fait_le ? 1 : 0) - (b.Fait_le ? 1 : 0) || (ordreType[a.RIDA] ?? 9) - (ordreType[b.RIDA] ?? 9) || String(nomDemandeParId2(a.ID2).titre).localeCompare(String(nomDemandeParId2(b.ID2).titre)));
     total += items.length;
     html += "<div class='planning-jour" + (jour === aujourdhui ? " planning-aujourdhui" : "") + (i >= 5 ? " planning-weekend" : "") + "'>" +
       "<div class='planning-jour-entete'>" + JOURS_COURTS[i] + " " + formaterDate(jour).slice(0, 5) + (items.length ? " <span class='planning-nb'>" + items.length + "</span>" : "") + "</div>" +
-      (items.length ? items.map(r => {
+      (items.length && modeDemandes ? items.map(({ id, r }) => {
+        const d = nomDemandeParId2(r.ID2);
+        const sp = String(d.sponsor || "").trim();
+        return "<div class='planning-carte planning-carte-demande' data-demande-id='" + id + "' title=\"" + escapeHtml((d.titre || "") + "\nDernier RIDA : " + (LIBELLES_TYPE_RIDA[r.RIDA] || "") + " — " + (r.Description || "")) + "\">" +
+          "<div class='planning-carte-tete'><span class='planning-carte-type'>" + escapeHtml(d.statut || "—") + "</span></div>" +
+          "<div class='planning-carte-titre'><b>" + escapeHtml(d.titre || "—") + "</b>" + (sp ? " <span class='planning-carte-sponsor'>(" + escapeHtml(sp) + ")</span>" : "") + "</div>" +
+          "<div class='planning-carte-desc'>" + escapeHtml((LIBELLES_TYPE_RIDA[r.RIDA] || "") + " : " + (r.Description || "(sans description)")) + "</div>" +
+          (r.Porteur ? "<div class='planning-carte-porteur'>" + escapeHtml(r.Porteur) + "</div>" : "") + "</div>";
+      }).join("") : items.length ? items.map(r => {
         const d = nomDemandeParId2(r.ID2);
         const fait = !!r.Fait_le && r.RIDA !== "I";
         const sponsorDemande = String(d.sponsor || "").trim();
@@ -6476,7 +6501,7 @@ function afficherPlanning() {
   }
   grille.innerHTML = html;
   const nb = document.getElementById("planning-compteur");
-  if (nb) nb.textContent = total + " élément" + (total > 1 ? "s" : "") + " cette semaine" + (sansDate ? " · " + sansDate + " sans date (non affiché" + (sansDate > 1 ? "s" : "") + ")" : "");
+  if (nb) nb.textContent = total + (modeDemandes ? " demande" : " élément") + (total > 1 ? "s" : "") + " cette semaine" + (modeDemandes ? "" : sansDate ? " · " + sansDate + " sans date (non affiché" + (sansDate > 1 ? "s" : "") + ")" : "");
   grille.querySelectorAll(".planning-carte[data-demande-id]").forEach(el => el.addEventListener("click", () => {
     const id = parseInt(el.getAttribute("data-demande-id"), 10);
     if (!id) return;
@@ -6491,6 +6516,7 @@ function afficherPlanning() {
   $("planning-precedente").addEventListener("click", () => { planningDecalage--; afficherPlanning(); });
   $("planning-suivante").addEventListener("click", () => { planningDecalage++; afficherPlanning(); });
   $("planning-aujourdhui").addEventListener("click", () => { planningDecalage = 0; afficherPlanning(); });
+  $("planning-mode").addEventListener("change", (e) => { planningMode = e.target.value; afficherPlanning(); });
   document.querySelectorAll(".planning-type-chk").forEach(cb => cb.addEventListener("change", () => {
     if (cb.checked) planningFiltres.types.add(cb.value); else planningFiltres.types.delete(cb.value);
     afficherPlanning();
