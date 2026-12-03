@@ -1,6 +1,6 @@
-// Widget Emergence — v0.167
-// Numéro de release : <majeure>.<build> (0.167 = release majeure 0, build 167).
-const VERSION_WIDGET = "0.167";
+// Widget Emergence — v0.168
+// Numéro de release : <majeure>.<build> (0.168 = release majeure 0, build 168).
+const VERSION_WIDGET = "0.168";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -6406,6 +6406,12 @@ function nomsPartiesPrenantesDemande(demandeId) {
   return nettoyerIdsActeurs(refListVersIds(l.Parties_prenantes_concernees).map(Number)).map(nomActeurParId);
 }
 
+// En-tête des vignettes du planning : organisation (visible), puis sponsor dessous.
+function enteteOrgSponsor(d) {
+  const org = String(d.organisation || "").trim(), sp = String(d.sponsor || "").trim();
+  return (org ? "<div class='planning-carte-org'>" + escapeHtml(org) + "</div>" : "") + (sp ? "<div class='planning-carte-sponsor'>" + escapeHtml(sp) + "</div>" : "");
+}
+
 function ridaPassePlanning(r) {
   const f = planningFiltres;
   if (estLigneJournalAuto(r)) return false;
@@ -6480,21 +6486,21 @@ function afficherPlanning() {
       "<div class='planning-jour-entete'>" + JOURS_COURTS[i] + " " + formaterDate(jour).slice(0, 5) + (items.length ? " <span class='planning-nb'>" + items.length + "</span>" : "") + "</div>" +
       (items.length && modeDemandes ? items.map(({ id, r }) => {
         const d = nomDemandeParId2(r.ID2);
-        const sp = String(d.sponsor || "").trim();
         return "<div class='planning-carte planning-carte-demande' data-demande-id='" + id + "' title=\"" + escapeHtml((d.titre || "") + "\nDernier RIDA : " + (LIBELLES_TYPE_RIDA[r.RIDA] || "") + " — " + (r.Description || "")) + "\">" +
+          enteteOrgSponsor(d) +
           "<div class='planning-carte-tete'><span class='planning-carte-type'>" + escapeHtml(d.statut || "—") + "</span></div>" +
-          "<div class='planning-carte-titre'><b>" + escapeHtml(d.titre || "—") + "</b>" + (sp ? " <span class='planning-carte-sponsor'>(" + escapeHtml(sp) + ")</span>" : "") + "</div>" +
+          "<div class='planning-carte-titre'><b>" + escapeHtml(d.titre || "—") + "</b></div>" +
           "<div class='planning-carte-desc'>" + escapeHtml((LIBELLES_TYPE_RIDA[r.RIDA] || "") + " : " + (r.Description || "(sans description)")) + "</div>" +
           (r.Porteur ? "<div class='planning-carte-porteur'>" + escapeHtml(r.Porteur) + "</div>" : "") + "</div>";
       }).join("") : items.length ? items.map(r => {
         const d = nomDemandeParId2(r.ID2);
         const fait = !!r.Fait_le && r.RIDA !== "I";
-        const sponsorDemande = String(d.sponsor || "").trim();
         return "<div class='planning-carte planning-type-" + escapeHtml(r.RIDA || "") + (fait ? " planning-fait" : "") + "' data-demande-id='" + (d.id || "") + "' title=\"" + escapeHtml((LIBELLES_TYPE_RIDA[r.RIDA] || "") + " — " + (d.titre || "") + (r.Porteur ? " — " + r.Porteur : "") + "\n" + (r.Description || "")) + "\">" +
+          enteteOrgSponsor(d) +
           "<div class='planning-carte-tete'><span class='planning-carte-type'>" + escapeHtml(LIBELLES_TYPE_RIDA[r.RIDA] || r.RIDA || "—") + "</span>" + (fait ? "<span class='planning-carte-ok'>✓ fait</span>" : "") + "</div>" +
           // 2e ligne : titre de la demande (petit, gras) suivi du sponsor entre parenthèses ;
           // dernière ligne : porteur de la ligne RIDA.
-          "<div class='planning-carte-titre'><b>" + escapeHtml(d.titre || "—") + "</b>" + (sponsorDemande ? " <span class='planning-carte-sponsor'>(" + escapeHtml(sponsorDemande) + ")</span>" : "") + "</div>" +
+          "<div class='planning-carte-titre'><b>" + escapeHtml(d.titre || "—") + "</b></div>" +
           "<div class='planning-carte-desc'>" + escapeHtml(r.Description || "(sans description)") + "</div>" +
           (r.Porteur ? "<div class='planning-carte-porteur'>" + escapeHtml(r.Porteur) + "</div>" : "") + "</div>";
       }).join("") : "<div class='planning-vide'>—</div>") + "</div>";

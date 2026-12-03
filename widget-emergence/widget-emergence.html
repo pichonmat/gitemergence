@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.167 -->
+<!-- Widget Emergence — v0.168 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -620,7 +620,8 @@
   .planning-carte-desc { margin: 2px 0; word-break: break-word; max-height: 5.2em; overflow: hidden; }
   .planning-carte-titre { font-size: calc(10px * var(--echelle-texte)); line-height: 1.25; color: #374151; }
   .planning-carte-titre b { font-weight: 700; }
-  .planning-carte-sponsor { font-weight: 400; color: #6b7280; font-size: calc(8px * var(--echelle-texte)); }
+  .planning-carte-sponsor { font-weight: 400; color: #6b7280; font-size: calc(9px * var(--echelle-texte)); line-height: 1.2; }
+  .planning-carte-org { font-weight: 700; color: #1a3a6b; font-size: calc(11px * var(--echelle-texte)); line-height: 1.2; text-transform: uppercase; letter-spacing: .02em; }
   .planning-carte-porteur { color: #6b7280; font-size: calc(8px * var(--echelle-texte)); margin-top: 2px; }
   .planning-fait { opacity: 0.6; } .planning-fait .planning-carte-desc { text-decoration: line-through; }
   /* --- Onglet IA --- */
@@ -667,7 +668,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.167) */
+  /* Mouvements de la semaine (v0.168) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -873,7 +874,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.167) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.168) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }
