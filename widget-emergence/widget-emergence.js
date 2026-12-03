@@ -1,6 +1,6 @@
-// Widget Emergence — v0.169
-// Numéro de release : <majeure>.<build> (0.169 = release majeure 0, build 169).
-const VERSION_WIDGET = "0.169";
+// Widget Emergence — v0.170
+// Numéro de release : <majeure>.<build> (0.170 = release majeure 0, build 170).
+const VERSION_WIDGET = "0.170";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -2888,6 +2888,26 @@ function ajusterHauteurTextarea(textarea) {
   textarea.style.height = nouvelleHauteur + "px";
 }
 
+// Cellules de la fiche RIDA (type, dates, description) : texte en lecture, zone d'édition seulement au clic (v0.170).
+document.addEventListener("click", (e) => {
+  const td = e.target.closest && e.target.closest(".tableau-rida-editable td.rida-cell-edit");
+  if (!td || td.classList.contains("rida-cell-fixe") || td.classList.contains("editing")) return;
+  td.classList.add("editing");
+  const champ = td.querySelector("textarea, select, input");
+  if (!champ) return;
+  const ta = td.querySelector("textarea");
+  if (ta) { ajusterHauteurTextarea(ta); majBarreFlags(ta); }
+  champ.focus();
+  if (ta) ta.setSelectionRange(ta.value.length, ta.value.length);
+  else if (champ.tagName === "SELECT") { try { champ.showPicker(); } catch (err) { /* non supporté */ } }
+});
+document.addEventListener("focusout", (e) => {
+  const td = e.target.closest && e.target.closest(".tableau-rida-editable td.rida-cell-edit.editing");
+  if (!td) return;
+  if (e.relatedTarget && td.contains(e.relatedTarget)) return;
+  setTimeout(() => { if (td.isConnected && !td.contains(document.activeElement)) td.classList.remove("editing"); }, 0);
+});
+
 function genererLigneRidaEditable(r) {
   if (estLigneChangementEtat(r)) return genererLigneRidaVerrouillee(r);
   // Pour une ligne RIDA de type "I" (Information), "Fait le" suit toujours "Pour le" : le champ
@@ -2895,20 +2915,20 @@ function genererLigneRidaEditable(r) {
   const estInformation = r.RIDA === "I";
   const valeurFaitLe = estInformation ? r.Pour_le : r.Fait_le;
   return "<tr data-rida-id='" + r.id + "'>" +
-    "<td><select class='rida-input' data-field='RIDA'>" + optionsRidaTypeHtml(r.RIDA) + "</select></td>" +
+    "<td class='rida-cell-edit' title='Cliquer pour modifier'><span class='rida-aff'>" + escapeHtml(r.RIDA || "—") + "</span><div class='rida-editeur'><select class='rida-input' data-field='RIDA'>" + optionsRidaTypeHtml(r.RIDA) + "</select></div></td>" +
     "<td>" + genererCelluleRidaPorteurHtml(r) + "</td>" +
     "<td class='rida-impliques'>" + boutonParticipantsRidaHtml(r) + "</td>" +
-    "<td><div class='champ-avec-effacer'>" +
+    "<td class='rida-cell-edit' title='Cliquer pour modifier'><span class='rida-aff'>" + escapeHtml(r.Pour_le ? formaterDate(r.Pour_le) : "—") + "</span><div class='rida-editeur'><div class='champ-avec-effacer'>" +
     "<input type='date' class='rida-input' data-field='Pour_le' value=\"" + dateEpochVersInput(r.Pour_le) + "\">" +
     "<button type='button' class='btn-effacer-date-rida' data-field='Pour_le' title='Effacer la date'>✕</button>" +
-    "</div></td>" +
-    "<td><div class='champ-avec-effacer'>" +
+    "</div></div></td>" +
+    "<td class='rida-cell-edit" + (estInformation ? " rida-cell-fixe" : "") + "' title='" + (estInformation ? "Pour un RIDA de type I, Fait le est automatiquement aligné sur Pour le" : "Cliquer pour modifier") + "'><span class='rida-aff'>" + escapeHtml(valeurFaitLe ? formaterDate(valeurFaitLe) : "—") + "</span><div class='rida-editeur'><div class='champ-avec-effacer'>" +
     "<input type='date' class='rida-input rida-fait-le' data-field='Fait_le' value=\"" + dateEpochVersInput(valeurFaitLe) + "\"" +
     (estInformation ? " disabled title='Pour un RIDA de type I, Fait le est automatiquement aligné sur Pour le'" : "") + ">" +
     (estInformation ? "" : "<button type='button' class='btn-effacer-date-rida' data-field='Fait_le' title='Effacer la date'>✕</button>") +
-    "</div></td>" +
+    "</div></div></td>" +
     "<td class='rida-date-modif'>" + escapeHtml(formaterDateModifRida(r)) + "</td>" +
-    "<td><div class='rida-desc-wrap'>" + barreFlagsRidaHtml() + "<textarea class='rida-input rida-description' data-field='Description'>" + escapeHtml(r.Description) + "</textarea></div></td>" +
+    "<td class='rida-cell-edit' title='Cliquer pour modifier'><span class='rida-aff rida-aff-desc'>" + (r.Description ? escapeHtml(r.Description) : "<i class='rida-aff-vide'>(sans description)</i>") + "</span><div class='rida-editeur'><div class='rida-desc-wrap'>" + barreFlagsRidaHtml() + "<textarea class='rida-input rida-description' data-field='Description'>" + escapeHtml(r.Description) + "</textarea></div></div></td>" +
     "<td class='rida-actions'>" +
     "<button class='btn-rida-delete' type='button' title='Supprimer cette ligne'>🗑</button>" +
     "</td>" +
