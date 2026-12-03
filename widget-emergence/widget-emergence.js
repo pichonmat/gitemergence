@@ -1,6 +1,6 @@
-// Widget Emergence — v0.163
-// Numéro de release : <majeure>.<build> (0.163 = release majeure 0, build 163).
-const VERSION_WIDGET = "0.163";
+// Widget Emergence — v0.164
+// Numéro de release : <majeure>.<build> (0.164 = release majeure 0, build 164).
+const VERSION_WIDGET = "0.164";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -383,7 +383,7 @@ function appliquerPorteurParDefaut(actions) {
   return actions;
 }
 
-// --- Journal des changements d'état (v0.163) ---
+// --- Journal des changements d'état (v0.164) ---
 // Chaque changement de Statut d'une demande ajoute une ligne RIDA « Changement d'état : XXX → YYY » (type I, datée
 // d'aujourd'hui, non modifiable mais supprimable depuis le widget). Toujours actif, quel que soit le réglage du
 // journal des modifications. Le Reporting « Cette semaine » s'appuie sur ces lignes pour afficher les mouvements.
@@ -513,7 +513,7 @@ const ANCIENS_LIBELLES_STATUT = {
   "5 - Transférer": "En cours de transfert", "6 - En attente": "Accompagnement", "7 - Clôturer": "Clôturer",
   "1- En cours": "Accompagnement", "2- En attente": "Accompagnement", "3- Clôturé": "Clôturer",
   "4- Transféré": "En cours de transfert", "5- A qualifier": "Qualifier", "9 - A qualifier": "Qualifier",
-  // v0.163 : statuts supprimés (relus comme les nouveaux jusqu'à la migration des données)
+  // v0.164 : statuts supprimés (relus comme les nouveaux jusqu'à la migration des données)
   "Roadmap produit": "Nouveau", "Initialisation projet": "Nouveau", "Recherche cause racine": "Qualifier"
 };
 function normaliserStatut(statut) {
@@ -607,13 +607,14 @@ let largeursColonnes = {
   "Ref_Emergence": 90,
   "Typologie_de_la_demande": 150,
   "Tag": 130,
+  "Offres_Services": 150,
   "Parties_prenantes_concernees": 200,
   "Action_ouverte": 110
 };
 
 const ORDRE_COLONNES = [
   "Ppt", "Ref_Emergence", "Priorite", "Statut", "Date_de_derniere_modification", "Activite_rida", "Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation", "Sponsor", "Porteurs",
-  "Titre", "Ref_BRM", "Typologie_de_la_demande", "Tag", "Parties_prenantes_concernees", "Action_ouverte"
+  "Titre", "Ref_BRM", "Typologie_de_la_demande", "Tag", "Offres_Services", "Parties_prenantes_concernees", "Action_ouverte"
 ];
 
 // Ordre d'affichage des colonnes de la liste : modifiable en faisant glisser les en-têtes, mémorisé
@@ -644,7 +645,7 @@ function sauvegarderOrdreColonnes() {
 // Référence BRM (colonne texte facultative de la table Emergence, libellé « Ref BRM ») : lue sous
 // son identifiant Grist quel qu'il soit (Ref_BRM, RefBRM, ref_brm...) ; chaîne vide si la colonne
 // n'existe pas ou n'est pas renseignée.
-// Référence d'une demande (v0.163) : « EMG- » + id de ligne Grist sur 4 chiffres (ex. EMG-0123). Calculée ici à partir de
+// Référence d'une demande (v0.164) : « EMG- » + id de ligne Grist sur 4 chiffres (ex. EMG-0123). Calculée ici à partir de
 // l'id, comme la colonne formule Emergence.Ref_Emergence créée par l'outil de migration ("EMG-%04d" % $id) : le widget
 // n'a donc pas besoin que cette colonne existe. La référence est réversible (EMG-0123 ↔ ligne 123).
 const PREFIXE_REF_DEMANDE = "EMG-";
@@ -697,6 +698,7 @@ const LIBELLES_COLONNES = {
   "Ref_Emergence": "Réf.",
   "Typologie_de_la_demande": "Typologie de la demande",
   "Tag": "Tag",
+  "Offres_Services": "Offres & Services",
   "Parties_prenantes_concernees": "Parties prenantes",
   "Action_ouverte": "RIDA"
 };
@@ -802,7 +804,7 @@ let ridaToutes = [];
 let colonneTri = "Date_de_soumission";
 let sensTri = "desc";
 let ligneSelectionneeId = null;
-let triRidaColonne = "Pour_le"; // v0.163 : tri chronologique par défaut (messages des BAL inclus)
+let triRidaColonne = "Pour_le"; // v0.164 : tri chronologique par défaut (messages des BAL inclus)
 let triRidaSens = "asc";
 let masquerZoneListe = function () {}; // réassignée par initRedimensionnementListe
 let dernierClicId = null;
@@ -811,7 +813,8 @@ const DELAI_DOUBLE_CLIC_MS = 400;
 let timerEditionListe = null; // édition en place différée : annulée si un double clic suit
 let filtrePrioriteSelection = new Set();      // vide = toutes les priorités (valeur "" = sans priorité)
 let filtreTypologieSelection = new Set();    // vide = toutes les typologies
-let filtreTagSelection = new Set();          // vide = tous les tags (v0.163)
+let filtreOsSelection = new Set();           // vide = toutes les offres & services (v0.164)
+let filtreTagSelection = new Set();          // vide = tous les tags (v0.164)
 let filtreOrganisationSelection = new Set(); // vide = toutes les organisations
 let filtreSponsorTexte = "";          // recherche libre dans le Sponsor
 let filtrePorteurTexte = "";          // recherche libre dans le(s) Porteur(s)
@@ -845,7 +848,7 @@ grist.onRecords(async function (records) {
   }
 });
 
-// Lien direct (v0.163) : un lien Grist « …#a1.sX.r123 » place le curseur sur la ligne 123 ; on ouvre alors sa fiche.
+// Lien direct (v0.164) : un lien Grist « …#a1.sX.r123 » place le curseur sur la ligne 123 ; on ouvre alors sa fiche.
 // Au tout premier signal, le curseur par défaut (première ligne de la vue) n'est pas considéré comme un lien.
 function ouvrirDepuisCurseurGrist(id) {
   if (!id || id === ligneSelectionneeId) return;
@@ -1463,6 +1466,7 @@ function appliquerFiltres(lignes) {
     if (filtrePrioriteSelection.size > 0 && !filtrePrioriteSelection.has(l.Priorite || "")) return false;
     if (filtreTypologieSelection.size > 0 && !typologiesDeLigne(l).some(t => filtreTypologieSelection.has(t))) return false;
     if (filtreTagSelection.size > 0 && !tagsDeLigne(l).some(t => filtreTagSelection.has(t))) return false;
+    if (filtreOsSelection.size > 0 && !osDeLigne(l).some(t => filtreOsSelection.has(t))) return false;
     if (filtreOrganisationSelection.size > 0 && !filtreOrganisationSelection.has(l.Organisation)) return false;
     if (filtreSponsorTexte) {
       if (normaliserTexteRecherche(nomActeurParId(l.Sponsor)).indexOf(normaliserTexteRecherche(filtreSponsorTexte)) === -1) return false;
@@ -1564,6 +1568,7 @@ function filtreListeColonneEstActif(champ) {
   if (champ === "priorite") return filtrePrioriteSelection.size > 0;
   if (champ === "typologie") return filtreTypologieSelection.size > 0;
   if (champ === "tag") return filtreTagSelection.size > 0;
+  if (champ === "os") return filtreOsSelection.size > 0;
   if (champ === "organisation") return filtreOrganisationSelection.size > 0;
   if (champ === "sponsor") return !!filtreSponsorTexte;
   if (champ === "porteur") return !!filtrePorteurTexte;
@@ -1587,6 +1592,7 @@ function effacerFiltreListeColonne(champ) {
   else if (champ === "priorite") filtrePrioriteSelection.clear();
   else if (champ === "typologie") filtreTypologieSelection.clear();
   else if (champ === "tag") filtreTagSelection.clear();
+  else if (champ === "os") filtreOsSelection.clear();
   else if (champ === "organisation") filtreOrganisationSelection.clear();
   else if (champ === "sponsor") filtreSponsorTexte = "";
   else if (champ === "porteur") filtrePorteurTexte = "";
@@ -1690,6 +1696,14 @@ function construireContenuPopupFiltreListeColonne(champ) {
     return valeurs.map(v =>
       "<label><input type='checkbox' class='case-filtre-liste-tag' value=\"" + escapeHtml(v) + "\"" +
       (filtreTagSelection.has(v) ? " checked" : "") + ">" + escapeHtml(v) + "</label>"
+    ).join("");
+  }
+  if (champ === "os") {
+    const valeurs = valeursConnuesListe(LISTES_CONFIGURABLES.os).sort((a, b) => a.localeCompare(b, "fr"));
+    if (valeurs.length === 0) return "<span style='font-size:12px;color:#888;'>Aucune offre ni service</span>";
+    return valeurs.map(v =>
+      "<label><input type='checkbox' class='case-filtre-liste-os' value=\"" + escapeHtml(v) + "\"" +
+      (filtreOsSelection.has(v) ? " checked" : "") + ">" + escapeHtml(v) + "</label>"
     ).join("");
   }
   if (champ === "organisation") {
@@ -1814,6 +1828,14 @@ function ouvrirPopupFiltreListeColonne(th, icone) {
       mettreAJourIconesFiltreListe();
     });
   });
+  popup.querySelectorAll(".case-filtre-liste-os").forEach(cb => {
+    cb.addEventListener("change", () => {
+      if (cb.checked) filtreOsSelection.add(cb.value);
+      else filtreOsSelection.delete(cb.value);
+      afficherListe();
+      mettreAJourIconesFiltreListe();
+    });
+  });
   popup.querySelectorAll(".case-filtre-liste-tag").forEach(cb => {
     cb.addEventListener("change", () => {
       if (cb.checked) filtreTagSelection.add(cb.value);
@@ -1870,6 +1892,7 @@ document.getElementById("btn-reset-filtres").addEventListener("click", () => {
   filtrePrioriteSelection = new Set();
   filtreTypologieSelection = new Set();
   filtreTagSelection = new Set();
+  filtreOsSelection = new Set();
   filtreOrganisationSelection = new Set();
   filtreSponsorTexte = "";
   filtrePorteurTexte = "";
@@ -1979,6 +2002,10 @@ function trierLignes(lignes) {
     if (colonneTri === COLONNE_TAG) {
       vA = tagsDeLigne(a).join(", ");
       vB = tagsDeLigne(b).join(", ");
+    }
+    if (colonneTri === COLONNE_OS) {
+      vA = osDeLigne(a).join(", ");
+      vB = osDeLigne(b).join(", ");
     }
     if (colonneTri === "Statut") {
       vA = rangStatut(a.Statut);
@@ -2142,6 +2169,7 @@ function afficherListe() {
       "<td class='cellule-ref-brm-editable' title=\"" + escapeHtml(refBrm(ligne)) + (cleRefBrm(ligne) ? " (cliquer pour modifier)" : "") + "\">" + (escapeHtml(refBrm(ligne)) || "—") + "</td>" +
       "<td class='cellule-liste-editable' data-edit='typologie' title=\"" + escapeHtml(typologiesDeLigne(ligne).join(", ")) + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (escapeHtml(typologiesDeLigne(ligne).join(", ")) || "—") + "</span></td>" +
       "<td class='cellule-liste-editable' data-edit='tag' title=\"" + escapeHtml(tagsDeLigne(ligne).join(", ")) + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (escapeHtml(tagsDeLigne(ligne).join(", ")) || "—") + "</span></td>" +
+      "<td class='cellule-liste-editable' data-edit='os' title=\"" + escapeHtml(osDeLigne(ligne).join(", ")) + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (escapeHtml(osDeLigne(ligne).join(", ")) || "—") + "</span></td>" +
       "<td class='cellule-liste-editable' data-edit='pp' title=\"" + escapeHtml(partiesPrenantesTexte) + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (escapeHtml(partiesPrenantesTexte) || "—") + "</span></td>" +
       "<td>" + celluleRida + "</td>" +
       "</tr>";
@@ -2379,6 +2407,7 @@ function activerEditionCellulesListe(corps) {
       if (type === "pp") { ouvrirPopupPartiesPrenantesListe(td, ligneId); return; }
       if (type === "typologie") { ouvrirPopupTypologie(td, ligneId); return; }
       if (type === "tag") { ouvrirPopupTags(td, ligneId); return; }
+      if (type === "os") { ouvrirPopupOs(td, ligneId); return; }
       let champ, valeurInitiale, element;
       let termine = false;
       const finir = (valeurEnregistree, aChange) => {
@@ -3076,6 +3105,13 @@ function afficherFiche(ligne) {
     "</span><button type='button' id='btn-tag' class='btn-ajout-replie" + (tagsLigne.length ? "" : " champ-vide") + "' title='Choisir les tags'>" +
     (tagsLigne.length ? "+" : "+ Tag") + "</button>";
 
+  const osLigne = osDeLigne(ligne);
+  const osChampHtml = "<span class='chips-conteneur chips-os'>" +
+    osLigne.map(t => "<span class='chip chip-os' title=\"" + escapeHtml(t) + "\"><span class='chip-texte'>" + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
+      "<button class='chip-retirer' type='button' data-os=\"" + escapeHtml(t) + "\" title='Retirer'>×</button></span>").join("") +
+    "</span><button type='button' id='btn-os' class='btn-ajout-replie" + (osLigne.length ? "" : " champ-vide") + "' title='Choisir les offres et services'>" +
+    (osLigne.length ? "+" : "+ Offres & Services") + "</button>";
+
   conteneur.innerHTML = `
     <div class="bandeau bandeau-compact">
       <div class="bandeau-ligne bandeau-ligne-titre">
@@ -3138,6 +3174,10 @@ function afficherFiche(ligne) {
         <div class="champ-editable-inline champ-tag">
           <span class="champ-label">Tag</span>
           ${tagChampHtml}
+        </div>
+        <div class="champ-editable-inline champ-tag champ-os">
+          <span class="champ-label">Offres &amp; Services</span>
+          ${osChampHtml}
         </div>
         <div class="champ-editable-inline champ-typologie">
           <span class="champ-label">Typologie</span>
@@ -3398,6 +3438,13 @@ function afficherFiche(ligne) {
   conteneur.querySelectorAll(".chip-tag .chip-retirer").forEach(b => b.addEventListener("click", () => {
     const t = b.getAttribute("data-tag");
     enregistrerTags(ligne.id, tagsDeLigne(ligne).filter(x => x !== t));
+  }));
+
+  // --- Édition des Offres & Services (liste gérée dans les paramètres, retrait par ×) ---
+  conteneur.querySelector("#btn-os").addEventListener("click", (e) => ouvrirPopupOs(e.currentTarget, ligne.id));
+  conteneur.querySelectorAll(".chip-os .chip-retirer").forEach(b => b.addEventListener("click", () => {
+    const t = b.getAttribute("data-os");
+    enregistrerOs(ligne.id, osDeLigne(ligne).filter(x => x !== t));
   }));
 
   // --- Édition des dates de soumission et de clôture (sauvegarde immédiate au changement) ---
@@ -3840,7 +3887,7 @@ document.getElementById("btn-ajouter-acteur-gestion").addEventListener("click", 
   ouvrirModaleActeur("gestion-acteurs", "");
 });
 
-// ===== Import / export CSV des contacts (v0.163) =====
+// ===== Import / export CSV des contacts (v0.164) =====
 // Format compatible avec le fichier annuaire SDID :
 // « Prénom;Nom;Nom affiché;Email;Email 2;Tél. bureau;Mobile;Organisation;Fonction;Notes;Divers 1;Divers 2;Divers 3;Divers 4 »
 // (séparateur « ; », première ligne = en-têtes). « Divers 1..4 » reçoit à l'export les demandes liées au contact
@@ -5306,7 +5353,7 @@ document.getElementById("tag-planning").addEventListener("click", () => basculer
 document.getElementById("tag-ia").addEventListener("click", () => basculerVue("ia"));
 document.getElementById("tag-messages").addEventListener("click", () => basculerVue("messages"));
 
-// --- Reporting : 3 sous-onglets (v0.163) ---
+// --- Reporting : 3 sous-onglets (v0.164) ---
 // « Cette semaine » = reporting hebdomadaire ; « Aujourd'hui » = situation à date (statuts, porteurs, kanbans) ;
 // « Évolution » = évolution dans le temps (actions par semaine, délais de traitement). L'ancien onglet Activité est absorbé.
 let sousOngletReporting = "aujourdhui";
@@ -5588,7 +5635,7 @@ function construireGraphiqueBarresEmpileesSemaines(categories, semaines, faites,
   return { svg, xAujourdhui, largeurTotale: largeur };
 }
 
-// Parcours d'une demande (v0.163) : plan de métro. Ligne Émergence (statuts + jalons datés, nombre de demandes par statut),
+// Parcours d'une demande (v0.164) : plan de métro. Ligne Émergence (statuts + jalons datés, nombre de demandes par statut),
 // ligne BRM (entrants → Arbitrage → suivi hebdo en Compil, avec un point par semaine) et ligne Autres offres DTNUM.
 // Coordonnées : 1 unité = 1/100 de pouce de la maquette (viewBox 1333 x 740).
 function construireParcoursStatuts(statuts, comptages) {
@@ -5718,7 +5765,7 @@ function ligneCorrespondFiltreKanban(l) {
   }
   return true;
 }
-// Repli des kanban (v0.163) : seul le bandeau des colonnes (titre + compteur) reste visible.
+// Repli des kanban (v0.164) : seul le bandeau des colonnes (titre + compteur) reste visible.
 const kanbansReplies = new Set(["kanban-activite", "kanban-jalons"]);   // repliés par défaut
 function appliquerReplisKanban() {
   document.querySelectorAll(".btn-repli-kanban").forEach(b => {
@@ -5845,7 +5892,7 @@ function construireKanban() {
   }).join("");
 }
 
-// ===== Kanban par jalons (v0.163) =====
+// ===== Kanban par jalons (v0.164) =====
 // Une demande = UNE colonne : celle du jalon le plus avancé atteint (Entrée → Go/NoGo → 1er atelier → MVP réalisée).
 // Mêmes filtres que le kanban par statut. Sous chaque titre : durée moyenne / min / max (jours ouvrés) pour atteindre le
 // jalon depuis le précédent, sur les demandes du périmètre ayant les deux dates (dates incohérentes ignorées).
@@ -6280,7 +6327,7 @@ function telechargerBlob(blob, nomFichier) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ===== Export CSV de la liste des demandes (v0.163) =====
+// ===== Export CSV de la liste des demandes (v0.164) =====
 // Colonnes = colonnes affichées (dans l'ordre courant), lignes = demandes filtrées, dans l'ordre du tri.
 // Séparateur « ; » + BOM UTF-8 pour une ouverture directe dans Excel français. Dates sans heure.
 function echapperCsv(v) {
@@ -6305,6 +6352,7 @@ function valeurCsvColonne(ligne, col) {
     case "Ref_Emergence": return refDemande(ligne.id);
     case "Typologie_de_la_demande": return typologiesDeLigne(ligne).join(", ");
     case "Tag": return tagsDeLigne(ligne).join(", ");
+    case "Offres_Services": return osDeLigne(ligne).join(", ");
     case "Parties_prenantes_concernees": return nomActeur(ligne.Parties_prenantes_concernees) || "";
     case "Action_ouverte": {
       const r = ridaAAfficherDansListe(ligne.id);
@@ -6558,7 +6606,7 @@ function htmlGroupesReporting(groupes, cleDate, libelleDate) {
   }).join("");
 }
 
-// --- Mouvements de la semaine (v0.163) : kanban, une demande par ligne ---
+// --- Mouvements de la semaine (v0.164) : kanban, une demande par ligne ---
 // Fenêtre : 1 semaine, 3 semaines ou 1 mois (30 jours) se terminant aujourd'hui (semaine en cours) ou le dimanche de la semaine affichée.
 // Une demande y figure si elle est nouvelle (date d'entrée dans la fenêtre) ou si son statut a changé (lignes RIDA
 // « Changement d'état »). Elle est placée dans la colonne de son statut actuel ; une flèche part du statut d'origine
@@ -7258,7 +7306,7 @@ function ouvrirParametres() {
   initialiserEditeurPhrases();
   initialiserEditeurQuestionsIa();
   chargerMetaTypologie().then(initialiserEditeurTypologies);
-  chargerParametres().then(() => { initialiserEditeurTags(); initialiserEditeurPhrases(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); });
+  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); });
   fond.style.display = "flex";
 }
 
@@ -8627,29 +8675,48 @@ async function ecrireParametreJson(cle, valeur, description) {
   await chargerParametres();
 }
 
-function tagsDeLigne(ligne) { return typologiesDeValeur(ligne && ligne[COLONNE_TAG]); }
-function colonneTagPresente() { return lignesEmergence.length === 0 ? true : COLONNE_TAG in lignesEmergence[0]; }
-function listeTagsDefinis() { const l = lireParametreJson(PARAM_TAGS, []); return Array.isArray(l) ? l.map(String) : []; }
-async function enregistrerTags(ligneId, liste) {
-  if (!colonneTagPresente()) { alert("La colonne « Tag » n'existe pas dans la table Emergence : lancez d'abord l'outil de migration de structure."); return; }
-  try {
-    await appliquerActions([["UpdateRecord", TABLE_PRINCIPALE, ligneId, { [COLONNE_TAG]: liste.length ? ["L"].concat(liste) : null }]]);
-    await rechargerEmergenceEtRafraichir(ligneId === ligneSelectionneeId ? ligneId : null);
-  } catch (err) { alert("Erreur lors de l'enregistrement des tags : " + err.message); }
+// ===================== Listes configurables : Tags et Offres & Services (v0.164) =====================
+// Deux champs « liste de valeurs » (colonnes Choice List de la table Emergence) dont les valeurs proposées sont stockées
+// dans Emergence_Parametres (JSON). Même mécanique pour les deux : choix dans la fiche / la liste, et gestionnaire en lot
+// dans ⚙ Paramètres généraux → « Tags & Offres ».
+const COLONNE_OS = "Offres_Services";
+const PARAM_OS = "offres_services";
+const LISTES_CONFIGURABLES = {
+  tag: { cle: "tag", colonne: COLONNE_TAG, param: PARAM_TAGS, nom: "tag", pluriel: "tags", article: "un", descParam: "Liste des tags proposés pour les demandes (JSON)", champ: "tag" },
+  os:  { cle: "os",  colonne: COLONNE_OS,  param: PARAM_OS,   nom: "offre ou service", pluriel: "offres et services", article: "une", descParam: "Liste des offres et services proposés pour les demandes (JSON)", champ: "os" }
+};
+function valeursListeLigne(def, ligne) { return typologiesDeValeur(ligne && ligne[def.colonne]); }
+function colonneListePresente(def) { return lignesEmergence.length === 0 ? true : def.colonne in lignesEmergence[0]; }
+function listeDefinie(def) { const l = lireParametreJson(def.param, []); return Array.isArray(l) ? l.map(String) : []; }
+function nbFichesListe(def, v) { return lignesEmergence.filter(l => valeursListeLigne(def, l).includes(v)).length; }
+function valeursUtiliseesListe(def) { return [...new Set(lignesEmergence.flatMap(l => valeursListeLigne(def, l)))]; }
+// Toutes les valeurs connues : définies (dans l'ordre de la liste), puis utilisées mais non définies (ordre alphabétique).
+function valeursConnuesListe(def) {
+  const definies = listeDefinie(def), set = new Set(definies);
+  const orphelines = valeursUtiliseesListe(def).filter(v => !set.has(v)).sort((a, b) => a.localeCompare(b, "fr"));
+  return definies.concat(orphelines);
 }
-function fermerPopupTags() { const p = document.getElementById("popup-tag"); if (p) p.remove(); }
-function ouvrirPopupTags(ancre, ligneId) {
-  fermerPopupTags(); fermerPopupTypologie();
+function actionEcritureListe(def, ligneId, liste) { return ["UpdateRecord", TABLE_PRINCIPALE, ligneId, { [def.colonne]: liste.length ? ["L"].concat(liste) : null }]; }
+async function enregistrerValeursListe(def, ligneId, liste) {
+  if (!colonneListePresente(def)) { alert("La colonne « " + def.colonne + " » n'existe pas dans la table Emergence : lancez d'abord l'outil de migration de structure."); return; }
+  try {
+    await appliquerActions([actionEcritureListe(def, ligneId, liste)]);
+    await rechargerEmergenceEtRafraichir(ligneId === ligneSelectionneeId ? ligneId : null);
+  } catch (err) { alert("Erreur lors de l'enregistrement (" + def.pluriel + ") : " + err.message); }
+}
+function fermerPopupListe() { document.querySelectorAll(".popup-liste-cfg").forEach(p => p.remove()); }
+function ouvrirPopupListe(def, ancre, ligneId) {
+  fermerPopupListe(); fermerPopupTypologie();
   const ligne = lignesEmergence.find(l => l.id === ligneId);
   if (!ligne) return;
-  let selection = tagsDeLigne(ligne);
-  const choix = listeTagsDefinis();
+  let selection = valeursListeLigne(def, ligne);
+  const choix = listeDefinie(def);
   selection.forEach(t => { if (!choix.includes(t)) choix.push(t); });
   const popup = document.createElement("div");
-  popup.id = "popup-tag"; popup.className = "popup-typologie";
+  popup.id = "popup-" + def.cle; popup.className = "popup-typologie popup-liste-cfg";
   popup.innerHTML = choix.length
     ? choix.map(v => "<label><input type='checkbox' value=\"" + escapeHtml(v) + "\"" + (selection.includes(v) ? " checked" : "") + ">" + escapeHtml(v) + "</label>").join("")
-    : "<div class='popup-typologie-note'>Aucun tag défini : ajoutez-en dans ⚙ Paramètres généraux → Tags.</div>";
+    : "<div class='popup-typologie-note'>Aucune valeur définie : ajoutez-en dans ⚙ Paramètres généraux → Tags &amp; Offres.</div>";
   document.body.appendChild(popup);
   const r = ancre.getBoundingClientRect(), largeur = popup.offsetWidth, hauteur = popup.offsetHeight;
   popup.style.left = Math.max(4, Math.min(r.left, window.innerWidth - largeur - 8)) + "px";
@@ -8657,96 +8724,206 @@ function ouvrirPopupTags(ancre, ligneId) {
   popup.style.top = (dessous + hauteur > window.innerHeight - 8 ? Math.max(4, r.top - hauteur - 4) : dessous) + "px";
   popup.addEventListener("change", async () => {
     selection = [...popup.querySelectorAll("input:checked")].map(i => i.value);
-    await enregistrerTags(ligneId, selection);
+    await enregistrerValeursListe(def, ligneId, selection);
   });
   const fermer = (e) => {
     if (e.type === "keydown" ? e.key === "Escape" : !popup.contains(e.target) && e.target !== ancre) {
-      fermerPopupTags();
+      fermerPopupListe();
       document.removeEventListener("mousedown", fermer, true);
       document.removeEventListener("keydown", fermer, true);
     }
   };
   setTimeout(() => { document.addEventListener("mousedown", fermer, true); document.addEventListener("keydown", fermer, true); }, 0);
 }
+// Raccourcis conservés pour le code existant (Tags)
+function tagsDeLigne(ligne) { return valeursListeLigne(LISTES_CONFIGURABLES.tag, ligne); }
+function osDeLigne(ligne) { return valeursListeLigne(LISTES_CONFIGURABLES.os, ligne); }
+function colonneTagPresente() { return colonneListePresente(LISTES_CONFIGURABLES.tag); }
+function listeTagsDefinis() { return listeDefinie(LISTES_CONFIGURABLES.tag); }
+function listeOsDefinis() { return listeDefinie(LISTES_CONFIGURABLES.os); }
+function fermerPopupTags() { fermerPopupListe(); }
+function ouvrirPopupTags(ancre, ligneId) { ouvrirPopupListe(LISTES_CONFIGURABLES.tag, ancre, ligneId); }
+function ouvrirPopupOs(ancre, ligneId) { ouvrirPopupListe(LISTES_CONFIGURABLES.os, ancre, ligneId); }
+async function enregistrerTags(ligneId, liste) { return enregistrerValeursListe(LISTES_CONFIGURABLES.tag, ligneId, liste); }
+async function enregistrerOs(ligneId, liste) { return enregistrerValeursListe(LISTES_CONFIGURABLES.os, ligneId, liste); }
 
-// --- Paramètres : éditeur de la liste des tags ---
-let tagEdition = [];    // { origine (nom actuel ou null si nouveau), nom }
-let tagOriginaux = [];
-function nbFichesTag(v) { return lignesEmergence.filter(l => tagsDeLigne(l).includes(v)).length; }
-function rendreEditeurTags() {
-  const zone = document.getElementById("param-tag-liste");
+// Applique en une fois, sur la liste définie et sur toutes les fiches : renommages / fusions (ancien -> nouveau) et suppressions.
+// Un renommage vers un nom déjà existant fusionne les deux valeurs. Les nouveaux noms sont ajoutés à la liste définie.
+function planifierGestionListe(def, renoms, suppressions, ajouts) {
+  const cle = (v) => normaliserTexteRecherche(v);
+  const definies = listeDefinie(def);
+  let nouvelle = [];
+  const vus = new Set();
+  const pousser = (v) => { const k = cle(v); if (!v || vus.has(k)) return; vus.add(k); nouvelle.push(v); };
+  definies.forEach(v => { if (suppressions.has(v)) return; pousser(renoms.has(v) ? renoms.get(v) : v); });
+  renoms.forEach(nv => pousser(nv));
+  (ajouts || []).forEach(pousser);
+  // la graphie déjà présente dans la liste fait foi (« Cloud » vs « cloud »)
+  const canon = new Map(nouvelle.map(v => [cle(v), v]));
+  const actions = [];
+  lignesEmergence.forEach(l => {
+    const avant = valeursListeLigne(def, l);
+    const apres = [...new Set(avant.filter(t => !suppressions.has(t)).map(t => { const n = renoms.has(t) ? renoms.get(t) : t; return canon.get(cle(n)) || n; }))];
+    if (avant.join("\u0001") !== apres.join("\u0001")) actions.push(actionEcritureListe(def, l.id, apres));
+  });
+  return { nouvelle, actions };
+}
+async function executerGestionListe(def, renoms, suppressions, ajouts) {
+  const plan = planifierGestionListe(def, renoms, suppressions, ajouts);
+  await ecrireParametreJson(def.param, plan.nouvelle, def.descParam);
+  if (plan.actions.length) await grist.docApi.applyUserActions(plan.actions);
+  await chargerTablePrincipale();
+  afficherListe();
+  const courante = lignesEmergence.find(l => l.id === ligneSelectionneeId);
+  if (courante) afficherFiche(courante);
+  return plan.actions.length;
+}
+
+// --- Gestionnaire en lot (⚙ Paramètres généraux → Tags & Offres) ---
+const etatGestionnaire = {}; // cle -> { selection:Set, filtre, tri, edition:bool }
+function gestionnaireListeAfficher(def) {
+  const zone = document.getElementById("gest-" + def.cle);
   if (!zone) return;
-  zone.innerHTML = "";
-  tagEdition.forEach((r, i) => {
-    const div = document.createElement("div");
-    div.className = "typo-ligne";
-    const nb = r.origine ? nbFichesTag(r.origine) : 0;
-    div.innerHTML = "<input type='text' value=\"" + escapeHtml(r.nom) + "\" placeholder='Nouveau tag'>" +
-      "<span class='typo-nb'>" + (r.origine ? nb + " fiche" + (nb > 1 ? "s" : "") : "nouveau") + "</span>" +
-      "<button type='button' class='typo-haut' title='Monter'" + (i === 0 ? " disabled" : "") + ">↑</button>" +
-      "<button type='button' class='typo-bas' title='Descendre'" + (i === tagEdition.length - 1 ? " disabled" : "") + ">↓</button>" +
-      "<button type='button' class='typo-suppr' title='Supprimer'>🗑</button>";
-    div.querySelector("input").addEventListener("input", (e) => { r.nom = e.target.value; });
-    div.querySelector(".typo-haut").addEventListener("click", () => { tagEdition.splice(i - 1, 0, tagEdition.splice(i, 1)[0]); rendreEditeurTags(); });
-    div.querySelector(".typo-bas").addEventListener("click", () => { tagEdition.splice(i + 1, 0, tagEdition.splice(i, 1)[0]); rendreEditeurTags(); });
-    div.querySelector(".typo-suppr").addEventListener("click", () => { tagEdition.splice(i, 1); rendreEditeurTags(); });
-    zone.appendChild(div);
+  const etat = etatGestionnaire[def.cle] || (etatGestionnaire[def.cle] = { selection: new Set(), filtre: "", tri: "ordre", edition: false });
+  const ok = parametresDisponibles && colonneListePresente(def);
+  const definies = new Set(listeDefinie(def));
+  let valeurs = valeursConnuesListe(def).map(v => ({ v, nb: nbFichesListe(def, v), defini: definies.has(v) }));
+  etat.selection.forEach(v => { if (!valeurs.some(x => x.v === v)) etat.selection.delete(v); });
+  const q = normaliserTexteRecherche(etat.filtre);
+  let visibles = valeurs.filter(x => !q || normaliserTexteRecherche(x.v).includes(q));
+  if (etat.tri === "nom") visibles = visibles.slice().sort((a, b) => a.v.localeCompare(b.v, "fr"));
+  else if (etat.tri === "nb") visibles = visibles.slice().sort((a, b) => b.nb - a.nb || a.v.localeCompare(b.v, "fr"));
+  const nbSel = etat.selection.size;
+  const nbSelOrphelins = valeurs.filter(x => etat.selection.has(x.v) && !x.defini).length;
+  const totalFiches = lignesEmergence.filter(l => valeursListeLigne(def, l).length).length;
+  const ordreModifiable = etat.tri === "ordre" && !q;
+  zone.innerHTML =
+    "<div class='gl-barre'>" +
+      "<input type='search' class='gl-filtre' placeholder='Filtrer…' value=\"" + escapeHtml(etat.filtre) + "\">" +
+      "<select class='gl-tri' title='Tri'><option value='ordre'" + (etat.tri === "ordre" ? " selected" : "") + ">Ordre de la liste</option><option value='nom'" + (etat.tri === "nom" ? " selected" : "") + ">Nom</option><option value='nb'" + (etat.tri === "nb" ? " selected" : "") + ">Nb de demandes ↓</option></select>" +
+      "<input type='text' class='gl-nouveau-nom' placeholder='Nouveau : " + escapeHtml(def.nom) + "…'><button type='button' class='gl-nouveau btn-secondaire'" + (ok ? "" : " disabled") + ">+ Ajouter</button>" +
+    "</div>" +
+    "<div class='gl-actions'>" +
+      "<label class='gl-tout'><input type='checkbox' class='gl-tout-cb'" + (visibles.length && visibles.every(x => etat.selection.has(x.v)) ? " checked" : "") + "> Tout (visibles)</label>" +
+      "<span class='gl-nbsel'>" + nbSel + " sélectionné" + (nbSel > 1 ? "s" : "") + "</span>" +
+      "<button type='button' class='gl-renommer btn-secondaire'" + (ok && nbSel ? "" : " disabled") + " title='Renommer la sélection ; avec plusieurs valeurs : les fusionner en une seule'>✎ " + (nbSel > 1 ? "Fusionner en…" : "Renommer…") + "</button>" +
+      "<button type='button' class='gl-suppr btn-secondaire'" + (ok && nbSel ? "" : " disabled") + ">🗑 Supprimer</button>" +
+      "<button type='button' class='gl-definir btn-secondaire'" + (ok && nbSelOrphelins ? "" : " disabled") + " title='Ajoute à la liste proposée les valeurs utilisées mais non définies'>＋ Ajouter à la liste</button>" +
+      "<button type='button' class='gl-inutilises btn-secondaire' title='Sélectionne les valeurs utilisées par aucune demande'>Sélectionner les inutilisées</button>" +
+    "</div>" +
+    (etat.edition && nbSel
+      ? "<div class='gl-edition'><span>" + (nbSel > 1 ? "Fusionner " + nbSel + " valeurs en :" : "Renommer en :") + "</span>" +
+        "<input type='text' class='gl-edition-nom' list='gl-datalist-" + def.cle + "' value=\"" + escapeHtml(nbSel === 1 ? [...etat.selection][0] : "") + "\">" +
+        "<datalist id='gl-datalist-" + def.cle + "'>" + valeurs.map(x => "<option value=\"" + escapeHtml(x.v) + "\">").join("") + "</datalist>" +
+        "<button type='button' class='gl-edition-ok btn-secondaire'>Appliquer</button><button type='button' class='gl-edition-annuler btn-secondaire'>Annuler</button></div>"
+      : "") +
+    "<div class='gl-liste param-liste-scroll'>" +
+    (visibles.length ? visibles.map(x => {
+      const iDef = [...definies].indexOf(x.v);
+      return "<div class='gl-ligne" + (etat.selection.has(x.v) ? " gl-selectionnee" : "") + "' data-v=\"" + escapeHtml(x.v) + "\">" +
+        "<label class='gl-nom'><input type='checkbox' class='gl-cb'" + (etat.selection.has(x.v) ? " checked" : "") + "> " + escapeHtml(x.v) + "</label>" +
+        (x.defini ? "" : "<span class='gl-badge' title='Utilisé par des demandes mais absent de la liste proposée'>non défini</span>") +
+        "<span class='gl-nb" + (x.nb ? "" : " gl-nb-zero") + "'>" + x.nb + " demande" + (x.nb > 1 ? "s" : "") + "</span>" +
+        (ordreModifiable && x.defini ? "<button type='button' class='gl-haut' title='Monter'" + (iDef === 0 ? " disabled" : "") + ">↑</button><button type='button' class='gl-bas' title='Descendre'" + (iDef === definies.size - 1 ? " disabled" : "") + ">↓</button>" : "") +
+        "</div>";
+    }).join("") : "<div class='gl-vide'>" + (valeurs.length ? "Aucune valeur ne correspond au filtre." : "Aucun " + def.nom + " pour le moment.") + "</div>") +
+    "</div>" +
+    "<div class='gl-pied'>" + valeurs.length + " valeur" + (valeurs.length > 1 ? "s" : "") + " · " + totalFiches + " demande" + (totalFiches > 1 ? "s" : "") + " concernée" + (totalFiches > 1 ? "s" : "") + "</div>" +
+    "<div class='modale-msg gl-msg" + (ok ? "" : " erreur") + "'>" + (ok ? "" : (!parametresDisponibles ? "Table « " + TABLE_PARAMETRES + " » absente : lancez l'outil de migration de structure." : "Colonne « " + def.colonne + " » absente de la table Emergence : lancez l'outil de migration de structure.")) + "</div>";
+}
+function gestionnaireListeMessage(def, texte, erreur) {
+  const m = document.querySelector("#gest-" + def.cle + " .gl-msg");
+  if (m) { m.className = "modale-msg gl-msg" + (erreur ? " erreur" : ""); m.textContent = texte; }
+}
+function nbFichesTouchees(def, valeurs) { const s = new Set(valeurs); return lignesEmergence.filter(l => valeursListeLigne(def, l).some(v => s.has(v))).length; }
+async function gestionnaireListeAction(def, action, param) {
+  const etat = etatGestionnaire[def.cle];
+  const sel = [...etat.selection];
+  try {
+    if (action === "ajouter") {
+      const nom = String(param || "").trim();
+      if (!nom) return;
+      if (listeDefinie(def).some(v => normaliserTexteRecherche(v) === normaliserTexteRecherche(nom))) { gestionnaireListeMessage(def, "« " + nom + " » existe déjà.", true); return; }
+      await executerGestionListe(def, new Map(), new Set(), [nom]);
+      gestionnaireListeAfficher(def); gestionnaireListeMessage(def, "« " + nom + " » ajouté.");
+    } else if (action === "supprimer") {
+      if (!sel.length) return;
+      const nbF = nbFichesTouchees(def, sel);
+      if (!window.confirm("Supprimer " + sel.length + " valeur(s) :\n• " + sel.join("\n• ") + "\n\n" + (nbF ? "Elles seront retirées de " + nbF + " demande(s)." : "Aucune demande n'est concernée.") + "\nContinuer ?")) return;
+      const nb = await executerGestionListe(def, new Map(), new Set(sel));
+      etat.selection.clear(); etat.edition = false;
+      gestionnaireListeAfficher(def); gestionnaireListeMessage(def, sel.length + " valeur(s) supprimée(s)" + (nb ? " (" + nb + " demande(s) mises à jour)." : "."));
+    } else if (action === "renommer") {
+      const cible = String(param || "").trim();
+      if (!sel.length) return;
+      if (!cible) { gestionnaireListeMessage(def, "Indiquez le nouveau nom.", true); return; }
+      const renoms = new Map(sel.filter(v => v !== cible).map(v => [v, cible]));
+      if (!renoms.size) { etat.edition = false; gestionnaireListeAfficher(def); return; }
+      const existe = valeursConnuesListe(def).find(v => normaliserTexteRecherche(v) === normaliserTexteRecherche(cible) && !sel.includes(v));
+      const fusion = sel.length > 1 || !!existe;
+      const nbF = nbFichesTouchees(def, sel);
+      if (nbF && !window.confirm((fusion ? "Fusionner " : "Renommer ") + sel.map(v => "« " + v + " »").join(", ") + " en « " + (existe || cible) + " »" + (existe ? " (valeur existante)" : "") + " ?\n" + nbF + " demande(s) mises à jour.\nContinuer ?")) return;
+      const nb = await executerGestionListe(def, renoms, new Set());
+      etat.selection.clear(); etat.edition = false;
+      gestionnaireListeAfficher(def); gestionnaireListeMessage(def, (fusion ? "Fusion" : "Renommage") + " effectué" + (nb ? " (" + nb + " demande(s) mises à jour)." : "."));
+    } else if (action === "definir") {
+      const defs = new Set(listeDefinie(def));
+      const aAjouter = sel.filter(v => !defs.has(v));
+      if (!aAjouter.length) return;
+      await executerGestionListe(def, new Map(), new Set(), aAjouter);
+      gestionnaireListeAfficher(def); gestionnaireListeMessage(def, aAjouter.length + " valeur(s) ajoutée(s) à la liste.");
+    } else if (action === "deplacer") {
+      const liste = listeDefinie(def), i = liste.indexOf(param.valeur), j = i + param.sens;
+      if (i < 0 || j < 0 || j >= liste.length) return;
+      liste.splice(j, 0, liste.splice(i, 1)[0]);
+      await ecrireParametreJson(def.param, liste, def.descParam);
+      gestionnaireListeAfficher(def);
+    }
+  } catch (e) { gestionnaireListeMessage(def, "Échec : " + e.message, true); }
+}
+function brancherGestionnaireListe(def) {
+  const zone = document.getElementById("gest-" + def.cle);
+  if (!zone || zone.dataset.branche) return;
+  zone.dataset.branche = "1";
+  const etat = () => etatGestionnaire[def.cle] || (etatGestionnaire[def.cle] = { selection: new Set(), filtre: "", tri: "ordre", edition: false });
+  zone.addEventListener("input", (e) => {
+    if (e.target.classList.contains("gl-filtre")) {
+      etat().filtre = e.target.value; const pos = e.target.selectionStart;
+      gestionnaireListeAfficher(def);
+      const n = zone.querySelector(".gl-filtre"); n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) { /* ignore */ }
+    }
+  });
+  zone.addEventListener("change", (e) => {
+    const t = e.target, st = etat();
+    if (t.classList.contains("gl-tri")) { st.tri = t.value; gestionnaireListeAfficher(def); }
+    else if (t.classList.contains("gl-cb")) { const v = t.closest(".gl-ligne").getAttribute("data-v"); if (t.checked) st.selection.add(v); else st.selection.delete(v); gestionnaireListeAfficher(def); }
+    else if (t.classList.contains("gl-tout-cb")) {
+      const visibles = [...zone.querySelectorAll(".gl-ligne")].map(r => r.getAttribute("data-v"));
+      visibles.forEach(v => { if (t.checked) st.selection.add(v); else st.selection.delete(v); });
+      gestionnaireListeAfficher(def);
+    }
+  });
+  zone.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    if (e.target.classList.contains("gl-nouveau-nom")) { e.preventDefault(); gestionnaireListeAction(def, "ajouter", e.target.value); }
+    else if (e.target.classList.contains("gl-edition-nom")) { e.preventDefault(); gestionnaireListeAction(def, "renommer", e.target.value); }
+  });
+  zone.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const st = etat(), c = b.classList;
+    if (c.contains("gl-nouveau")) gestionnaireListeAction(def, "ajouter", zone.querySelector(".gl-nouveau-nom").value);
+    else if (c.contains("gl-suppr")) gestionnaireListeAction(def, "supprimer");
+    else if (c.contains("gl-renommer")) { st.edition = true; gestionnaireListeAfficher(def); const i = zone.querySelector(".gl-edition-nom"); if (i) { i.focus(); i.select(); } }
+    else if (c.contains("gl-edition-annuler")) { st.edition = false; gestionnaireListeAfficher(def); }
+    else if (c.contains("gl-edition-ok")) gestionnaireListeAction(def, "renommer", zone.querySelector(".gl-edition-nom").value);
+    else if (c.contains("gl-definir")) gestionnaireListeAction(def, "definir");
+    else if (c.contains("gl-inutilises")) { valeursConnuesListe(def).filter(v => !nbFichesListe(def, v)).forEach(v => st.selection.add(v)); gestionnaireListeAfficher(def); }
+    else if (c.contains("gl-haut") || c.contains("gl-bas")) gestionnaireListeAction(def, "deplacer", { valeur: b.closest(".gl-ligne").getAttribute("data-v"), sens: c.contains("gl-haut") ? -1 : 1 });
   });
 }
-function initialiserEditeurTags() {
-  tagOriginaux = listeTagsDefinis();
-  tagEdition = tagOriginaux.map(n => ({ origine: n, nom: n }));
-  rendreEditeurTags();
-  const msg = document.getElementById("param-tag-msg");
-  const ok = parametresDisponibles && colonneTagPresente();
-  document.getElementById("param-tag-ajouter").disabled = !ok;
-  document.getElementById("param-tag-enregistrer").disabled = !ok;
-  msg.className = ok ? "modale-msg" : "modale-msg erreur";
-  msg.textContent = ok ? "" : (!parametresDisponibles ? "Table « " + TABLE_PARAMETRES + " » absente : lancez l'outil de migration de structure."
-    : "Colonne « Tag » absente de la table Emergence : lancez l'outil de migration de structure.");
+function initialiserGestionnairesListes() {
+  Object.values(LISTES_CONFIGURABLES).forEach(def => { brancherGestionnaireListe(def); gestionnaireListeAfficher(def); });
 }
-async function enregistrerListeTags(auto) {
-  const msg = document.getElementById("param-tag-msg");
-  msg.className = "modale-msg";
-  const lignes = tagEdition.map(r => ({ origine: r.origine, nom: String(r.nom).trim() })).filter(r => r.nom);
-  const vus = new Set();
-  for (const r of lignes) {
-    const cle = normaliserTexteRecherche(r.nom);
-    if (vus.has(cle)) { msg.className = "modale-msg erreur"; msg.textContent = "Doublon : « " + r.nom + " »."; return; }
-    vus.add(cle);
-  }
-  const renommages = new Map(lignes.filter(r => r.origine && r.origine !== r.nom).map(r => [r.origine, r.nom]));
-  const conserves = new Set(lignes.map(r => r.origine).filter(Boolean));
-  const supprimes = tagOriginaux.filter(o => !conserves.has(o));
-  const impactRen = [...renommages.keys()].filter(o => nbFichesTag(o) > 0);
-  const impactSup = supprimes.filter(o => nbFichesTag(o) > 0);
-  if (impactRen.length || impactSup.length) {
-    const L = impactRen.map(o => "• « " + o + " » renommé en « " + renommages.get(o) + " » : " + nbFichesTag(o) + " fiche(s) mises à jour")
-      .concat(impactSup.map(o => "• « " + o + " » supprimé : retiré de " + nbFichesTag(o) + " fiche(s)"));
-    if (!window.confirm("Cette modification met à jour des fiches :\n" + L.join("\n") + "\n\nContinuer ?")) { if (auto) initialiserEditeurTags(); return; }
-  }
-  msg.textContent = "Enregistrement…";
-  try {
-    await ecrireParametreJson(PARAM_TAGS, lignes.map(r => r.nom), "Liste des tags proposés pour les demandes (JSON)");
-    const actions = [];
-    lignesEmergence.forEach(l => {
-      const avant = tagsDeLigne(l);
-      const apres = [...new Set(avant.filter(t => !supprimes.includes(t)).map(t => renommages.has(t) ? renommages.get(t) : t))];
-      if (avant.join("\u0001") !== apres.join("\u0001")) actions.push(["UpdateRecord", TABLE_PRINCIPALE, l.id, { [COLONNE_TAG]: apres.length ? ["L"].concat(apres) : null }]);
-    });
-    if (actions.length) await grist.docApi.applyUserActions(actions);
-    await chargerTablePrincipale();
-    afficherListe();
-    const courante = lignesEmergence.find(l => l.id === ligneSelectionneeId);
-    if (courante) afficherFiche(courante);
-    if (auto) { tagOriginaux = lignes.map(r => r.nom); tagEdition.forEach(r => { r.nom = String(r.nom).trim(); if (r.nom) r.origine = r.nom; }); }
-    else initialiserEditeurTags();
-    msg.className = "modale-msg";
-    msg.textContent = "Liste enregistrée" + (actions.length ? " (" + actions.length + " fiche(s) mises à jour)." : ".");
-  } catch (e) { msg.className = "modale-msg erreur"; msg.textContent = "Échec de l'enregistrement : " + e.message; }
-}
-document.getElementById("param-tag-ajouter").addEventListener("click", () => { tagEdition.push({ origine: null, nom: "" }); rendreEditeurTags(); });
-document.getElementById("param-tag-enregistrer").addEventListener("click", enregistrerListeTags);
 
 // --- Paramètres : onglets (v0.118) ---
 function afficherOngletParametres(nom) {
@@ -8863,7 +9040,6 @@ function creerAutoEnregistrement(fnEnregistrer, boutonId, delai) {
   };
 }
 const autoTypologies = creerAutoEnregistrement(enregistrerListeTypologies, "param-typo-enregistrer", 600);
-const autoTags = creerAutoEnregistrement(enregistrerListeTags, "param-tag-enregistrer", 600);
 const autoPhrases = creerAutoEnregistrement(enregistrerListePhrases, "param-phr-enregistrer", 800);
 const autoQuestionsIa = creerAutoEnregistrement(enregistrerQuestionsIa, "param-qia-enregistrer", 800);
 (function brancherEnregistrementAutomatique() {
@@ -8874,13 +9050,12 @@ const autoQuestionsIa = creerAutoEnregistrement(enregistrerQuestionsIa, "param-q
     zone.addEventListener("click", (e) => { if (e.target.closest && e.target.closest(".typo-haut, .typo-bas, .typo-suppr")) auto(true); });
   };
   brancher("param-typo-liste", autoTypologies, false); // renommer une typologie met à jour des fiches : seulement en fin de saisie
-  brancher("param-tag-liste", autoTags, false);
   brancher("param-phr-liste", autoPhrases, true);
   brancher("param-qia-liste", autoQuestionsIa, true);
   document.getElementById("param-phr-defaut").addEventListener("click", () => autoPhrases(true));
   document.getElementById("param-qia-defaut").addEventListener("click", () => autoQuestionsIa(true));
   // les boutons « Enregistrer / Appliquer » n'ont plus lieu d'être
-  ["param-typo-enregistrer", "param-tag-enregistrer", "param-phr-enregistrer", "param-qia-enregistrer"].forEach(id => { document.getElementById(id).style.display = "none"; });
+  ["param-typo-enregistrer", "param-phr-enregistrer", "param-qia-enregistrer"].forEach(id => { document.getElementById(id).style.display = "none"; });
 })();
 
 // ===================== Ateliers : participants des lignes RIDA (v0.120) =====================
@@ -9157,7 +9332,7 @@ function genererFriseRidaHtml(ligne, ridaLies) {
 }
 
 
-// ===================== Onglet Messages (v0.163) : table Emergence_BalInno =====================
+// ===================== Onglet Messages (v0.164) : table Emergence_BalInno =====================
 // Colonnes : Recu (DateTime), Expediteur, Destinataires, Sujet, Message, UID. La liste n'affiche pas le contenu ;
 // un clic sur une ligne ouvre le message mis en forme. La date de réception est affichée sans l'heure.
 const TABLE_MESSAGES = "Emergence_BalInno";
@@ -9358,7 +9533,7 @@ function dateMessage(epoch) {
 function inputDateVersEpochDebut(v) { return v ? Math.floor(new Date(v + "T00:00:00").getTime() / 1000) : 0; }
 function inputDateVersEpochFin(v) { return v ? Math.floor(new Date(v + "T23:59:59").getTime() / 1000) : 0; }
 
-// Recherche avancée (v0.163) : dans l'onglet Messages d'une fiche demande. horsSdid = ne garder que les messages avec
+// Recherche avancée (v0.164) : dans l'onglet Messages d'une fiche demande. horsSdid = ne garder que les messages avec
 // au moins un interlocuteur non SDID.
 function messageHorsSdid(m) {
   // interlocuteurs = expéditeur (message reçu) ou destinataires (message envoyé) ; un acteur dont l'organisation contient « SDID » est interne
@@ -9466,7 +9641,7 @@ setInterval(() => {
   if (document.getElementById("vue-messages").style.display !== "none" || (ligneSelectionneeId != null && document.getElementById("rida-tbody"))) actualiserMessagesSilencieusement();
 }, INTERVALLE_ACTUALISATION_MESSAGES_MS);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") actualiserMessagesSilencieusement(); });
-// ===================== Recherche avancée des messages (v0.163) =====================
+// ===================== Recherche avancée des messages (v0.164) =====================
 // 1) « Hors SDID » : messages échangés avec des personnes non SDID (organisation de l'acteur ; adresse inconnue = externe).
 // 2) Corrélation IA avec une demande (ou un texte libre) : chaque message de la période est vectorisé UNE SEULE FOIS
 //    (sujet + début du corps nettoyé, ~1000 car.) via /embeddings du fournisseur configuré ; les vecteurs restent en

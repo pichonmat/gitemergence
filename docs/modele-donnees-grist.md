@@ -129,11 +129,13 @@ Paramètres applicatifs partagés du widget (v0.116+), une ligne par paramètre.
 | `Valeur` | Valeur | `Text` | Non | valeur au format JSON |
 | `Description` | Description | `Text` | Non |  |
 
-Clés utilisées : `tags` — liste JSON des tags proposés (ex. `["Urgent","Ministre"]`), éditée dans ⚙ Paramètres généraux → Demandes → Tags.
+Clés utilisées : `tags` — liste JSON des tags proposés (ex. `["Urgent","Ministre"]`) ; `offres_services` — liste JSON des offres et services proposés. Les deux sont gérées dans ⚙ Paramètres généraux → Tags & Offres (v0.164) : toutes les valeurs définies ou utilisées, nombre de demandes concernées, suppression et renommage / fusion en lot.
 `phrases_rida` — liste JSON des phrases types proposées à la saisie de la description d'une ligne RIDA (`{sponsor}` et `{date}` sont remplacés), éditée dans ⚙ Paramètres généraux → RIDA. Sans cette clé, les 4 phrases d'origine du widget sont utilisées.
 `questions_ia` — liste JSON des questions types proposées dans l'onglet IA, éditée dans ⚙ Paramètres généraux → Assistant IA. Sans cette clé, les 5 questions d'origine sont utilisées.
 
 Colonne ajoutée à `Emergence` : `Tag` (`ChoiceList`) — tags de la demande, choisis dans la liste `tags` ci-dessus.
+
+Colonne ajoutée à `Emergence` (v0.164, outil de migration v9) : `Offres_Services` (`ChoiceList`, libellé « Offres & Services ») — choisie dans la liste `offres_services`. **Relancer l'outil de migration de structure** pour la créer.
 
 Colonne ajoutée à `Emergence` (v0.143) : `Ref_Emergence` (`Text`, **formule** `"EMG-%04d" % $id`) — référence unique, automatique et réversible de la demande (`EMG-0123` = ligne 123). Créée par l'outil de migration (structure v7). Le widget la calcule aussi lui-même à partir de l'id : la colonne sert aux formules et autres outils. Lien direct vers une fiche : lien d'ancre Grist `…#a1.s<section>.r<id>` ; le modèle (page + section) est saisi dans Paramètres > Général (paramètre `lien_base` de `Emergence_Parametres`), et le widget ouvre la fiche quand le curseur Grist arrive sur la ligne. L'ancienne colonne `ID2` (« ID ») n'est plus utilisée.
 
