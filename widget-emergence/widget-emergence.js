@@ -1,6 +1,6 @@
-// Widget Emergence — v0.175
-// Numéro de release : <majeure>.<build> (0.175 = release majeure 0, build 175).
-const VERSION_WIDGET = "0.175";
+// Widget Emergence — v0.176
+// Numéro de release : <majeure>.<build> (0.176 = release majeure 0, build 176).
+const VERSION_WIDGET = "0.176";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -2630,7 +2630,7 @@ function selectionnerLigne(id, apercu) {
   afficherListe();
   modeApercu = !!apercu;
   if (!ligne) return;
-  if (modeApercu) { document.getElementById("fiche-container").innerHTML = ""; afficherApercu(ligne); }
+  if (modeApercu) { afficherZoneListe(); document.getElementById("fiche-container").innerHTML = ""; afficherApercu(ligne); } // l'aperçu va toujours avec la liste visible
   else { masquerApercuVolet(); afficherFiche(ligne); masquerZoneListe(); }
 }
 
@@ -8206,7 +8206,7 @@ if (kanbanConteneur) {
 
   // Sélectionne automatiquement la première ligne à l'ouverture
   const premiereLigneTr = document.querySelector("#corps-tableau tr[data-id]");
-  if (premiereLigneTr) {
+  if (premiereLigneTr && ligneSelectionneeId == null) { // pas d'écrasement d'une fiche déjà ouverte par un lien direct
     selectionnerLigne(parseInt(premiereLigneTr.getAttribute("data-id"), 10), true);
   }
 
