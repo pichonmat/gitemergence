@@ -1,6 +1,6 @@
-// Widget Emergence — v0.168
-// Numéro de release : <majeure>.<build> (0.168 = release majeure 0, build 168).
-const VERSION_WIDGET = "0.168";
+// Widget Emergence — v0.169
+// Numéro de release : <majeure>.<build> (0.169 = release majeure 0, build 169).
+const VERSION_WIDGET = "0.169";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -2908,7 +2908,7 @@ function genererLigneRidaEditable(r) {
     (estInformation ? "" : "<button type='button' class='btn-effacer-date-rida' data-field='Fait_le' title='Effacer la date'>✕</button>") +
     "</div></td>" +
     "<td class='rida-date-modif'>" + escapeHtml(formaterDateModifRida(r)) + "</td>" +
-    "<td><textarea class='rida-input rida-description' data-field='Description'>" + escapeHtml(r.Description) + "</textarea></td>" +
+    "<td><div class='rida-desc-wrap'>" + barreFlagsRidaHtml() + "<textarea class='rida-input rida-description' data-field='Description'>" + escapeHtml(r.Description) + "</textarea></div></td>" +
     "<td class='rida-actions'>" +
     "<button class='btn-rida-delete' type='button' title='Supprimer cette ligne'>🗑</button>" +
     "</td>" +
@@ -5034,7 +5034,12 @@ function afficherTableauActions() {
         const textarea = document.createElement("textarea");
         textarea.className = "desc-action-textarea";
         textarea.value = valeurActuelle;
-        td.appendChild(textarea);
+        const wrapDesc = document.createElement("div");
+        wrapDesc.className = "rida-desc-wrap";
+        wrapDesc.innerHTML = barreFlagsRidaHtml();
+        wrapDesc.appendChild(textarea);
+        td.appendChild(wrapDesc);
+        majBarreFlags(textarea);
         textarea.focus();
         textarea.setSelectionRange(textarea.value.length, textarea.value.length);
 
@@ -7108,6 +7113,57 @@ const MODELES_TITRE_RIDA_DEFAUT = [
   "Attribution d'un compte N8N à {sponsor}",
   "Mail de communication envoyé à {sponsor}"
 ];
+// --- Flags de description RIDA (v0.169) : un emoji en tête du texte (réunion tél., présentiel, hackathon, appel…).
+// Stocké dans la description elle-même (aucune colonne en plus) ; liste configurable (param « flags_rida »).
+const PARAM_FLAGS_RIDA = "flags_rida";
+const FLAGS_RIDA_DEFAUT = [
+  { emoji: "🎧", label: "Réunion téléphonique" }, { emoji: "🏢", label: "Réunion en présentiel" },
+  { emoji: "🚀", label: "Hackathon" }, { emoji: "📞", label: "Appel téléphonique" }
+];
+function flagsRida() {
+  const l = lireParametreJson(PARAM_FLAGS_RIDA, null);
+  if (!Array.isArray(l)) return FLAGS_RIDA_DEFAUT.map(f => ({ ...f }));
+  return l.filter(f => f && String(f.emoji || "").trim()).map(f => ({ emoji: String(f.emoji).trim(), label: String(f.label || "").trim() }));
+}
+function flagEnTete(texte) {
+  const t = String(texte || "");
+  return flagsRida().filter(f => t.startsWith(f.emoji)).sort((a, b) => b.emoji.length - a.emoji.length)[0] || null;
+}
+function sansFlag(texte) {
+  const t = String(texte || ""), f = flagEnTete(t);
+  return f ? t.slice(f.emoji.length).replace(/^\s+/, "") : t;
+}
+function prefixeFlag(texte) { const f = flagEnTete(texte); return f ? f.emoji + " " : ""; }
+function appliquerFlagTexte(texte, emoji) {
+  const cur = flagEnTete(texte), base = sansFlag(texte);
+  return cur && cur.emoji === emoji ? base : emoji + " " + base; // re-cliquer le flag actif le retire
+}
+function barreFlagsRidaHtml() {
+  const fl = flagsRida();
+  if (!fl.length) return "";
+  return "<div class='rida-flags'>" + fl.map(f => "<button type='button' class='btn-flag-rida' data-emoji=\"" + escapeHtml(f.emoji) + "\" title=\"" + escapeHtml(f.label) + "\">" + escapeHtml(f.emoji) + "</button>").join("") + "</div>";
+}
+function majBarreFlags(textarea) {
+  const wrap = textarea.closest(".rida-desc-wrap");
+  if (!wrap) return;
+  const cur = flagEnTete(textarea.value);
+  wrap.querySelectorAll(".btn-flag-rida").forEach(b => b.classList.toggle("actif", !!cur && b.getAttribute("data-emoji") === cur.emoji));
+}
+document.addEventListener("mousedown", (e) => { if (e.target.closest && e.target.closest(".btn-flag-rida")) e.preventDefault(); }); // garde le focus du champ
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest(".btn-flag-rida");
+  if (!b) return;
+  e.stopPropagation();
+  const wrap = b.closest(".rida-desc-wrap"), ta = wrap && wrap.querySelector("textarea");
+  if (!ta) return;
+  ta.value = appliquerFlagTexte(ta.value, b.getAttribute("data-emoji"));
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+});
+document.addEventListener("focusin", (e) => { if (e.target.matches && e.target.matches("textarea.rida-description, textarea.desc-action-textarea")) majBarreFlags(e.target); });
+document.addEventListener("input", (e) => { if (e.target.matches && e.target.matches("textarea.rida-description, textarea.desc-action-textarea")) majBarreFlags(e.target); });
+
 let popupSuggestionsRida = null; // { el, textarea, items, index }
 
 // Phrases types : liste partagée de la table Emergence_Parametres (clé « phrases_rida »), sinon liste d'origine.
@@ -7132,17 +7188,19 @@ function fermerSuggestionsRida() {
 }
 
 function suggestionsRidaPour(textarea, uniquementSiSaisie) {
-  const saisie = textarea.value.trim();
+  const fp = prefixeFlag(textarea.value);
+  const saisie = sansFlag(textarea.value).trim();
   if (uniquementSiSaisie && !saisie) return [];
   const conteneur = textarea.closest("[data-rida-id]");
   const ridaId = conteneur ? parseInt(conteneur.getAttribute("data-rida-id"), 10) : NaN;
   const sponsor = sponsorPourLigneRida(ridaId);
   const q = normaliserTexteRecherche(saisie);
   const candidats = modelesTitreRida().map(m => resoudreModeleTitreRida(m, sponsor));
-  if (!q) return candidats;
+  const avecFlag = (l) => l.map(c => fp + c);
+  if (!q) return avecFlag(candidats);
   const debut = candidats.filter(c => normaliserTexteRecherche(c).startsWith(q));
   const contient = candidats.filter(c => !debut.includes(c) && normaliserTexteRecherche(c).includes(q));
-  return debut.concat(contient).filter(c => normaliserTexteRecherche(c) !== q);
+  return avecFlag(debut.concat(contient).filter(c => normaliserTexteRecherche(c) !== q));
 }
 
 function afficherSuggestionsRida(textarea, uniquementSiSaisie) {
@@ -7337,7 +7395,7 @@ function ouvrirParametres() {
   initialiserEditeurPhrases();
   initialiserEditeurQuestionsIa();
   chargerMetaTypologie().then(initialiserGestionnairesListes);
-  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); });
+  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurFlags(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); });
   fond.style.display = "flex";
 }
 
@@ -8947,6 +9005,51 @@ async function enregistrerListePhrases(auto) {
 document.getElementById("param-phr-ajouter").addEventListener("click", () => { phrEdition.push({ texte: "" }); rendreEditeurPhrases(); });
 document.getElementById("param-phr-enregistrer").addEventListener("click", enregistrerListePhrases);
 document.getElementById("param-phr-defaut").addEventListener("click", () => { phrEdition = MODELES_TITRE_RIDA_DEFAUT.map(t => ({ texte: t })); rendreEditeurPhrases(); document.getElementById("param-phr-msg").textContent = "Phrases d'origine rétablies : cliquez sur « Enregistrer les phrases » pour les appliquer."; });
+
+// --- Paramètres : éditeur des flags de description RIDA (Emergence_Parametres, clé flags_rida) ---
+let flgEdition = [];
+function rendreEditeurFlags() {
+  const zone = document.getElementById("param-flg-liste");
+  zone.innerHTML = "";
+  flgEdition.forEach((r, i) => {
+    const div = document.createElement("div");
+    div.className = "typo-ligne";
+    div.innerHTML = "<input type='text' class='flg-emoji' value=\"" + escapeHtml(r.emoji) + "\" placeholder='😀' style='width:56px;text-align:center;font-size:1.2em;'>" +
+      "<input type='text' class='flg-label' value=\"" + escapeHtml(r.label) + "\" placeholder='Libellé (infobulle)' style='flex:1;'>" +
+      "<button type='button' class='typo-haut' title='Monter'" + (i === 0 ? " disabled" : "") + ">↑</button>" +
+      "<button type='button' class='typo-bas' title='Descendre'" + (i === flgEdition.length - 1 ? " disabled" : "") + ">↓</button>" +
+      "<button type='button' class='typo-suppr' title='Supprimer'>🗑</button>";
+    div.querySelector(".flg-emoji").addEventListener("input", (e) => { r.emoji = e.target.value; });
+    div.querySelector(".flg-label").addEventListener("input", (e) => { r.label = e.target.value; });
+    div.querySelector(".typo-haut").addEventListener("click", () => { flgEdition.splice(i - 1, 0, flgEdition.splice(i, 1)[0]); rendreEditeurFlags(); });
+    div.querySelector(".typo-bas").addEventListener("click", () => { flgEdition.splice(i + 1, 0, flgEdition.splice(i, 1)[0]); rendreEditeurFlags(); });
+    div.querySelector(".typo-suppr").addEventListener("click", () => { flgEdition.splice(i, 1); rendreEditeurFlags(); });
+    zone.appendChild(div);
+  });
+}
+function initialiserEditeurFlags() {
+  flgEdition = flagsRida();
+  rendreEditeurFlags();
+  const msg = document.getElementById("param-flg-msg"), ok = parametresDisponibles;
+  document.getElementById("param-flg-ajouter").disabled = !ok;
+  document.getElementById("param-flg-enregistrer").disabled = !ok;
+  msg.className = ok ? "modale-msg" : "modale-msg erreur";
+  msg.textContent = ok ? "" : "Table « " + TABLE_PARAMETRES + " » absente : lancez l'outil de migration de structure (flags d'origine affichés).";
+}
+async function enregistrerFlags() {
+  const msg = document.getElementById("param-flg-msg");
+  const liste = flgEdition.map(r => ({ emoji: String(r.emoji).trim(), label: String(r.label).trim() })).filter(r => r.emoji);
+  if (new Set(liste.map(r => r.emoji)).size !== liste.length) { msg.className = "modale-msg erreur"; msg.textContent = "Émoticône en double."; return; }
+  msg.className = "modale-msg"; msg.textContent = "Enregistrement…";
+  try {
+    await ecrireParametreJson(PARAM_FLAGS_RIDA, liste, "Flags (émoticônes) proposés pour la description des lignes RIDA (JSON : emoji, label)");
+    initialiserEditeurFlags();
+    msg.textContent = "Flags enregistrés (" + liste.length + ").";
+  } catch (e) { msg.className = "modale-msg erreur"; msg.textContent = "Échec de l'enregistrement : " + e.message; }
+}
+document.getElementById("param-flg-ajouter").addEventListener("click", () => { flgEdition.push({ emoji: "", label: "" }); rendreEditeurFlags(); });
+document.getElementById("param-flg-enregistrer").addEventListener("click", enregistrerFlags);
+document.getElementById("param-flg-defaut").addEventListener("click", () => { flgEdition = FLAGS_RIDA_DEFAUT.map(f => ({ ...f })); rendreEditeurFlags(); document.getElementById("param-flg-msg").textContent = "Flags d'origine rétablis : cliquez sur « Enregistrer les flags » pour les appliquer."; });
 
 // --- Paramètres : éditeur des questions types de l'onglet IA (Emergence_Parametres, clé questions_ia) ---
 let qiaEdition = [];

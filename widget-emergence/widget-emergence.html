@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.168 -->
+<!-- Widget Emergence — v0.169 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -365,6 +365,15 @@
       <button type="button" id="param-phr-defaut" class="btn-secondaire" title="Remet les phrases d'origine">Rétablir les phrases d'origine</button>
     </div>
     <div class="modale-msg" id="param-phr-msg"></div>
+    <div style="font-weight:700;margin:14px 0 6px;">Flags de la description RIDA</div>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Émoticônes proposées à l'édition d'une description (réunion téléphonique, présentiel, hackathon, appel…). Le flag choisi s'écrit au début de la description. Saisissez n'importe quelle émoticône (ex. Win + . ou Ctrl + Cmd + espace). Liste stockée dans <b>Emergence_Parametres</b> (clé « flags_rida »).</div>
+    <div id="param-flg-liste" class="param-liste-scroll"></div>
+    <div style="margin:4px 0;">
+      <button type="button" id="param-flg-ajouter" class="btn-secondaire">+ Ajouter un flag</button>
+      <button type="button" id="param-flg-enregistrer" class="btn-secondaire">💾 Enregistrer les flags</button>
+      <button type="button" id="param-flg-defaut" class="btn-secondaire">Rétablir les flags d'origine</button>
+    </div>
+    <div class="modale-msg" id="param-flg-msg"></div>
     </div>
     <div class="param-onglet-panneau" data-onglet="ia" style="display:none;">
     <div style="font-weight:700;margin:6px 0;">Questions types de l'onglet IA</div>
@@ -668,7 +677,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.168) */
+  /* Mouvements de la semaine (v0.169) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -833,6 +842,12 @@
 
   /* Édition en place de la Description depuis la liste Actions : un clic sur la cellule la
      transforme en zone de texte, enregistrée automatiquement à la perte de focus. */
+  .rida-desc-wrap { display: block; }
+  .rida-flags { display: flex; gap: 2px; margin-bottom: 2px; opacity: 0.35; transition: opacity .15s; }
+  .rida-desc-wrap:hover .rida-flags, .rida-desc-wrap:focus-within .rida-flags { opacity: 1; }
+  .btn-flag-rida { font-size: 13px; line-height: 1; padding: 1px 4px; border: 1px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; }
+  .btn-flag-rida:hover { background: #eef1ff; border-color: #c7d0f5; }
+  .btn-flag-rida.actif { background: #dbe4ff; border-color: #3b5bdb; }
   .desc-action-editable { cursor: text; }
   .desc-action-editable:hover { background: #eef1ff; }
   .desc-action-textarea {
@@ -874,7 +889,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.168) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.169) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }
