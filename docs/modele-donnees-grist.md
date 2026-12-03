@@ -129,7 +129,7 @@ Paramètres applicatifs partagés du widget (v0.116+), une ligne par paramètre.
 | `Valeur` | Valeur | `Text` | Non | valeur au format JSON |
 | `Description` | Description | `Text` | Non |  |
 
-Clés utilisées : `tags` — liste JSON des tags proposés (ex. `["Urgent","Ministre"]`) ; `offres_services` — liste JSON des offres et services proposés. Les deux sont gérées dans ⚙ Paramètres généraux → Tags & Offres (v0.164) : toutes les valeurs définies ou utilisées, nombre de demandes concernées, suppression et renommage / fusion en lot.
+Clés utilisées : `tags` — liste JSON des tags proposés (ex. `["Urgent","Ministre"]`) ; `offres_services` — liste JSON des offres et services proposés ; `typologies` (v0.166) — liste JSON des typologies de demande proposées (tant qu'elle n'existe pas, les choix de la colonne `Typologie_de_la_demande` servent de liste d'origine ; à chaque modification les choix de la colonne Grist sont aussi réalignés, au mieux). Les deux sont gérées dans ⚙ Paramètres généraux → Listes (v0.164 ; typologies v0.166) : toutes les valeurs définies ou utilisées, nombre de demandes concernées, suppression et renommage / fusion en lot.
 `phrases_rida` — liste JSON des phrases types proposées à la saisie de la description d'une ligne RIDA (`{sponsor}` et `{date}` sont remplacés), éditée dans ⚙ Paramètres généraux → RIDA. Sans cette clé, les 4 phrases d'origine du widget sont utilisées.
 `questions_ia` — liste JSON des questions types proposées dans l'onglet IA, éditée dans ⚙ Paramètres généraux → Assistant IA. Sans cette clé, les 5 questions d'origine sont utilisées.
 

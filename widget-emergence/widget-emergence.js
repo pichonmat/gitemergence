@@ -1,6 +1,6 @@
-// Widget Emergence — v0.165
-// Numéro de release : <majeure>.<build> (0.165 = release majeure 0, build 165).
-const VERSION_WIDGET = "0.165";
+// Widget Emergence — v0.166
+// Numéro de release : <majeure>.<build> (0.166 = release majeure 0, build 166).
+const VERSION_WIDGET = "0.166";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -383,7 +383,7 @@ function appliquerPorteurParDefaut(actions) {
   return actions;
 }
 
-// --- Journal des changements d'état (v0.165) ---
+// --- Journal des changements d'état (v0.166) ---
 // Chaque changement de Statut d'une demande ajoute une ligne RIDA « Changement d'état : XXX → YYY » (type I, datée
 // d'aujourd'hui, non modifiable mais supprimable depuis le widget). Toujours actif, quel que soit le réglage du
 // journal des modifications. Le Reporting « Cette semaine » s'appuie sur ces lignes pour afficher les mouvements.
@@ -513,7 +513,7 @@ const ANCIENS_LIBELLES_STATUT = {
   "5 - Transférer": "En cours de transfert", "6 - En attente": "Accompagnement", "7 - Clôturer": "Clôturer",
   "1- En cours": "Accompagnement", "2- En attente": "Accompagnement", "3- Clôturé": "Clôturer",
   "4- Transféré": "En cours de transfert", "5- A qualifier": "Qualifier", "9 - A qualifier": "Qualifier",
-  // v0.165 : statuts supprimés (relus comme les nouveaux jusqu'à la migration des données)
+  // v0.166 : statuts supprimés (relus comme les nouveaux jusqu'à la migration des données)
   "Roadmap produit": "Nouveau", "Initialisation projet": "Nouveau", "Recherche cause racine": "Qualifier"
 };
 function normaliserStatut(statut) {
@@ -561,7 +561,7 @@ function typologieMultiple() {
   return lignesEmergence.some(l => Array.isArray(l[COLONNE_TYPOLOGIE]));
 }
 function choixTypologieActuels() {
-  return typologieMeta && typologieMeta.choices && typologieMeta.choices.length ? typologieMeta.choices.slice() : CHOIX_TYPOLOGIE.slice();
+  return listeDefinie(LISTES_CONFIGURABLES.typo); // liste paramétrée (⚙ Paramètres généraux → Listes), sinon choix de la colonne / liste intégrée
 }
 function valeurTypologiePourEcriture(liste) {
   if (!liste.length) return null;
@@ -645,7 +645,7 @@ function sauvegarderOrdreColonnes() {
 // Référence BRM (colonne texte facultative de la table Emergence, libellé « Ref BRM ») : lue sous
 // son identifiant Grist quel qu'il soit (Ref_BRM, RefBRM, ref_brm...) ; chaîne vide si la colonne
 // n'existe pas ou n'est pas renseignée.
-// Référence d'une demande (v0.165) : « EMG- » + id de ligne Grist sur 4 chiffres (ex. EMG-0123). Calculée ici à partir de
+// Référence d'une demande (v0.166) : « EMG- » + id de ligne Grist sur 4 chiffres (ex. EMG-0123). Calculée ici à partir de
 // l'id, comme la colonne formule Emergence.Ref_Emergence créée par l'outil de migration ("EMG-%04d" % $id) : le widget
 // n'a donc pas besoin que cette colonne existe. La référence est réversible (EMG-0123 ↔ ligne 123).
 const PREFIXE_REF_DEMANDE = "EMG-";
@@ -804,7 +804,7 @@ let ridaToutes = [];
 let colonneTri = "Date_de_soumission";
 let sensTri = "desc";
 let ligneSelectionneeId = null;
-let triRidaColonne = "Pour_le"; // v0.165 : tri chronologique par défaut (messages des BAL inclus)
+let triRidaColonne = "Pour_le"; // v0.166 : tri chronologique par défaut (messages des BAL inclus)
 let triRidaSens = "asc";
 let masquerZoneListe = function () {}; // réassignée par initRedimensionnementListe
 let dernierClicId = null;
@@ -813,8 +813,8 @@ const DELAI_DOUBLE_CLIC_MS = 400;
 let timerEditionListe = null; // édition en place différée : annulée si un double clic suit
 let filtrePrioriteSelection = new Set();      // vide = toutes les priorités (valeur "" = sans priorité)
 let filtreTypologieSelection = new Set();    // vide = toutes les typologies
-let filtreOsSelection = new Set();           // vide = toutes les offres & services (v0.165)
-let filtreTagSelection = new Set();          // vide = tous les tags (v0.165)
+let filtreOsSelection = new Set();           // vide = toutes les offres & services (v0.166)
+let filtreTagSelection = new Set();          // vide = tous les tags (v0.166)
 let filtreOrganisationSelection = new Set(); // vide = toutes les organisations
 let filtreSponsorTexte = "";          // recherche libre dans le Sponsor
 let filtrePorteurTexte = "";          // recherche libre dans le(s) Porteur(s)
@@ -848,7 +848,7 @@ grist.onRecords(async function (records) {
   }
 });
 
-// Lien direct (v0.165) : un lien Grist « …#a1.sX.r123 » place le curseur sur la ligne 123 ; on ouvre alors sa fiche.
+// Lien direct (v0.166) : un lien Grist « …#a1.sX.r123 » place le curseur sur la ligne 123 ; on ouvre alors sa fiche.
 // Au tout premier signal, le curseur par défaut (première ligne de la vue) n'est pas considéré comme un lien.
 function ouvrirDepuisCurseurGrist(id) {
   if (!id || id === ligneSelectionneeId) return;
@@ -3887,7 +3887,7 @@ document.getElementById("btn-ajouter-acteur-gestion").addEventListener("click", 
   ouvrirModaleActeur("gestion-acteurs", "");
 });
 
-// ===== Import / export CSV des contacts (v0.165) =====
+// ===== Import / export CSV des contacts (v0.166) =====
 // Format compatible avec le fichier annuaire SDID :
 // « Prénom;Nom;Nom affiché;Email;Email 2;Tél. bureau;Mobile;Organisation;Fonction;Notes;Divers 1;Divers 2;Divers 3;Divers 4 »
 // (séparateur « ; », première ligne = en-têtes). « Divers 1..4 » reçoit à l'export les demandes liées au contact
@@ -5353,7 +5353,7 @@ document.getElementById("tag-planning").addEventListener("click", () => basculer
 document.getElementById("tag-ia").addEventListener("click", () => basculerVue("ia"));
 document.getElementById("tag-messages").addEventListener("click", () => basculerVue("messages"));
 
-// --- Reporting : 3 sous-onglets (v0.165) ---
+// --- Reporting : 3 sous-onglets (v0.166) ---
 // « Cette semaine » = reporting hebdomadaire ; « Aujourd'hui » = situation à date (statuts, porteurs, kanbans) ;
 // « Évolution » = évolution dans le temps (actions par semaine, délais de traitement). L'ancien onglet Activité est absorbé.
 let sousOngletReporting = "aujourdhui";
@@ -5635,7 +5635,7 @@ function construireGraphiqueBarresEmpileesSemaines(categories, semaines, faites,
   return { svg, xAujourdhui, largeurTotale: largeur };
 }
 
-// Parcours d'une demande (v0.165) : plan de métro. Ligne Émergence (statuts + jalons datés, nombre de demandes par statut),
+// Parcours d'une demande (v0.166) : plan de métro. Ligne Émergence (statuts + jalons datés, nombre de demandes par statut),
 // ligne BRM (entrants → Arbitrage → suivi hebdo en Compil, avec un point par semaine) et ligne Autres offres DTNUM.
 // Coordonnées : 1 unité = 1/100 de pouce de la maquette (viewBox 1333 x 740).
 function construireParcoursStatuts(statuts, comptages) {
@@ -5765,7 +5765,7 @@ function ligneCorrespondFiltreKanban(l) {
   }
   return true;
 }
-// Repli des kanban (v0.165) : seul le bandeau des colonnes (titre + compteur) reste visible.
+// Repli des kanban (v0.166) : seul le bandeau des colonnes (titre + compteur) reste visible.
 const kanbansReplies = new Set(["kanban-activite", "kanban-jalons"]);   // repliés par défaut
 function appliquerReplisKanban() {
   document.querySelectorAll(".btn-repli-kanban").forEach(b => {
@@ -5892,7 +5892,7 @@ function construireKanban() {
   }).join("");
 }
 
-// ===== Kanban par jalons (v0.165) =====
+// ===== Kanban par jalons (v0.166) =====
 // Une demande = UNE colonne : celle du jalon le plus avancé atteint (Entrée → Go/NoGo → 1er atelier → MVP réalisée).
 // Mêmes filtres que le kanban par statut. Sous chaque titre : durée moyenne / min / max (jours ouvrés) pour atteindre le
 // jalon depuis le précédent, sur les demandes du périmètre ayant les deux dates (dates incohérentes ignorées).
@@ -6327,7 +6327,7 @@ function telechargerBlob(blob, nomFichier) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ===== Export CSV de la liste des demandes (v0.165) =====
+// ===== Export CSV de la liste des demandes (v0.166) =====
 // Colonnes = colonnes affichées (dans l'ordre courant), lignes = demandes filtrées, dans l'ordre du tri.
 // Séparateur « ; » + BOM UTF-8 pour une ouverture directe dans Excel français. Dates sans heure.
 function echapperCsv(v) {
@@ -6606,7 +6606,7 @@ function htmlGroupesReporting(groupes, cleDate, libelleDate) {
   }).join("");
 }
 
-// --- Mouvements de la semaine (v0.165) : kanban, une demande par ligne ---
+// --- Mouvements de la semaine (v0.166) : kanban, une demande par ligne ---
 // Fenêtre : 1 semaine, 3 semaines ou 1 mois (30 jours) se terminant aujourd'hui (semaine en cours) ou le dimanche de la semaine affichée.
 // Une demande y figure si elle est nouvelle (date d'entrée dans la fenêtre) ou si son statut a changé (lignes RIDA
 // « Changement d'état »). Elle est placée dans la colonne de son statut actuel ; une flèche part du statut d'origine
@@ -7302,119 +7302,14 @@ function ouvrirParametres() {
   document.getElementById("param-llm-prompt").value = cfg.prompt || PROMPT_SYNTHESE_DEFAUT;
   document.getElementById("param-llm-msg").textContent = "";
   mettreAJourLienCleLlm();
-  initialiserEditeurTypologies();
   initialiserEditeurPhrases();
   initialiserEditeurQuestionsIa();
-  chargerMetaTypologie().then(initialiserEditeurTypologies);
+  chargerMetaTypologie().then(initialiserGestionnairesListes);
   chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); });
   fond.style.display = "flex";
 }
 
 let planifierParametresGeneraux = () => {};
-
-// --- Paramètres : éditeur de la liste des typologies (choix de la colonne Grist) ---
-let typoEdition = [];    // lignes en cours d'édition : { origine (nom actuel dans Grist ou null si nouveau), nom }
-let typoOriginales = []; // noms actuels dans Grist au moment de l'ouverture
-
-function nbFichesTypologie(valeur) {
-  return lignesEmergence.filter(l => typologiesDeLigne(l).includes(valeur)).length;
-}
-
-function rendreEditeurTypologies() {
-  const zone = document.getElementById("param-typo-liste");
-  if (!zone) return;
-  zone.innerHTML = "";
-  typoEdition.forEach((r, i) => {
-    const div = document.createElement("div");
-    div.className = "typo-ligne";
-    const nb = r.origine ? nbFichesTypologie(r.origine) : 0;
-    div.innerHTML = "<input type='text' value=\"" + escapeHtml(r.nom) + "\" placeholder='Nouvelle typologie'>" +
-      "<span class='typo-nb'>" + (r.origine ? nb + " fiche" + (nb > 1 ? "s" : "") : "nouvelle") + "</span>" +
-      "<button type='button' class='typo-haut' title='Monter'" + (i === 0 ? " disabled" : "") + ">↑</button>" +
-      "<button type='button' class='typo-bas' title='Descendre'" + (i === typoEdition.length - 1 ? " disabled" : "") + ">↓</button>" +
-      "<button type='button' class='typo-suppr' title='Supprimer'>🗑</button>";
-    div.querySelector("input").addEventListener("input", (e) => { r.nom = e.target.value; });
-    div.querySelector(".typo-haut").addEventListener("click", () => { typoEdition.splice(i - 1, 0, typoEdition.splice(i, 1)[0]); rendreEditeurTypologies(); });
-    div.querySelector(".typo-bas").addEventListener("click", () => { typoEdition.splice(i + 1, 0, typoEdition.splice(i, 1)[0]); rendreEditeurTypologies(); });
-    div.querySelector(".typo-suppr").addEventListener("click", () => { typoEdition.splice(i, 1); rendreEditeurTypologies(); });
-    zone.appendChild(div);
-  });
-}
-
-function initialiserEditeurTypologies() {
-  typoOriginales = choixTypologieActuels();
-  typoEdition = typoOriginales.map(n => ({ origine: n, nom: n }));
-  rendreEditeurTypologies();
-  const msg = document.getElementById("param-typo-msg");
-  const ok = !!typologieMeta;
-  document.getElementById("param-typo-ajouter").disabled = !ok;
-  document.getElementById("param-typo-enregistrer").disabled = !ok;
-  msg.className = ok ? "modale-msg" : "modale-msg erreur";
-  msg.textContent = ok ? "" : "Lecture des choix de la colonne impossible : liste intégrée affichée, modification indisponible.";
-}
-
-async function enregistrerListeTypologies(auto) {
-  const msg = document.getElementById("param-typo-msg");
-  msg.className = "modale-msg";
-  const lignes = typoEdition.map(r => ({ origine: r.origine, nom: String(r.nom).trim() })).filter(r => r.nom);
-  const vus = new Set();
-  for (const r of lignes) {
-    const cle = normaliserTexteRecherche(r.nom);
-    if (vus.has(cle)) { msg.className = "modale-msg erreur"; msg.textContent = "Doublon : « " + r.nom + " »."; return; }
-    vus.add(cle);
-  }
-  if (!lignes.length) { msg.className = "modale-msg erreur"; msg.textContent = "La liste ne peut pas être vide."; return; }
-  const renommages = new Map(lignes.filter(r => r.origine && r.origine !== r.nom).map(r => [r.origine, r.nom]));
-  const conservees = new Set(lignes.map(r => r.origine).filter(Boolean));
-  const supprimees = typoOriginales.filter(o => !conservees.has(o));
-  const impactRen = [...renommages.keys()].filter(o => nbFichesTypologie(o) > 0);
-  const impactSup = supprimees.filter(o => nbFichesTypologie(o) > 0);
-  if (impactRen.length || impactSup.length) {
-    const lignesMsg = []
-      .concat(impactRen.map(o => "• « " + o + " » renommée en « " + renommages.get(o) + " » : " + nbFichesTypologie(o) + " fiche(s) mises à jour"))
-      .concat(impactSup.map(o => "• « " + o + " » supprimée : retirée de " + nbFichesTypologie(o) + " fiche(s)"));
-    if (!window.confirm("Cette modification met à jour des fiches :\n" + lignesMsg.join("\n") + "\n\nContinuer ?")) { if (auto) initialiserEditeurTypologies(); return; }
-  }
-  msg.textContent = "Enregistrement…";
-  try {
-    const finals = lignes.map(r => r.nom);
-    // 1) choix de la colonne (widgetOptions) : on garde les autres réglages, on reporte les couleurs des renommées
-    const options = Object.assign({}, typologieMeta.options || {});
-    options.choices = finals;
-    if (options.choiceOptions && typeof options.choiceOptions === "object") {
-      const co = {};
-      Object.keys(options.choiceOptions).forEach(k => {
-        const nouveau = renommages.has(k) ? renommages.get(k) : k;
-        if (!supprimees.includes(k)) co[nouveau] = options.choiceOptions[k];
-      });
-      options.choiceOptions = co;
-    }
-    await grist.docApi.applyUserActions([["ModifyColumn", TABLE_PRINCIPALE, COLONNE_TYPOLOGIE, { widgetOptions: JSON.stringify(options) }]]);
-    // 2) fiches concernées (directement, sans horodater « Date de modification » de dizaines de fiches)
-    const actions = [];
-    lignesEmergence.forEach(l => {
-      const avant = typologiesDeLigne(l);
-      const apres = [...new Set(avant.filter(t => !supprimees.includes(t)).map(t => renommages.has(t) ? renommages.get(t) : t))];
-      if (avant.join("\u0001") !== apres.join("\u0001")) {
-        actions.push(["UpdateRecord", TABLE_PRINCIPALE, l.id, { [COLONNE_TYPOLOGIE]: valeurTypologiePourEcriture(apres) }]);
-      }
-    });
-    if (actions.length) await grist.docApi.applyUserActions(actions);
-    await chargerMetaTypologie();
-    await chargerTablePrincipale();
-    remplirOptionsFiltres();
-    afficherListe();
-    const courante = lignesEmergence.find(l => l.id === ligneSelectionneeId);
-    if (courante) afficherFiche(courante);
-    if (auto) { typoOriginales = finals.slice(); typoEdition.forEach(r => { r.nom = String(r.nom).trim(); if (r.nom) r.origine = r.nom; }); }
-    else initialiserEditeurTypologies();
-    msg.className = "modale-msg";
-    msg.textContent = "Liste enregistrée" + (actions.length ? " (" + actions.length + " fiche(s) mises à jour)." : ".");
-  } catch (e) {
-    msg.className = "modale-msg erreur";
-    msg.textContent = "Échec de l'enregistrement : " + e.message;
-  }
-}
 
 function mettreAJourLienCleLlm() {
   const f = FOURNISSEURS_LLM[document.getElementById("param-llm-fournisseur").value] || FOURNISSEURS_LLM.general;
@@ -7470,13 +7365,6 @@ function lireFormulaireParametres() {
       msg.textContent = "Liste des modèles indisponible : " + e.message + " (vous pouvez saisir le modèle à la main).";
     }
   });
-  document.getElementById("param-typo-ajouter").addEventListener("click", () => {
-    typoEdition.push({ origine: null, nom: "" });
-    rendreEditeurTypologies();
-    const champs = document.querySelectorAll("#param-typo-liste input[type='text']");
-    if (champs.length) champs[champs.length - 1].focus();
-  });
-  document.getElementById("param-typo-enregistrer").addEventListener("click", enregistrerListeTypologies);
   document.getElementById("param-llm-prompt-defaut").addEventListener("click", () => {
     document.getElementById("param-llm-prompt").value = PROMPT_SYNTHESE_DEFAUT;
     planifierParametresGeneraux();
@@ -8704,19 +8592,26 @@ async function ecrireParametreJson(cle, valeur, description) {
   await chargerParametres();
 }
 
-// ===================== Listes configurables : Tags et Offres & Services (v0.165) =====================
+// ===================== Listes configurables : Tags et Offres & Services (v0.166) =====================
 // Deux champs « liste de valeurs » (colonnes Choice List de la table Emergence) dont les valeurs proposées sont stockées
 // dans Emergence_Parametres (JSON). Même mécanique pour les deux : choix dans la fiche / la liste, et gestionnaire en lot
-// dans ⚙ Paramètres généraux → « Tags & Offres ».
+// dans ⚙ Paramètres généraux → « Listes ».
 const COLONNE_OS = "Offres_Services";
 const PARAM_OS = "offres_services";
+const PARAM_TYPOLOGIES = "typologies";
 const LISTES_CONFIGURABLES = {
   tag: { cle: "tag", colonne: COLONNE_TAG, param: PARAM_TAGS, nom: "tag", pluriel: "tags", article: "un", descParam: "Liste des tags proposés pour les demandes (JSON)", champ: "tag" },
+  typo: { cle: "typo", colonne: COLONNE_TYPOLOGIE, param: PARAM_TYPOLOGIES, nom: "typologie", pluriel: "typologies", article: "une", descParam: "Liste des typologies de demande proposées (JSON)", champ: "typologie", defaut: () => (typologieMeta && typologieMeta.choices && typologieMeta.choices.length ? typologieMeta.choices.slice() : CHOIX_TYPOLOGIE.slice()) },
   os:  { cle: "os",  colonne: COLONNE_OS,  param: PARAM_OS,   nom: "offre ou service", pluriel: "offres et services", article: "une", descParam: "Liste des offres et services proposés pour les demandes (JSON)", champ: "os" }
 };
 function valeursListeLigne(def, ligne) { return typologiesDeValeur(ligne && ligne[def.colonne]); }
 function colonneListePresente(def) { return lignesEmergence.length === 0 ? true : def.colonne in lignesEmergence[0]; }
-function listeDefinie(def) { const l = lireParametreJson(def.param, []); return Array.isArray(l) ? l.map(String) : []; }
+function listeDefinie(def) {
+  const l = lireParametreJson(def.param, null);
+  if (Array.isArray(l)) return l.map(String);
+  // pas encore de liste enregistrée : valeurs d'origine (choix de la colonne Grist / liste intégrée pour les typologies)
+  return def.defaut ? [...new Set(def.defaut().map(String))] : [];
+}
 function nbFichesListe(def, v) { return lignesEmergence.filter(l => valeursListeLigne(def, l).includes(v)).length; }
 function valeursUtiliseesListe(def) { return [...new Set(lignesEmergence.flatMap(l => valeursListeLigne(def, l)))]; }
 // Toutes les valeurs connues : définies (dans l'ordre de la liste), puis utilisées mais non définies (ordre alphabétique).
@@ -8725,7 +8620,10 @@ function valeursConnuesListe(def) {
   const orphelines = valeursUtiliseesListe(def).filter(v => !set.has(v)).sort((a, b) => a.localeCompare(b, "fr"));
   return definies.concat(orphelines);
 }
-function actionEcritureListe(def, ligneId, liste) { return ["UpdateRecord", TABLE_PRINCIPALE, ligneId, { [def.colonne]: liste.length ? ["L"].concat(liste) : null }]; }
+function actionEcritureListe(def, ligneId, liste) {
+  const valeur = def.cle === "typo" ? valeurTypologiePourEcriture(liste) : (liste.length ? ["L"].concat(liste) : null);
+  return ["UpdateRecord", TABLE_PRINCIPALE, ligneId, { [def.colonne]: valeur }];
+}
 async function enregistrerValeursListe(def, ligneId, liste) {
   if (!colonneListePresente(def)) { alert("La colonne « " + def.colonne + " » n'existe pas dans la table Emergence : lancez d'abord l'outil de migration de structure."); return; }
   try {
@@ -8745,7 +8643,7 @@ function ouvrirPopupListe(def, ancre, ligneId) {
   popup.id = "popup-" + def.cle; popup.className = "popup-typologie popup-liste-cfg";
   popup.innerHTML = choix.length
     ? choix.map(v => "<label><input type='checkbox' value=\"" + escapeHtml(v) + "\"" + (selection.includes(v) ? " checked" : "") + ">" + escapeHtml(v) + "</label>").join("")
-    : "<div class='popup-typologie-note'>Aucune valeur définie : ajoutez-en dans ⚙ Paramètres généraux → Tags &amp; Offres.</div>";
+    : "<div class='popup-typologie-note'>Aucune valeur définie : ajoutez-en dans ⚙ Paramètres généraux → Listes.</div>";
   document.body.appendChild(popup);
   const r = ancre.getBoundingClientRect(), largeur = popup.offsetWidth, hauteur = popup.offsetHeight;
   popup.style.left = Math.max(4, Math.min(r.left, window.innerWidth - largeur - 8)) + "px";
@@ -8801,14 +8699,23 @@ async function executerGestionListe(def, renoms, suppressions, ajouts) {
   const plan = planifierGestionListe(def, renoms, suppressions, ajouts);
   await ecrireParametreJson(def.param, plan.nouvelle, def.descParam);
   if (plan.actions.length) await grist.docApi.applyUserActions(plan.actions);
+  if (def.cle === "typo" && typologieMeta) {
+    // meilleur effort : garder aussi les choix de la colonne Grist alignés (sans bloquer si droits insuffisants)
+    try {
+      const options = Object.assign({}, typologieMeta.options || {}, { choices: plan.nouvelle });
+      await grist.docApi.applyUserActions([["ModifyColumn", TABLE_PRINCIPALE, COLONNE_TYPOLOGIE, { widgetOptions: JSON.stringify(options) }]]);
+    } catch (e) { console.warn("Choix de la colonne Typologie non synchronisés :", e); }
+    await chargerMetaTypologie();
+  }
   await chargerTablePrincipale();
+  if (typeof remplirOptionsFiltres === "function") remplirOptionsFiltres();
   afficherListe();
   const courante = lignesEmergence.find(l => l.id === ligneSelectionneeId);
   if (courante) afficherFiche(courante);
   return plan.actions.length;
 }
 
-// --- Gestionnaire en lot (⚙ Paramètres généraux → Tags & Offres) ---
+// --- Gestionnaire en lot (⚙ Paramètres généraux → Listes) ---
 const etatGestionnaire = {}; // cle -> { selection:Set, filtre, tri, edition:bool }
 function gestionnaireListeAfficher(def) {
   const zone = document.getElementById("gest-" + def.cle);
@@ -9068,7 +8975,6 @@ function creerAutoEnregistrement(fnEnregistrer, boutonId, delai) {
     timer = setTimeout(lancer, immediat ? 0 : delai);
   };
 }
-const autoTypologies = creerAutoEnregistrement(enregistrerListeTypologies, "param-typo-enregistrer", 600);
 const autoPhrases = creerAutoEnregistrement(enregistrerListePhrases, "param-phr-enregistrer", 800);
 const autoQuestionsIa = creerAutoEnregistrement(enregistrerQuestionsIa, "param-qia-enregistrer", 800);
 (function brancherEnregistrementAutomatique() {
@@ -9078,13 +8984,12 @@ const autoQuestionsIa = creerAutoEnregistrement(enregistrerQuestionsIa, "param-q
     if (surSaisie) zone.addEventListener("input", () => auto(false)); // texte libre : enregistré après une pause
     zone.addEventListener("click", (e) => { if (e.target.closest && e.target.closest(".typo-haut, .typo-bas, .typo-suppr")) auto(true); });
   };
-  brancher("param-typo-liste", autoTypologies, false); // renommer une typologie met à jour des fiches : seulement en fin de saisie
   brancher("param-phr-liste", autoPhrases, true);
   brancher("param-qia-liste", autoQuestionsIa, true);
   document.getElementById("param-phr-defaut").addEventListener("click", () => autoPhrases(true));
   document.getElementById("param-qia-defaut").addEventListener("click", () => autoQuestionsIa(true));
   // les boutons « Enregistrer / Appliquer » n'ont plus lieu d'être
-  ["param-typo-enregistrer", "param-phr-enregistrer", "param-qia-enregistrer"].forEach(id => { document.getElementById(id).style.display = "none"; });
+  ["param-phr-enregistrer", "param-qia-enregistrer"].forEach(id => { document.getElementById(id).style.display = "none"; });
 })();
 
 // ===================== Ateliers : participants des lignes RIDA (v0.120) =====================
@@ -9361,7 +9266,7 @@ function genererFriseRidaHtml(ligne, ridaLies) {
 }
 
 
-// ===================== Onglet Messages (v0.165) : table Emergence_BalInno =====================
+// ===================== Onglet Messages (v0.166) : table Emergence_BalInno =====================
 // Colonnes : Recu (DateTime), Expediteur, Destinataires, Sujet, Message, UID. La liste n'affiche pas le contenu ;
 // un clic sur une ligne ouvre le message mis en forme. La date de réception est affichée sans l'heure.
 const TABLE_MESSAGES = "Emergence_BalInno";
@@ -9562,7 +9467,7 @@ function dateMessage(epoch) {
 function inputDateVersEpochDebut(v) { return v ? Math.floor(new Date(v + "T00:00:00").getTime() / 1000) : 0; }
 function inputDateVersEpochFin(v) { return v ? Math.floor(new Date(v + "T23:59:59").getTime() / 1000) : 0; }
 
-// Recherche avancée (v0.165) : dans l'onglet Messages d'une fiche demande. horsSdid = ne garder que les messages avec
+// Recherche avancée (v0.166) : dans l'onglet Messages d'une fiche demande. horsSdid = ne garder que les messages avec
 // au moins un interlocuteur non SDID.
 function messageHorsSdid(m) {
   // interlocuteurs = expéditeur (message reçu) ou destinataires (message envoyé) ; un acteur dont l'organisation contient « SDID » est interne
@@ -9670,7 +9575,7 @@ setInterval(() => {
   if (document.getElementById("vue-messages").style.display !== "none" || (ligneSelectionneeId != null && document.getElementById("rida-tbody"))) actualiserMessagesSilencieusement();
 }, INTERVALLE_ACTUALISATION_MESSAGES_MS);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") actualiserMessagesSilencieusement(); });
-// ===================== Recherche avancée des messages (v0.165) =====================
+// ===================== Recherche avancée des messages (v0.166) =====================
 // 1) « Hors SDID » : messages échangés avec des personnes non SDID (organisation de l'acteur ; adresse inconnue = externe).
 // 2) Corrélation IA avec une demande (ou un texte libre) : chaque message de la période est vectorisé UNE SEULE FOIS
 //    (sujet + début du corps nettoyé, ~1000 car.) via /embeddings du fournisseur configuré ; les vecteurs restent en
