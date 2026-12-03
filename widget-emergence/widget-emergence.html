@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.172 -->
+<!-- Widget Emergence — v0.173 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -35,7 +35,7 @@
       <table id="table-liste">
         <thead>
           <tr>
-            <th data-col="Ppt" data-non-triable="1" title="Générer la diapo PowerPoint de la fiche"><span class="poignee"></span></th>
+            <th data-col="Ppt" data-non-triable="1" title="Exports de la fiche : PPT, PDF (dossier complet), MD (dossier complet)"><span class="poignee"></span></th>
             <th data-col="Ref_Emergence" title="Référence de la demande (EMG-0123 = ligne 123)"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span> Réf. <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Priorite" data-filtre-champ="priorite" title="Priorité"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Prio. <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Statut" data-filtre-champ="statut"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Statut <span class="fleche"></span><span class="poignee"></span></th>
@@ -70,9 +70,11 @@
     <button class="poignee-redimension" id="poignee-toggle" type="button" title="Cliquer pour masquer/afficher la liste">
       <span id="poignee-icone" class="fleche-plate">▲</span>
     </button>
+    <button class="poignee-redimension btn-apercu-toggle actif" id="btn-apercu-toggle" type="button" title="Afficher / masquer l'aperçu de la demande sélectionnée">👁 Aperçu</button>
     <div class="barre-glisser" data-cote="droite"></div>
   </div>
 
+  <div id="apercu-container" class="apercu-container" style="display:none;"></div>
   <div id="fiche-container"></div>
 </div>
 
@@ -678,7 +680,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.172) */
+  /* Mouvements de la semaine (v0.173) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -860,6 +862,53 @@
   .barre-planning .planning-flag-btn { font-size: 15px; line-height: 1; padding: 2px 6px; border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
   .barre-planning .planning-flag-btn:hover { background: #eef1ff; }
   .barre-planning .planning-flag-btn.actif { background: #dbe4ff; border-color: #3b5bdb; box-shadow: 0 0 0 1px #3b5bdb; }
+  /* --- Aperçu (volet de synthèse sous la liste) et boutons d'export --- */
+  .btn-apercu-toggle { width: auto !important; padding: 0 10px !important; font-size: 11px; margin-left: 6px; }
+  .btn-apercu-toggle.actif { background: #dbe4ff; border-color: #3b5bdb; }
+  .btn-ppt-ligne + .btn-ppt-ligne { margin-left: 2px; }
+  td.cellule-ppt { white-space: nowrap; }
+  .fiche-exports { display: inline-flex; gap: 2px; margin-left: 8px; }
+  .apercu-container { border: 1px solid #c9d4f5; border-radius: 8px; margin: 6px 0; overflow: hidden; display: flex; flex-direction: column; background: #fff; font-size: calc(12px * var(--echelle-texte)); }
+  .ap-tete { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 12px; background: #eef2ff; border-bottom: 1px solid #c9d4f5; }
+  .ap-tete h2 { font-size: 14px; font-weight: 700; margin: 0; }
+  .ap-ref { color: #6b7280; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ap-badge { padding: 1px 8px; border-radius: 4px; background: #dbeafe; color: #1e40af; font-weight: 600; }
+  .ap-badge.prio { background: #fee2e2; color: #991b1b; }
+  .ap-droite { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .ap-btn, .ap-btn-exp, .ap-x { font: inherit; cursor: pointer; border: 1px solid #3b5bdb; border-radius: 6px; background: #fff; color: #1e40af; padding: 3px 10px; }
+  .ap-btn-exp { border-color: #c8472b; color: #c8472b; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 4px; }
+  .ap-btn-exp:hover { background: #c8472b; color: #fff; }
+  .ap-x { border-color: #c4c9d1; color: #374151; padding: 2px 8px; }
+  .ap-corps { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .ap-rangee { display: flex; flex-wrap: nowrap; flex: 1.15 1 0; min-height: 0; }
+  .ap-rangee.ap-pilotage { flex: 1 1 0; background: #f6f7f9; border-top: 1px solid #dfe3e8; }
+  .ap-bloc { padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 6px; border-left: 1px solid #e3e6ea; overflow-y: auto; min-height: 0; }
+  .ap-bloc:first-child { border-left: 0; }
+  .ap-bloc h3 { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: #4b5563; position: sticky; top: -10px; margin: -10px 0 0; padding: 10px 0 4px; background: inherit; z-index: 1; }
+  .ap-bloc h3 em { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: #1f2937; color: #fff; font-style: normal; font-size: 10px; line-height: 16px; text-align: center; }
+  .ap-texte { line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; margin: 0; }
+  .ap-vide { color: #9ca3af; margin: 0; }
+  .ap-zone { display: flex; flex-direction: column; gap: 1px; }
+  .ap-zt { font-size: 10.5px; color: #4b5563; }
+  .ap-meta { font-size: 11px; color: #6b7280; }
+  .ap-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .ap-chip { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #eef1f5; font-size: 11px; font-weight: 600; }
+  .ap-chip.bleu { background: #dbe6ff; color: #1e40af; font-weight: 700; }
+  .ap-fiche { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 20px; }
+  .ap-kv { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; align-items: baseline; } .ap-kv > span:first-child { color: #4b5563; }
+  .ap-rl { display: grid; grid-template-columns: 16px 82px minmax(0, 1fr); gap: 8px; align-items: start; padding: 5px 0; border-bottom: 1px solid #e3e6ea; }
+  .ap-type { display: inline-block; width: 16px; text-align: center; border-radius: 3px; background: #6b7280; color: #fff; font-size: 10px; font-weight: 700; line-height: 1.6; }
+  .ap-type.retard { background: #b91c1c; } .ap-type.proche { background: #c2410c; }
+  .ap-date { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; } .ap-date.retard { color: #b91c1c; }
+  .ap-qui { font-size: 11px; color: #4b5563; display: flex; gap: 6px; align-items: center; }
+  .ap-etat { font-size: 10px; font-weight: 600; border: 1px solid #c4c9d1; color: #4b5563; border-radius: 3px; padding: 0 4px; }
+  .ap-etat.retard { color: #b91c1c; border-color: #b91c1c; } .ap-etat.proche { color: #c2410c; border-color: #c2410c; }
+  .ap-serp { position: relative; width: 346px; height: 138px; flex: none; }
+  .ap-serp .ap-tr { position: absolute; height: 2px; background: #d1d5db; } .ap-serp .ap-tr.on { background: #3b5bdb; }
+  .ap-serp .ap-virage { position: absolute; left: 296px; top: 9px; width: 30px; height: 66px; border: 2px solid #d1d5db; border-left: 0; border-radius: 0 16px 16px 0; } .ap-serp .ap-virage.on { border-color: #3b5bdb; }
+  .ap-serp .ap-pt { position: absolute; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #9ca3af; background: #fff; } .ap-serp .ap-pt.on { border-color: #3b5bdb; background: #3b5bdb; }
+  .ap-serp .ap-et { position: absolute; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 1px; text-align: center; font-size: 10.5px; line-height: 1.2; color: #4b5563; }
+  .ap-serp .ap-et b { font-size: 11px; color: #1f2937; }
   .rida-desc-wrap { display: block; }
   .rida-flags { display: flex; gap: 2px; margin-bottom: 2px; opacity: 0.35; transition: opacity .15s; }
   .rida-desc-wrap:hover .rida-flags, .rida-desc-wrap:focus-within .rida-flags { opacity: 1; }
@@ -907,7 +956,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.172) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.173) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }

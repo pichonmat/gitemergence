@@ -1,6 +1,6 @@
-// Widget Emergence — v0.172
-// Numéro de release : <majeure>.<build> (0.172 = release majeure 0, build 172).
-const VERSION_WIDGET = "0.172";
+// Widget Emergence — v0.173
+// Numéro de release : <majeure>.<build> (0.173 = release majeure 0, build 173).
+const VERSION_WIDGET = "0.173";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -589,7 +589,7 @@ async function chargerMetaTypologie() {
 }
 
 let largeursColonnes = {
-  "Ppt": 44,
+  "Ppt": 126,
   "Statut": 110,
   "Date_de_derniere_modification": 120,
   "Activite_rida": 90,
@@ -807,6 +807,9 @@ let ligneSelectionneeId = null;
 let triRidaColonne = "Pour_le"; // v0.166 : tri chronologique par défaut (messages des BAL inclus)
 let triRidaSens = "asc";
 let masquerZoneListe = function () {}; // réassignée par initRedimensionnementListe
+let modeApercu = true;      // true : la sélection courante est affichée en aperçu ; false : en fiche complète
+let apercuActif = true;     // l'aperçu peut être masqué (bouton « Aperçu » sous la liste)
+let afficherZoneListe = function () {}; // réassignée par initRedimensionnementListe
 let dernierClicId = null;
 let dernierClicTemps = 0;
 const DELAI_DOUBLE_CLIC_MS = 400;
@@ -2151,7 +2154,7 @@ function afficherListe() {
       celluleRida = "<span style='color:#bbb;'>—</span>";
     }
     html += "<tr class='" + sel + "' data-id='" + ligne.id + "'>" +
-      "<td class='cellule-ppt'><button type='button' class='btn-ppt-ligne' title='Générer la diapo PowerPoint de cette fiche'>PPT</button></td>" +
+      "<td class='cellule-ppt'>" + boutonsExportHtml(ligne.id, "btn-ppt-ligne") + "</td>" +
       "<td class='cellule-ref-emergence' title=\"" + escapeHtml(refDemande(ligne.id)) + "\">" + escapeHtml(refDemande(ligne.id)) + "</td>" +
       "<td class='cellule-priorite cellule-liste-editable' data-edit='priorite' title='Cliquer sur l\'icône pour modifier la priorité'><span class='texte-cellule-edit'>" + iconePriorite(ligne.Priorite) + "</span></td>" +
       "<td class='cellule-statut-modifiable' title='Cliquer pour changer le statut'>" + badgeStatut(ligne.Statut) + "</td>" +
@@ -2175,20 +2178,14 @@ function afficherListe() {
       "</tr>";
   }
   corps.innerHTML = html;
-  corps.querySelectorAll(".btn-ppt-ligne").forEach(b => {
-    b.addEventListener("click", (e) => {
-      e.stopPropagation(); // ne change pas la fiche sélectionnée
-      ouvrirModalePpt(parseInt(b.closest("tr").getAttribute("data-id"), 10));
-    });
-  });
+  // Boutons PPT / PDF / MD : gérés par le gestionnaire global [data-export] (stopPropagation : la ligne n'est pas sélectionnée).
   corps.querySelectorAll("tr[data-id]").forEach(tr => {
     tr.addEventListener("click", () => {
       const id = parseInt(tr.getAttribute("data-id"), 10);
       const maintenant = Date.now();
       const estDoubleClic = id === dernierClicId && (maintenant - dernierClicTemps) < DELAI_DOUBLE_CLIC_MS;
-      selectionnerLigne(id);
+      selectionnerLigne(id, !estDoubleClic); // 1er clic : aperçu ; double-clic : fiche complète (liste masquée)
       if (estDoubleClic) {
-        masquerZoneListe();
         dernierClicId = null;
       } else {
         dernierClicId = id;
@@ -2490,7 +2487,6 @@ function activerEditionCellulesListe(corps) {
       const id = parseInt(td.closest("tr").getAttribute("data-id"), 10);
       dernierClicId = null;
       selectionnerLigne(id);
-      masquerZoneListe();
     });
   });
 }
@@ -2605,7 +2601,7 @@ function naviguerFicheClavier(sens) {
   if (index === -1) cible = sens > 0 ? lignes[0] : lignes[lignes.length - 1];
   else cible = lignes[index + sens]; // aux extrémités : on reste sur place (pas de bouclage)
   if (!cible || cible.id === ligneSelectionneeId) return;
-  selectionnerLigne(cible.id);
+  selectionnerLigne(cible.id, modeApercu);
   const tr = document.querySelector('#corps-tableau tr[data-id="' + cible.id + '"]');
   if (tr && typeof tr.scrollIntoView === "function") tr.scrollIntoView({ block: "nearest" });
 }
@@ -2623,12 +2619,16 @@ document.addEventListener("keydown", (e) => {
   naviguerFicheClavier(touches[e.key]);
 });
 
-function selectionnerLigne(id) {
+// apercu = true : simple aperçu sous la liste (clic sur une ligne) ; sinon fiche complète, la liste est masquée.
+function selectionnerLigne(id, apercu) {
   ligneSelectionneeId = id;
   const ligne = lignesEmergence.find(l => l.id === id);
   grist.setCursorPos({ rowId: id }).catch(() => {});
   afficherListe();
-  if (ligne) afficherFiche(ligne);
+  modeApercu = !!apercu;
+  if (!ligne) return;
+  if (modeApercu) { document.getElementById("fiche-container").innerHTML = ""; afficherApercu(ligne); }
+  else { masquerApercuVolet(); afficherFiche(ligne); masquerZoneListe(); }
 }
 
 function mettreAJourFleches() {
@@ -2720,6 +2720,7 @@ document.querySelectorAll("thead th").forEach(th => {
     zoneListeComplete.style.display = "none";
     poigneeIcone.textContent = "▼";
     listeMasquee = true;
+    auMasquageListe();
   }
 
   function afficher() {
@@ -2728,6 +2729,7 @@ document.querySelectorAll("thead th").forEach(th => {
     conteneurListe.style.height = hauteurAvantMasquage + "px";
     poigneeIcone.textContent = "▲";
     listeMasquee = false;
+    auRetourListe();
   }
 
   function basculerAffichageListe() {
@@ -2738,6 +2740,7 @@ document.querySelectorAll("thead th").forEach(th => {
 
   // Exposée pour permettre au double-clic sur une ligne de la liste de la masquer.
   masquerZoneListe = masquer;
+  afficherZoneListe = afficher;
 
   zonesGlisser.forEach(zone => {
     zone.addEventListener("pointerdown", (e) => {
@@ -3040,7 +3043,303 @@ function genererTableauRidaEditable(ridaLies) {
 }
 
 // --- Fiche détaillée ---
+// ===================== Aperçu (volet de synthèse) et exports PDF / Markdown (v0.173) =====================
+// Clic sur une ligne de la liste : aperçu en lecture seule sous la liste (volet inspiré de la vue Synthèse).
+// Double-clic, bouton « Ouvrir la fiche » ou tout lien vers une demande : fiche complète, la liste est alors masquée.
+
+function personnesTexte(v) {
+  if (Array.isArray(v) && v[0] === "L") return nomActeur(v);
+  if (typeof v === "number") return nomActeurParId(v);
+  return v == null ? "" : String(v).trim();
+}
+function lienifierApercu(t) { return escapeHtml(t).replace(/(https?:\/\/[^\s<]+)/g, "<a href='$1' target='_blank' rel='noopener'>lien</a>"); }
+function texteChamp(l, c) { const v = l[c]; return typeof v === "string" ? v.trim() : (v == null ? "" : String(v)); }
+function ridaPourApercu(ligne) {
+  const dr = r => (typeof r.Fait_le === "number" && r.Fait_le) ? r.Fait_le : (Number(r.Pour_le) || 0);
+  const lies = ridaToutes.filter(r => idDepuisRef(r.ID2) === ligne.id && !(r.RIDA === "I" && REGEX_LIGNE_JOURNAL.test(String(r.Description || ""))));
+  const ouvertes = lies.filter(r => r.RIDA === "A" && !r.Fait_le && typeof r.Pour_le === "number").sort((a, b) => a.Pour_le - b.Pour_le);
+  const autres = lies.filter(r => !ouvertes.includes(r)).sort((a, b) => (dr(b) - dr(a)) || (b.id - a.id));
+  return ouvertes.concat(autres);
+}
+function zoneApercu(l, champ, titre) {
+  const t = texteChamp(l, champ);
+  if (!t && !(champ in l)) return "";
+  return "<div class='ap-zone'>" + (titre ? "<span class='ap-zt'>" + escapeHtml(titre) + "</span>" : "") +
+    (t ? "<p class='ap-texte'>" + lienifierApercu(t) + "</p>" : "<p class='ap-vide'>Non renseigné</p>") + "</div>";
+}
+function chipsApercu(l, cls) { return l.length ? "<div class='ap-chips'>" + l.map(x => "<span class='ap-chip " + (cls || "") + "'>" + escapeHtml(x) + "</span>").join("") + "</div>" : ""; }
+function kvApercu(k, v) { return "<div class='ap-kv'><span>" + escapeHtml(k) + "</span><span>" + (v || "<span class='ap-vide'>—</span>") + "</span></div>"; }
+const JALONS_APERCU = [
+  { lib: "Entrée", col: "Date_de_soumission" }, { lib: "1ère orientation", col: "Date_Go_NoGo_SDID" },
+  { lib: "Cible cadrée", col: "Date_MVP_previsionnelle" }, { lib: "En instruction", col: "Date_instruction" },
+  { lib: "Expérimentation", col: "Date_experimentation" }, { lib: "Réorientation proposée", col: "Date_reorientation" },
+  { lib: "Clos", col: "Date_de_cloture" }
+];
+function serpentinApercu(d) {
+  // 7 jalons en serpentin : 4 sur la première ligne (gauche → droite), 3 sur la seconde (droite → gauche)
+  const X = [44, 128, 212, 296], P = [[X[0], 5], [X[1], 5], [X[2], 5], [X[3], 5], [X[3], 69], [X[2], 69], [X[1], 69]];
+  const dates = JALONS_APERCU.map(j => (typeof d[j.col] === "number" && d[j.col]) ? d[j.col] : 0);
+  let dernier = -1; dates.forEach((v, i) => { if (v) dernier = i; });
+  const on = i => i <= dernier ? " on" : "";
+  let h = "<div class='ap-serp'>";
+  for (let i = 1; i <= 3; i++) h += "<span class='ap-tr" + on(i) + "' style='left:" + X[i - 1] + "px;top:9px;width:84px'></span>";
+  h += "<span class='ap-virage" + on(4) + "'></span>";
+  h += "<span class='ap-tr" + on(5) + "' style='left:" + X[2] + "px;top:73px;width:84px'></span><span class='ap-tr" + on(6) + "' style='left:" + X[1] + "px;top:73px;width:84px'></span>";
+  JALONS_APERCU.forEach((j, i) => {
+    h += "<span class='ap-pt" + (dates[i] ? " on" : "") + "' style='left:" + (P[i][0] - 5) + "px;top:" + P[i][1] + "px'></span>";
+    h += "<span class='ap-et' style='left:" + (P[i][0] - 42) + "px;top:" + (P[i][1] + 14) + "px'>" + escapeHtml(j.lib) + "<b>" + (formaterDate(dates[i]) || "—") + "</b></span>";
+  });
+  return h + "</div>";
+}
+function ligneSuiviApercu(r) {
+  const auj = Math.floor(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) / 1000);
+  const ouverte = r.RIDA === "A" && !r.Fait_le && typeof r.Pour_le === "number";
+  const retard = ouverte && r.Pour_le < auj, proche = ouverte && !retard && r.Pour_le <= auj + 7 * 86400;
+  const date = ouverte || !r.Fait_le ? r.Pour_le : r.Fait_le;
+  return "<div class='ap-rl'><span class='ap-type" + (retard ? " retard" : proche ? " proche" : "") + "'>" + escapeHtml(r.RIDA || "?") + "</span>" +
+    "<span class='ap-date" + (retard ? " retard" : "") + "'>" + (formaterDate(date) || "—") + "</span>" +
+    "<div><div class='ap-texte'>" + (texteChamp(r, "Description") ? lienifierApercu(texteChamp(r, "Description")) : "<span class='ap-vide'>(sans description)</span>") + "</div>" +
+    "<div class='ap-qui'>" + escapeHtml(personnesTexte(r.Porteur)) + (retard ? "<span class='ap-etat retard'>En retard</span>" : proche ? "<span class='ap-etat proche'>Sous 7 jours</span>" : (r.RIDA === "A" && r.Fait_le) ? "<span class='ap-etat'>Clos</span>" : "") + "</div></div></div>";
+}
+function boutonsExportHtml(id, cls) {
+  return "<button type='button' class='" + cls + "' data-export='ppt' data-id='" + id + "' title='Générer la diapo PowerPoint de cette fiche'>PPT</button>" +
+    "<button type='button' class='" + cls + "' data-export='pdf' data-id='" + id + "' title='Exporter le dossier complet de cette fiche en PDF'>PDF</button>" +
+    "<button type='button' class='" + cls + "' data-export='md' data-id='" + id + "' title='Exporter le dossier complet de cette fiche en Markdown'>MD</button>";
+}
+function afficherApercu(ligne) {
+  const v = document.getElementById("apercu-container");
+  if (!v) return;
+  if (!apercuActif) { v.style.display = "none"; v.innerHTML = ""; return; }
+  const d = ligne, rida = ridaPourApercu(d);
+  const moyens = ("Moyens_engages" in d ? zoneApercu(d, "Moyens_engages", "Moyens engagés") : "") + zoneApercu(d, "Contributeurs_SDID", "Contributeurs SDID");
+  const nature = chipsApercu(typologiesDeLigne(d).concat(texteChamp(d, "Problematique_transverse") ? [texteChamp(d, "Problematique_transverse")] : [])) +
+    zoneApercu(d, "Perimetre_d_impact2", "Périmètre d’impact") + zoneApercu(d, "Causes_racines_de_l_irritant", "Causes racines") +
+    (nomActeur(d.Politique_Publique_concernee) || texteChamp(d, "Politique_Publique_concernee") ? kvApercu("Politiques publiques", escapeHtml(Array.isArray(d.Politique_Publique_concernee) ? d.Politique_Publique_concernee.filter(x => x !== "L").join(", ") : texteChamp(d, "Politique_Publique_concernee"))) : "");
+  const refo = texteChamp(d, "Synthese_reformulation_de_l_irritant_et_etat_de_son_traitement");
+  const reform = zoneApercu(d, "Synthese_reformulation_de_l_irritant_et_etat_de_son_traitement") + (!refo && texteChamp(d, "Synthese_de_la_demande") ? zoneApercu(d, "Synthese_de_la_demande", "Synthèse de la demande") : "");
+  const solution = (texteChamp(d, "Orientation") ? chipsApercu([texteChamp(d, "Orientation")], "bleu") : "") + zoneApercu(d, "Piste_de_communs", "Piste de communs") + zoneApercu(d, "Detail_de_la_demande", "Détail de la demande");
+  const meta = [texteChamp(d, "Vecteur_de_remontee_terrain"), texteChamp(d, "Nom_Prenom_demandeurs"), texteChamp(d, "Territoire")].filter(Boolean).join(" · ");
+  const pp = nettoyerIdsActeurs(refListVersIds(d.Parties_prenantes_concernees).map(Number)).map(ligneActeur);
+  const ds = texteChamp(d, "Lien_vers_fiche_DS");
+  v.innerHTML =
+    "<div class='ap-tete'><span class='ap-ref'>" + escapeHtml(refDemande(d.id)) + "</span><h2>" + (texteChamp(d, "Titre") ? escapeHtml(texteChamp(d, "Titre")) : "(sans titre)") + "</h2>" +
+      (d.Statut ? "<span class='ap-badge'>" + escapeHtml(d.Statut) + "</span>" : "") + (d.Priorite ? "<span class='ap-badge prio'>" + escapeHtml(String(d.Priorite).trim().slice(0, 2).toUpperCase()) + "</span>" : "") +
+      "<span class='ap-droite'>" + boutonsExportHtml(d.id, "ap-btn-exp") +
+      "<button type='button' class='ap-btn' data-action='ouvrir-fiche' data-id='" + d.id + "'>Ouvrir la fiche ↗</button>" +
+      "<button type='button' class='ap-x' data-action='fermer-apercu' title='Masquer l’aperçu' aria-label='Masquer l’aperçu'>✕</button></span></div>" +
+    "<div class='ap-corps'><div class='ap-rangee'>" +
+      "<div class='ap-bloc' style='flex:1.25 1 250px'><h3><em>1</em>Demande initiale</h3>" + zoneApercu(d, "Objet_de_la_demande") + (meta ? "<div class='ap-meta'>" + escapeHtml(meta) + "</div>" : "") + "</div>" +
+      "<div class='ap-bloc' style='flex:1 1 230px'><h3><em>2</em>Nature de la problématique</h3>" + nature + "</div>" +
+      "<div class='ap-bloc' style='flex:1 1 220px'><h3><em>3</em>Problématique retravaillée</h3>" + reform + "</div>" +
+      "<div class='ap-bloc' style='flex:1 1 210px'><h3><em>4</em>Solution proposée</h3>" + solution + "</div>" +
+      ("Gains_esperes" in d ? "<div class='ap-bloc' style='flex:.8 1 170px'><h3><em>5</em>Gains espérés</h3>" + zoneApercu(d, "Gains_esperes") + "</div>" : "") +
+    "</div><div class='ap-rangee ap-pilotage'>" +
+      "<div class='ap-bloc' style='flex:0 1 376px'><h3>Jalons et moyens</h3>" + serpentinApercu(d) + moyens + "</div>" +
+      "<div class='ap-bloc' style='flex:999 1 380px'><h3>Suivi · RIDA, " + rida.length + " ligne" + (rida.length > 1 ? "s" : "") + "</h3>" +
+        (rida.length ? rida.map(ligneSuiviApercu).join("") : "<p class='ap-vide'>Aucune ligne de suivi</p>") + "</div>" +
+      "<div class='ap-bloc' style='flex:1 1 400px'><h3>Fiche</h3><div class='ap-fiche'>" +
+        kvApercu("Organisation", escapeHtml(texteChamp(d, "Organisation"))) + kvApercu("Territoire", escapeHtml(texteChamp(d, "Territoire"))) +
+        kvApercu("Sponsor", escapeHtml(personnesTexte(d.Sponsor))) + kvApercu("Porteur", escapeHtml(personnesTexte(d.Porteurs))) +
+        kvApercu("Parties prenantes", pp.map(escapeHtml).join("<br>")) + kvApercu("Tags", chipsApercu(tagsDeLigne(d))) + kvApercu("Offres & Services", chipsApercu(osDeLigne(d))) +
+        (cleRefBrm(d) && refBrm(d) ? kvApercu("Ref BRM", escapeHtml(refBrm(d))) : "") +
+        (ds ? kvApercu("Démarches simplifiées", /^https?:\/\//.test(ds) ? "<a href='" + escapeHtml(ds) + "' target='_blank' rel='noopener'>Ouvrir le dossier</a>" : escapeHtml(ds)) : "") +
+        kvApercu("Modifié le", escapeHtml(formaterDate(d.Date_de_modification))) +
+      "</div></div></div></div>";
+  const cl = document.getElementById("conteneur-liste");
+  if (v.style.display === "none") cl.style.height = Math.max(150, Math.round(window.innerHeight * 0.36)) + "px"; // la liste cède de la place à l'aperçu
+  v.style.display = "";
+  v.style.height = Math.max(220, window.innerHeight - (cl.offsetHeight || 260) - 110) + "px";
+}
+function masquerApercuVolet() {
+  const v = document.getElementById("apercu-container");
+  if (v) { v.style.display = "none"; v.innerHTML = ""; }
+}
+function majBoutonApercu() { const b = document.getElementById("btn-apercu-toggle"); if (b) b.classList.toggle("actif", apercuActif); }
+// Retour à la liste (poignée) : la fiche complète est refermée, la demande courante repasse en aperçu.
+function auRetourListe() {
+  modeApercu = true;
+  const f = document.getElementById("fiche-container"); if (f) f.innerHTML = "";
+  const l = lignesEmergence.find(x => x.id === ligneSelectionneeId);
+  if (l) afficherApercu(l);
+}
+function auMasquageListe() { masquerApercuVolet(); }
+
+document.addEventListener("click", (e) => {
+  const o = e.target.closest && e.target.closest("[data-action='ouvrir-fiche']");
+  if (o) { e.stopPropagation(); selectionnerLigne(parseInt(o.getAttribute("data-id"), 10)); return; }
+  if (e.target.closest && e.target.closest("[data-action='fermer-apercu']")) { apercuActif = false; majBoutonApercu(); masquerApercuVolet(); return; }
+  const x = e.target.closest && e.target.closest("[data-export]");
+  if (x) { e.stopPropagation(); exporterDossier(x.getAttribute("data-export"), parseInt(x.getAttribute("data-id"), 10), x); }
+});
+(function () {
+  const b = document.getElementById("btn-apercu-toggle");
+  if (!b) return;
+  b.addEventListener("click", () => {
+    apercuActif = !apercuActif; majBoutonApercu();
+    const l = lignesEmergence.find(x => x.id === ligneSelectionneeId);
+    if (apercuActif && modeApercu && l) afficherApercu(l); else if (!apercuActif) masquerApercuVolet();
+  });
+  majBoutonApercu();
+})();
+
+// --- Export du dossier complet d'une demande (PDF / Markdown) ---
+function emojiFlagsVersTexte(t) { // PDF : les flags (émoticônes) deviennent « [libellé] » ; les autres émoticônes sont retirées
+  let s = String(t || "");
+  flagsRida().forEach(f => { s = s.split(f.emoji).join("[" + (f.label || "flag") + "]"); });
+  return s;
+}
+async function collecterDossier(ligne) {
+  const dt = (c) => formaterDate(ligne[c]);
+  const champs = [
+    ["Statut", ligne.Statut], ["Priorité", ligne.Priorite], ["Organisation", ligne.Organisation], ["Territoire", ligne.Territoire],
+    ["Sponsor", personnesTexte(ligne.Sponsor)], ["Porteurs", personnesTexte(ligne.Porteurs)],
+    ["Parties prenantes", nettoyerIdsActeurs(refListVersIds(ligne.Parties_prenantes_concernees).map(Number)).map(ligneActeur).join(" ; ")],
+    ["Typologie", typologiesDeLigne(ligne).join(", ")], ["Tags", tagsDeLigne(ligne).join(", ")], ["Offres & Services", osDeLigne(ligne).join(", ")],
+    ["Ref BRM", cleRefBrm(ligne) ? refBrm(ligne) : ""], ["Lien fiche DS", ligne.Lien_vers_fiche_DS], ["Vecteur de remontée terrain", ligne.Vecteur_de_remontee_terrain],
+    ["Demandeurs", ligne.Nom_Prenom_demandeurs], ["Orientation", ligne.Orientation], ["Problématique transverse", ligne.Problematique_transverse],
+    ["Politique publique concernée", Array.isArray(ligne.Politique_Publique_concernee) ? ligne.Politique_Publique_concernee.filter(x => x !== "L").join(", ") : ligne.Politique_Publique_concernee],
+    ["Date d'entrée", dt("Date_de_soumission")], ["Go/noGo SDID", dt("Date_Go_NoGo_SDID")], ["MVP prévu", dt("Date_MVP_previsionnelle")], ["MVP réalisé", dt("Date_MVP_realisee")],
+    ["En instruction", dt("Date_instruction")], ["Expérimentation", dt("Date_experimentation")], ["Réorientation proposée", dt("Date_reorientation")],
+    ["Clôture", dt("Date_de_cloture")], ["Modifiée le", dt("Date_de_modification")]
+  ].map(([k, v]) => [k, v == null ? "" : String(v).trim()]).filter(([, v]) => v);
+  const sections = [
+    ["Objet de la demande", "Objet_de_la_demande"], ["Détail de la demande", "Detail_de_la_demande"], ["Synthèse de la demande", "Synthese_de_la_demande"],
+    ["Synthèse reformulation", "Synthese_reformulation_de_l_irritant_et_etat_de_son_traitement"], ["Périmètre d'impact", "Perimetre_d_impact2"],
+    ["Causes racines de l'irritant", "Causes_racines_de_l_irritant"], ["Piste de communs", "Piste_de_communs"], ["Gains espérés", "Gains_esperes"],
+    ["Moyens engagés", "Moyens_engages"], ["Contributeurs SDID", "Contributeurs_SDID"], ["Main courante", "Main_courante"]
+  ].map(([t, c]) => [t, texteChamp(ligne, c)]).filter(([, v]) => v);
+  const rida = ridaToutes.filter(r => idDepuisRef(r.ID2) === ligne.id).sort((a, b) => (Number(a.Pour_le) || 0) - (Number(b.Pour_le) || 0) || a.id - b.id).map(r => ({
+    type: r.RIDA || "?", pour: formaterDate(r.Pour_le), fait: formaterDate(r.Fait_le), porteur: personnesTexte(r.Porteur),
+    participants: Array.isArray(r.Participants) ? nomActeur(r.Participants) : "", description: String(r.Description || "").trim()
+  }));
+  let messages = [];
+  try {
+    if (!messagesCharges && !messagesErreur) await chargerMessages();
+    messages = messagesBrut.filter(m => m.demandes.includes(ligne.id)).sort((a, b) => a.recu - b.recu).map(m => ({
+      date: dateMessage(m.recu), sens: m.sens === "sortant" ? "Envoyé" : "Reçu", expediteur: m.expediteur, destinataires: m.destinataires, sujet: m.sujet, contenu: String(m.message || "").replace(/<[^>]+>/g, " ").replace(/[ \t]+/g, " ").trim()
+    }));
+  } catch (e) { messages = []; }
+  return { id: ligne.id, ref: refDemande(ligne.id), titre: texteChamp(ligne, "Titre") || "(sans titre)", champs, sections, rida, messages };
+}
+function dossierVersMarkdown(D) {
+  const L = [];
+  L.push("# " + D.ref + " — " + D.titre, "", "_Dossier exporté le " + formaterDate(Math.floor(Date.now() / 1000)) + "_", "");
+  if (D.champs.length) { L.push("## Fiche", ""); D.champs.forEach(([k, v]) => L.push("- **" + k + "** : " + v.replace(/\n+/g, " "))); L.push(""); }
+  D.sections.forEach(([t, v]) => L.push("## " + t, "", v, ""));
+  L.push("## Suivi RIDA (" + D.rida.length + ")", "");
+  if (!D.rida.length) L.push("_Aucune ligne._", "");
+  D.rida.forEach(r => L.push("- **[" + r.type + "]** pour le " + (r.pour || "—") + (r.fait ? ", fait le " + r.fait : "") + (r.porteur ? " — " + r.porteur : "") + (r.participants ? " (avec " + r.participants + ")" : "") + " : " + r.description.replace(/\n+/g, " ")));
+  if (D.rida.length) L.push("");
+  if (D.messages.length) {
+    L.push("## Messages liés (" + D.messages.length + ")", "");
+    D.messages.forEach(m => { L.push("### " + m.date + " — " + m.sens + " : " + (m.sujet || "(sans sujet)"), "", "De : " + m.expediteur + "  ", "À : " + m.destinataires, "", m.contenu.split("\n").map(x => "> " + x).join("\n"), ""); });
+  }
+  return L.join("\n");
+}
+// Mini-générateur PDF (texte, Helvetica / Helvetica-Bold, A4, encodage WinAnsi) — sans bibliothèque.
+const PDF_LARGEURS = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const PDF_CP1252 = { "€": 128, "‚": 130, "ƒ": 131, "„": 132, "…": 133, "†": 134, "‡": 135, "ˆ": 136, "‰": 137, "Š": 138, "‹": 139, "Œ": 140, "Ž": 142, "‘": 145, "’": 146, "“": 147, "”": 148, "•": 149, "–": 150, "—": 151, "˜": 152, "™": 153, "š": 154, "›": 155, "œ": 156, "ž": 158, "Ÿ": 159 };
+function pdfCodes(t) {
+  const out = [];
+  for (const ch of String(t).normalize("NFC")) {
+    const c = ch.codePointAt(0);
+    if (ch === "→") out.push(45, 62);
+    else if (ch === " " || ch === " ") out.push(32);
+    else if (c === 9) out.push(32, 32);
+    else if (c >= 32 && c <= 126) out.push(c);
+    else if (c >= 160 && c <= 255) out.push(c);
+    else if (PDF_CP1252[ch]) out.push(PDF_CP1252[ch]);
+    else if (c > 255 && !/[‍️]/.test(ch) && c < 0x2000) out.push(63); // autres caractères : « ? » ; émoticônes ignorées
+  }
+  return out;
+}
+function pdfLargeur(codes, taille, gras) { let w = 0; codes.forEach(c => { w += (c >= 32 && c <= 126 ? PDF_LARGEURS[c - 32] : 556); }); return w * taille / 1000 * (gras ? 1.06 : 1); }
+function pdfEchapper(codes) { return codes.map(c => c === 40 || c === 92 || c === 41 ? "\\" + String.fromCharCode(c) : (c > 126 ? "\\" + c.toString(8).padStart(3, "0") : String.fromCharCode(c))).join(""); }
+function pdfEnvelopper(texte, taille, gras, largeurMax) {
+  const lignes = [];
+  String(texte).split(/\r?\n/).forEach(para => {
+    const mots = para.split(/(\s+)/).filter(x => x !== "");
+    let cur = [];
+    mots.forEach(mot => {
+      const codes = pdfCodes(mot);
+      if (!codes.length) return;
+      if (cur.length && pdfLargeur(cur.concat(codes), taille, gras) > largeurMax && !/^\s+$/.test(mot)) { lignes.push(cur); cur = codes; }
+      else cur = cur.concat(codes);
+      while (pdfLargeur(cur, taille, gras) > largeurMax && cur.length > 1) { // mot plus large que la ligne
+        let n = cur.length - 1; while (n > 1 && pdfLargeur(cur.slice(0, n), taille, gras) > largeurMax) n--;
+        lignes.push(cur.slice(0, n)); cur = cur.slice(n);
+      }
+    });
+    lignes.push(cur);
+  });
+  return lignes;
+}
+function dossierVersPdf(D) {
+  const W = 595, H = 842, M = 50, UTILE = W - 2 * M;
+  const pages = []; let flux = [], y = H - M;
+  const nouvellePage = () => { pages.push(flux.join("\n")); flux = []; y = H - M; };
+  const ecrire = (texte, taille, gras, retrait, couleur) => {
+    pdfEnvelopper(emojiFlagsVersTexte(texte), taille, gras, UTILE - (retrait || 0)).forEach(codes => {
+      if (y - taille * 1.3 < M) nouvellePage();
+      y -= taille * 1.3;
+      if (codes.length) flux.push((couleur || "0.12 0.14 0.2") + " rg BT /" + (gras ? "F2" : "F1") + " " + taille + " Tf " + (M + (retrait || 0)) + " " + y.toFixed(1) + " Td (" + pdfEchapper(codes) + ") Tj ET");
+    });
+  };
+  const espace = (n) => { y -= n; };
+  const titre = (t) => { if (y - 40 < M) nouvellePage(); espace(10); ecrire(t, 12, true, 0, "0.1 0.2 0.5"); flux.push("0.1 0.2 0.5 RG " + M + " " + (y - 3).toFixed(1) + " m " + (W - M) + " " + (y - 3).toFixed(1) + " l 0.5 w S"); espace(4); };
+  ecrire(D.ref, 10, false, 0, "0.4 0.4 0.4");
+  ecrire(D.titre, 17, true);
+  ecrire("Dossier exporté le " + formaterDate(Math.floor(Date.now() / 1000)), 9, false, 0, "0.4 0.4 0.4");
+  if (D.champs.length) { titre("Fiche"); D.champs.forEach(([k, v]) => ecrire(k + " : " + v.replace(/\n+/g, " "), 10, false)); }
+  D.sections.forEach(([t, v]) => { titre(t); ecrire(v, 10, false); });
+  titre("Suivi RIDA (" + D.rida.length + ")");
+  if (!D.rida.length) ecrire("Aucune ligne.", 10, false);
+  D.rida.forEach(r => { ecrire("[" + r.type + "]  pour le " + (r.pour || "-") + (r.fait ? "  -  fait le " + r.fait : "") + (r.porteur ? "  -  " + r.porteur : "") + (r.participants ? " (avec " + r.participants + ")" : ""), 9.5, true); ecrire(r.description || "(sans description)", 10, false, 14); espace(3); });
+  if (D.messages.length) {
+    titre("Messages liés (" + D.messages.length + ")");
+    D.messages.forEach(m => { ecrire(m.date + "  -  " + m.sens + " : " + (m.sujet || "(sans sujet)"), 9.5, true); ecrire("De : " + m.expediteur + "   A : " + m.destinataires, 9, false, 14, "0.4 0.4 0.4"); ecrire(m.contenu, 9.5, false, 14); espace(4); });
+  }
+  pages.push(flux.join("\n"));
+  // Objets : 1 catalogue, 2 pages, 3-4 polices, puis (contenu, page) par page
+  const obj = []; const n = pages.length;
+  obj[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  obj[2] = "<< /Type /Pages /Kids [" + pages.map((_, i) => (6 + 2 * i) + " 0 R").join(" ") + "] /Count " + n + " >>";
+  obj[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+  obj[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+  obj[5] = "<< /Producer (Emergence) >>";
+  pages.forEach((c, i) => {
+    const flux2 = c + "\n0.5 g BT /F1 8 Tf " + (W / 2 - 20) + " 25 Td (Page " + (i + 1) + " / " + n + ") Tj ET";
+    obj[7 + 2 * i] = "<< /Length " + flux2.length + " >>\nstream\n" + flux2 + "\nendstream";
+    obj[6 + 2 * i] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + (7 + 2 * i) + " 0 R >>";
+  });
+  let pdf = "%PDF-1.4\n"; const offs = [];
+  for (let i = 1; i < obj.length; i++) { offs[i] = pdf.length; pdf += i + " 0 obj\n" + obj[i] + "\nendobj\n"; }
+  const xref = pdf.length;
+  pdf += "xref\n0 " + obj.length + "\n0000000000 65535 f \n" + offs.slice(1).map(o => String(o).padStart(10, "0") + " 00000 n ").join("\n") + "\ntrailer\n<< /Size " + obj.length + " /Root 1 0 R /Info 5 0 R >>\nstartxref\n" + xref + "\n%%EOF";
+  const octets = new Uint8Array(pdf.length); for (let i = 0; i < pdf.length; i++) octets[i] = pdf.charCodeAt(i) & 255;
+  return new Blob([octets], { type: "application/pdf" });
+}
+async function exporterDossier(type, id, bouton) {
+  if (type === "ppt") { ouvrirModalePpt(id); return; }
+  const ligne = lignesEmergence.find(l => l.id === id);
+  if (!ligne) return;
+  const ancien = bouton && bouton.textContent;
+  if (bouton) { bouton.disabled = true; bouton.textContent = "…"; }
+  try {
+    const D = await collecterDossier(ligne);
+    const base = D.ref + "_" + String(D.titre).replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "").slice(0, 50);
+    if (type === "pdf") telechargerBlob(dossierVersPdf(D), base + ".pdf");
+    else telechargerBlob(new Blob([dossierVersMarkdown(D)], { type: "text/markdown;charset=utf-8" }), base + ".md");
+  } catch (e) { console.error("Export du dossier impossible :", e); }
+  finally { if (bouton) { bouton.disabled = false; bouton.textContent = ancien; } }
+}
+
+// Selon le mode : aperçu sous la liste, ou fiche complète.
 function afficherFiche(ligne) {
+  if (modeApercu) afficherApercu(ligne); else afficherFicheComplete(ligne);
+}
+
+function afficherFicheComplete(ligne) {
   const conteneur = document.getElementById("fiche-container");
 
   const sponsorId = ligne.Sponsor || null;
@@ -3139,6 +3438,7 @@ function afficherFiche(ligne) {
           <div class="titre-et-ref-brm">
             <span class="ref-emergence-bandeau" id="ref-emergence-bandeau" title="Référence de la demande — cliquer pour copier le lien direct vers cette fiche">${escapeHtml(refDemande(ligne.id))} 🔗</span>
             <input type="text" id="titre-input" value="${escapeHtml(ligne.Titre || "")}" placeholder="Titre de la demande">
+            <span class="fiche-exports">${boutonsExportHtml(ligne.id, "btn-ppt-ligne")}</span>
             ${cleRefBrm(ligne) ? `<input type="text" id="ref-brm-input" class="ref-brm-bandeau" title="Référence BRM" placeholder="Ref BRM" value="${escapeHtml(refBrm(ligne))}">` : ""}
           </div>
           <span class="msg-sauvegarde" id="msg-titre"></span>
@@ -4365,6 +4665,7 @@ document.getElementById("modale-suppr-valider").addEventListener("click", async 
     await appliquerActions(actionsSuppression);
     ligneSelectionneeId = null;
     document.getElementById("fiche-container").innerHTML = "";
+    masquerApercuVolet(); modeApercu = true; afficherZoneListe();
     await chargerTablePrincipale();
     remplirOptionsFiltres();
     afficherListe();
@@ -7892,7 +8193,7 @@ if (kanbanConteneur) {
   // Sélectionne automatiquement la première ligne à l'ouverture
   const premiereLigneTr = document.querySelector("#corps-tableau tr[data-id]");
   if (premiereLigneTr) {
-    selectionnerLigne(parseInt(premiereLigneTr.getAttribute("data-id"), 10));
+    selectionnerLigne(parseInt(premiereLigneTr.getAttribute("data-id"), 10), true);
   }
 
   // Utilisateur connecté : e-mail affiché en haut à droite ; contact créé s'il n'existe pas encore.

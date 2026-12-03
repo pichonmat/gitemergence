@@ -167,3 +167,8 @@ Liste des statuts de `Emergence.Statut` : Nouveau, Contacter, Qualifier, Accompa
 ## Reporting (v0.147)
 
 L'onglet Activité est absorbé par l'onglet Reporting, en 3 sous-onglets : **Cette semaine** (reporting hebdomadaire), **Aujourd'hui** (situation à date : demandes par statut, actions à faire par porteur, demandes sans action, kanban par statut, kanban par jalon) et **Évolution** (actions par semaine, délais de traitement). Kanban par jalon : une demande dans la colonne de son jalon le plus avancé (Entrée sans Go/NoGo, Go/NoGo sans 1er atelier, 1er atelier sans MVP, MVP réalisée) ; sous chaque titre, durée moyenne/min/max (jours ouvrés) depuis le jalon précédent.
+
+
+## Aperçu et exports (widget v0.173)
+
+Aucune colonne ajoutée. Le widget lit en option `Gains_esperes`, `Moyens_engages`, `Date_instruction`, `Date_experimentation`, `Date_reorientation` (table `Emergence`) pour l'aperçu et les exports PDF/MD ; ils sont ignorés s'ils n'existent pas.
