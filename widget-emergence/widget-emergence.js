@@ -1,6 +1,6 @@
-// Widget Emergence — v0.176
-// Numéro de release : <majeure>.<build> (0.176 = release majeure 0, build 176).
-const VERSION_WIDGET = "0.176";
+// Widget Emergence — v0.177
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 177).
+const VERSION_WIDGET = "0.177";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -808,7 +808,7 @@ let triRidaColonne = "Pour_le"; // v0.166 : tri chronologique par défaut (messa
 let triRidaSens = "asc";
 let masquerZoneListe = function () {}; // réassignée par initRedimensionnementListe
 let modeApercu = true;      // true : la sélection courante est affichée en aperçu ; false : en fiche complète
-let apercuActif = true;     // l'aperçu peut être masqué (bouton « Aperçu » sous la liste)
+let apercuActif = false;    // aperçu masqué par défaut ; la poignée sous la liste le démasque (bouton « Aperçu » sous la liste)
 let afficherZoneListe = function () {}; // réassignée par initRedimensionnementListe
 let dernierClicId = null;
 let dernierClicTemps = 0;
@@ -860,8 +860,13 @@ function ouvrirDepuisCurseurGrist(id) {
   if (!lignesEmergence.some(l => l.id === id)) { idCurseurEnAttente = id; return; }
   idCurseurEnAttente = null;
   if (vueActuelle !== "demandes") basculerVue("demandes");
-  selectionnerLigne(id);
+  // Au lancement, la ligne du curseur Grist (mémorisée par la page ou issue d'un lien) est seulement sélectionnée dans la liste :
+  // on n'ouvre plus directement la fiche. Ensuite, un changement de curseur ouvre la fiche comme avant.
+  const aLaOuverture = Date.now() - DEBUT_WIDGET < 8000;
+  selectionnerLigne(id, aLaOuverture);
+  if (aLaOuverture) { const tr = document.querySelector('#corps-tableau tr[data-id="' + id + '"]'); if (tr && tr.scrollIntoView) tr.scrollIntoView({ block: "nearest" }); }
 }
+const DEBUT_WIDGET = Date.now();
 grist.onRecord(record => {
   const id = record && record.id;
   if (!premierSignalCurseurTraite) {
@@ -8206,9 +8211,7 @@ if (kanbanConteneur) {
 
   // Sélectionne automatiquement la première ligne à l'ouverture
   const premiereLigneTr = document.querySelector("#corps-tableau tr[data-id]");
-  if (premiereLigneTr && ligneSelectionneeId == null) { // pas d'écrasement d'une fiche déjà ouverte par un lien direct
-    selectionnerLigne(parseInt(premiereLigneTr.getAttribute("data-id"), 10), true);
-  }
+  // Aucune sélection automatique : on arrive sur la liste (aperçu masqué par défaut).
 
   // Utilisateur connecté : e-mail affiché en haut à droite ; contact créé s'il n'existe pas encore.
   initialiserPorteurParDefaut();
