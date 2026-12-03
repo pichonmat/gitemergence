@@ -1,6 +1,6 @@
-// Widget Emergence — v0.173
-// Numéro de release : <majeure>.<build> (0.173 = release majeure 0, build 173).
-const VERSION_WIDGET = "0.173";
+// Widget Emergence — v0.174
+// Numéro de release : <majeure>.<build> (0.174 = release majeure 0, build 174).
+const VERSION_WIDGET = "0.174";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -2736,7 +2736,7 @@ document.querySelectorAll("thead th").forEach(th => {
     if (listeMasquee) afficher(); else masquer();
   }
 
-  poigneeToggle.addEventListener("click", basculerAffichageListe);
+  poigneeToggle.addEventListener("click", () => { if (listeMasquee) afficher(); else basculerApercu(); }); // la poignée gère l'aperçu ; la liste se masque en ouvrant une fiche
 
   // Exposée pour permettre au double-clic sur une ligne de la liste de la masquer.
   masquerZoneListe = masquer;
@@ -3109,6 +3109,7 @@ function boutonsExportHtml(id, cls) {
 function afficherApercu(ligne) {
   const v = document.getElementById("apercu-container");
   if (!v) return;
+  ajusterHauteurListe(); majBoutonApercu();
   if (!apercuActif) { v.style.display = "none"; v.innerHTML = ""; return; }
   const d = ligne, rida = ridaPourApercu(d);
   const moyens = ("Moyens_engages" in d ? zoneApercu(d, "Moyens_engages", "Moyens engagés") : "") + zoneApercu(d, "Contributeurs_SDID", "Contributeurs SDID");
@@ -3146,41 +3147,44 @@ function afficherApercu(ligne) {
         kvApercu("Modifié le", escapeHtml(formaterDate(d.Date_de_modification))) +
       "</div></div></div></div>";
   const cl = document.getElementById("conteneur-liste");
-  if (v.style.display === "none") cl.style.height = Math.max(150, Math.round(window.innerHeight * 0.36)) + "px"; // la liste cède de la place à l'aperçu
   v.style.display = "";
   v.style.height = Math.max(220, window.innerHeight - (cl.offsetHeight || 260) - 110) + "px";
+}
+// Liste de hauteur fixe au-dessus de l'aperçu (défilement interne) ; pleine hauteur quand l'aperçu est masqué.
+function ajusterHauteurListe() {
+  const cl = document.getElementById("conteneur-liste");
+  if (!cl) return;
+  cl.style.height = apercuActif ? Math.max(150, Math.round(window.innerHeight * 0.36)) + "px" : Math.max(150, window.innerHeight - 110) + "px";
 }
 function masquerApercuVolet() {
   const v = document.getElementById("apercu-container");
   if (v) { v.style.display = "none"; v.innerHTML = ""; }
 }
-function majBoutonApercu() { const b = document.getElementById("btn-apercu-toggle"); if (b) b.classList.toggle("actif", apercuActif); }
+function majBoutonApercu() { const i = document.getElementById("poignee-icone"); if (i && modeApercu) i.textContent = apercuActif ? "▼" : "▲"; }
+// La poignée sous la liste masque / démasque l'aperçu (liste en mode aperçu) ; la liste n'est jamais masquée par elle.
+function basculerApercu() {
+  apercuActif = !apercuActif; majBoutonApercu(); ajusterHauteurListe();
+  const l = lignesEmergence.find(x => x.id === ligneSelectionneeId);
+  if (apercuActif && l) afficherApercu(l); else masquerApercuVolet();
+}
 // Retour à la liste (poignée) : la fiche complète est refermée, la demande courante repasse en aperçu.
 function auRetourListe() {
-  modeApercu = true;
+  modeApercu = true; majBoutonApercu();
+  const bar = document.getElementById("barre-redimension"); if (bar) bar.style.display = "";
   const f = document.getElementById("fiche-container"); if (f) f.innerHTML = "";
   const l = lignesEmergence.find(x => x.id === ligneSelectionneeId);
   if (l) afficherApercu(l);
 }
-function auMasquageListe() { masquerApercuVolet(); }
+function auMasquageListe() { masquerApercuVolet(); const bar = document.getElementById("barre-redimension"); if (bar) bar.style.display = "none"; }
 
 document.addEventListener("click", (e) => {
   const o = e.target.closest && e.target.closest("[data-action='ouvrir-fiche']");
   if (o) { e.stopPropagation(); selectionnerLigne(parseInt(o.getAttribute("data-id"), 10)); return; }
-  if (e.target.closest && e.target.closest("[data-action='fermer-apercu']")) { apercuActif = false; majBoutonApercu(); masquerApercuVolet(); return; }
+  if (e.target.closest && e.target.closest("[data-action='fermer-apercu']")) { basculerApercu(); return; }
   const x = e.target.closest && e.target.closest("[data-export]");
   if (x) { e.stopPropagation(); exporterDossier(x.getAttribute("data-export"), parseInt(x.getAttribute("data-id"), 10), x); }
 });
-(function () {
-  const b = document.getElementById("btn-apercu-toggle");
-  if (!b) return;
-  b.addEventListener("click", () => {
-    apercuActif = !apercuActif; majBoutonApercu();
-    const l = lignesEmergence.find(x => x.id === ligneSelectionneeId);
-    if (apercuActif && modeApercu && l) afficherApercu(l); else if (!apercuActif) masquerApercuVolet();
-  });
-  majBoutonApercu();
-})();
+
 
 // --- Export du dossier complet d'une demande (PDF / Markdown) ---
 function emojiFlagsVersTexte(t) { // PDF : les flags (émoticônes) deviennent « [libellé] » ; les autres émoticônes sont retirées
@@ -3436,6 +3440,7 @@ function afficherFicheComplete(ligne) {
       <div class="bandeau-ligne bandeau-ligne-titre">
         <div class="champ-editable-inline champ-titre-editable">
           <div class="titre-et-ref-brm">
+            <button type="button" class="btn-retour-liste" id="btn-retour-liste" title="Retour à la liste">←</button>
             <span class="ref-emergence-bandeau" id="ref-emergence-bandeau" title="Référence de la demande — cliquer pour copier le lien direct vers cette fiche">${escapeHtml(refDemande(ligne.id))} 🔗</span>
             <input type="text" id="titre-input" value="${escapeHtml(ligne.Titre || "")}" placeholder="Titre de la demande">
             <span class="fiche-exports">${boutonsExportHtml(ligne.id, "btn-ppt-ligne")}</span>
@@ -3555,6 +3560,9 @@ function afficherFicheComplete(ligne) {
       conteneur.querySelector(".tab-panel[data-panel='" + ongletActif + "']").classList.add("active");
     });
   });
+
+  const btnRetour = document.getElementById("btn-retour-liste");
+  if (btnRetour) btnRetour.addEventListener("click", () => afficherZoneListe());
 
   // --- Bandeau compact : champs d'ajout repliés derrière un bouton « + », repli des parties prenantes ---
   conteneur.querySelectorAll(".bandeau-compact .champ-personnes").forEach(bloc => {

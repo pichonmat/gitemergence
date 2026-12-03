@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.173 -->
+<!-- Widget Emergence — v0.174 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -70,7 +70,6 @@
     <button class="poignee-redimension" id="poignee-toggle" type="button" title="Cliquer pour masquer/afficher la liste">
       <span id="poignee-icone" class="fleche-plate">▲</span>
     </button>
-    <button class="poignee-redimension btn-apercu-toggle actif" id="btn-apercu-toggle" type="button" title="Afficher / masquer l'aperçu de la demande sélectionnée">👁 Aperçu</button>
     <div class="barre-glisser" data-cote="droite"></div>
   </div>
 
@@ -680,7 +679,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.173) */
+  /* Mouvements de la semaine (v0.174) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -863,8 +862,9 @@
   .barre-planning .planning-flag-btn:hover { background: #eef1ff; }
   .barre-planning .planning-flag-btn.actif { background: #dbe4ff; border-color: #3b5bdb; box-shadow: 0 0 0 1px #3b5bdb; }
   /* --- Aperçu (volet de synthèse sous la liste) et boutons d'export --- */
-  .btn-apercu-toggle { width: auto !important; padding: 0 10px !important; font-size: 11px; margin-left: 6px; }
-  .btn-apercu-toggle.actif { background: #dbe4ff; border-color: #3b5bdb; }
+  #barre-redimension .barre-glisser { display: none; } /* hauteur de la liste fixe */
+  .btn-retour-liste { flex: none; cursor: pointer; border: 1px solid #c4c9d1; border-radius: 6px; background: #fff; font-size: 14px; line-height: 1; padding: 3px 9px; }
+  .btn-retour-liste:hover { background: #eef1ff; border-color: #3b5bdb; }
   .btn-ppt-ligne + .btn-ppt-ligne { margin-left: 2px; }
   td.cellule-ppt { white-space: nowrap; }
   .fiche-exports { display: inline-flex; gap: 2px; margin-left: 8px; }
@@ -956,7 +956,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.173) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.174) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }
