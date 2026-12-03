@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.171 -->
+<!-- Widget Emergence — v0.172 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -156,6 +156,7 @@
     <label class="planning-chk"><input type="checkbox" class="planning-type-chk" value="D" checked> Décisions</label>
     <label class="planning-chk"><input type="checkbox" class="planning-type-chk" value="I" checked> Informations</label>
     <label class="planning-chk" title="Masque les actions déjà faites (les informations et décisions restent selon les cases cochées)"><input type="checkbox" id="planning-actions-ouvertes"> Actions non terminées uniquement</label>
+    <span id="planning-flags" class="planning-flags" title="Cliquer un ou plusieurs flags : affiche les éléments portant l'un d'eux"></span>
   </div>
   <div class="barre-planning barre-planning-filtres">
     <select id="planning-porteur" class="planning-champ" title="Filtrer par porteur"></select>
@@ -677,7 +678,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.171) */
+  /* Mouvements de la semaine (v0.172) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -854,6 +855,11 @@
   .tableau-rida-editable td.rida-cell-fixe { cursor: default; color: #777; }
   .popup-flags-recherche { position: fixed; z-index: 9999; background: #fff; border: 1px solid #c7d0f5; border-radius: 6px; padding: 3px 4px; box-shadow: 0 3px 10px rgba(0,0,0,.18); display: flex; gap: 2px; }
   .popup-flags-recherche .btn-flag-rida { font-size: 16px; padding: 2px 5px; }
+  .planning-flags { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; }
+  .planning-flags-lib { font-size: calc(12px * var(--echelle-texte)); color: #555; margin-right: 2px; }
+  .barre-planning .planning-flag-btn { font-size: 15px; line-height: 1; padding: 2px 6px; border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; }
+  .barre-planning .planning-flag-btn:hover { background: #eef1ff; }
+  .barre-planning .planning-flag-btn.actif { background: #dbe4ff; border-color: #3b5bdb; box-shadow: 0 0 0 1px #3b5bdb; }
   .rida-desc-wrap { display: block; }
   .rida-flags { display: flex; gap: 2px; margin-bottom: 2px; opacity: 0.35; transition: opacity .15s; }
   .rida-desc-wrap:hover .rida-flags, .rida-desc-wrap:focus-within .rida-flags { opacity: 1; }
@@ -901,7 +907,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.171) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.172) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }

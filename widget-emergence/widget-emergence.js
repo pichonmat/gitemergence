@@ -1,6 +1,6 @@
-// Widget Emergence — v0.171
-// Numéro de release : <majeure>.<build> (0.171 = release majeure 0, build 171).
-const VERSION_WIDGET = "0.171";
+// Widget Emergence — v0.172
+// Numéro de release : <majeure>.<build> (0.172 = release majeure 0, build 172).
+const VERSION_WIDGET = "0.172";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -6415,7 +6415,7 @@ if (btnExportPdfActivite) btnExportPdfActivite.addEventListener("click", exporte
 // « Pour le » (à défaut « Fait le »). Filtres : types, porteur, partie prenante, titre,
 // organisation, recherche générale, actions non terminées. Navigation semaine par semaine.
 let planningDecalage = 0; // 0 = semaine en cours
-const planningFiltres = { types: new Set(["A", "I", "D"]), porteur: "", partiePrenante: "", titre: "", organisation: "", general: "", actionsOuvertes: false };
+const planningFiltres = { types: new Set(["A", "I", "D"]), porteur: "", partiePrenante: "", titre: "", organisation: "", general: "", actionsOuvertes: false, flags: new Set() };
 let planningMode = "rida"; // "rida" | "dem-passe" | "dem-dernier"
 const JOURS_COURTS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
@@ -6442,6 +6442,7 @@ function ridaPassePlanning(r) {
   if (estLigneJournalAuto(r)) return false;
   if (!f.types.has(r.RIDA)) return false;
   if (f.actionsOuvertes && r.RIDA === "A" && r.Fait_le) return false;
+  if (f.flags.size) { const fl = flagEnTete(r.Description); if (!fl || !f.flags.has(fl.emoji)) return false; } // plusieurs flags : l'un ou l'autre
   if (f.porteur && (r.Porteur || "") !== f.porteur) return false;
   const demandeId = idDepuisRef(r.ID2);
   const d = nomDemandeParId2(r.ID2);
@@ -6468,6 +6469,12 @@ function remplirListesFiltresPlanning() {
   if (selO) {
     const orgs = [...new Set(lignesEmergence.map(l => l.Organisation).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     selO.innerHTML = "<option value=''>Toutes les organisations</option>" + orgs.map(v => "<option value=\"" + escapeHtml(v) + "\"" + (v === planningFiltres.organisation ? " selected" : "") + ">" + escapeHtml(v) + "</option>").join("");
+  }
+  const zf = document.getElementById("planning-flags");
+  if (zf) {
+    const fl = flagsRida();
+    [...planningFiltres.flags].forEach(e => { if (!fl.some(f => f.emoji === e)) planningFiltres.flags.delete(e); });
+    zf.innerHTML = fl.length ? "<span class='planning-flags-lib'>Flags :</span>" + fl.map(f => "<button type='button' class='planning-flag-btn" + (planningFiltres.flags.has(f.emoji) ? " actif" : "") + "' data-emoji=\"" + escapeHtml(f.emoji) + "\" title=\"" + escapeHtml(f.label) + "\">" + escapeHtml(f.emoji) + "</button>").join("") : "";
   }
   if (dl) dl.innerHTML = acteursTriesParNom.map(a => "<option value=\"" + escapeHtml(nomActeurParId(a.id)) + "\"></option>").join("");
 }
@@ -6547,6 +6554,13 @@ function afficherPlanning() {
   $("planning-precedente").addEventListener("click", () => { planningDecalage--; afficherPlanning(); });
   $("planning-suivante").addEventListener("click", () => { planningDecalage++; afficherPlanning(); });
   $("planning-aujourdhui").addEventListener("click", () => { planningDecalage = 0; afficherPlanning(); });
+  $("planning-flags").addEventListener("click", (e) => {
+    const b = e.target.closest(".planning-flag-btn");
+    if (!b) return;
+    const em = b.getAttribute("data-emoji");
+    if (planningFiltres.flags.has(em)) planningFiltres.flags.delete(em); else planningFiltres.flags.add(em);
+    afficherPlanning();
+  });
   $("planning-mode").addEventListener("change", (e) => { planningMode = e.target.value; afficherPlanning(); });
   document.querySelectorAll(".planning-type-chk").forEach(cb => cb.addEventListener("change", () => {
     if (cb.checked) planningFiltres.types.add(cb.value); else planningFiltres.types.delete(cb.value);
@@ -6560,7 +6574,7 @@ function afficherPlanning() {
   lier("planning-general", "general");
   $("planning-actions-ouvertes").addEventListener("change", (e) => { planningFiltres.actionsOuvertes = e.target.checked; afficherPlanning(); });
   $("planning-reset").addEventListener("click", () => {
-    Object.assign(planningFiltres, { types: new Set(["A", "I", "D"]), porteur: "", partiePrenante: "", titre: "", organisation: "", general: "", actionsOuvertes: false });
+    Object.assign(planningFiltres, { types: new Set(["A", "I", "D"]), porteur: "", partiePrenante: "", titre: "", organisation: "", general: "", actionsOuvertes: false, flags: new Set() });
     document.querySelectorAll(".planning-type-chk").forEach(cb => { cb.checked = true; });
     ["planning-pp", "planning-titre", "planning-general"].forEach(id => { $(id).value = ""; });
     $("planning-actions-ouvertes").checked = false;
