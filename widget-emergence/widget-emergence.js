@@ -1,6 +1,6 @@
-// Widget Emergence — v0.174
-// Numéro de release : <majeure>.<build> (0.174 = release majeure 0, build 174).
-const VERSION_WIDGET = "0.174";
+// Widget Emergence — v0.175
+// Numéro de release : <majeure>.<build> (0.175 = release majeure 0, build 175).
+const VERSION_WIDGET = "0.175";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -853,8 +853,10 @@ grist.onRecords(async function (records) {
 
 // Lien direct (v0.166) : un lien Grist « …#a1.sX.r123 » place le curseur sur la ligne 123 ; on ouvre alors sa fiche.
 // Au tout premier signal, le curseur par défaut (première ligne de la vue) n'est pas considéré comme un lien.
+const curseurEmis = new Map(); // id -> instant où le widget a lui-même placé le curseur (écho de setCursorPos)
 function ouvrirDepuisCurseurGrist(id) {
   if (!id || id === ligneSelectionneeId) return;
+  if (Date.now() - (curseurEmis.get(id) || 0) < 8000) return; // écho d'un clic dans la liste : ne pas ouvrir la fiche complète
   if (!lignesEmergence.some(l => l.id === id)) { idCurseurEnAttente = id; return; }
   idCurseurEnAttente = null;
   if (vueActuelle !== "demandes") basculerVue("demandes");
@@ -2623,6 +2625,7 @@ document.addEventListener("keydown", (e) => {
 function selectionnerLigne(id, apercu) {
   ligneSelectionneeId = id;
   const ligne = lignesEmergence.find(l => l.id === id);
+  curseurEmis.set(id, Date.now());
   grist.setCursorPos({ rowId: id }).catch(() => {});
   afficherListe();
   modeApercu = !!apercu;
@@ -3148,7 +3151,10 @@ function afficherApercu(ligne) {
       "</div></div></div></div>";
   const cl = document.getElementById("conteneur-liste");
   v.style.display = "";
-  v.style.height = Math.max(220, window.innerHeight - (cl.offsetHeight || 260) - 110) + "px";
+  v.style.height = "220px";
+  // L'aperçu occupe la partie basse de l'écran, sous la liste (qui reste visible) : on cale sa hauteur sur l'espace restant.
+  if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  v.style.height = Math.max(220, window.innerHeight - v.getBoundingClientRect().top - 6) + "px";
 }
 // Liste de hauteur fixe au-dessus de l'aperçu (défilement interne) ; pleine hauteur quand l'aperçu est masqué.
 function ajusterHauteurListe() {
