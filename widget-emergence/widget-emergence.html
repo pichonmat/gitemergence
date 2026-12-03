@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.164 -->
+<!-- Widget Emergence — v0.165 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -333,7 +333,7 @@
       <span>Ajouter une ligne d'information au RIDA à chaque modification d'une demande (journal automatique)<br><span style="color:#777;font-size:0.85em;">Désactivé par défaut. Réglage propre à ce navigateur.</span></span>
     </label>
     <div style="font-weight:700;margin:10px 0 6px;">Lien direct vers une fiche</div>
-    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Dans Grist, clic droit sur une ligne de cette vue &gt; « Copier le lien d'ancre », puis colle-le ici : il sert de modèle (page et section) au bouton 🔗 de la fiche. Partagé avec toute l'équipe.</div>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Colle ici l'adresse du document Grist (ex. https://…/o/sdid/xxxx) : la page et la section de ce widget sont détectées automatiquement. À défaut, clic droit sur une ligne de cette vue &gt; « Copier le lien d'ancre » et colle-le ici (il contient « #a1.s7… »). Sert de modèle au bouton 🔗 de la fiche. Partagé avec toute l'équipe.</div>
     <input type="text" id="param-lien-base" placeholder="https://…/p/4#a1.s7.r12.c5" style="width:100%;box-sizing:border-box;">
     <div class="modale-msg" id="param-lien-msg"></div>
     <div style="font-weight:700;margin:10px 0 6px;">Export de la base</div>
@@ -671,7 +671,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.164) */
+  /* Mouvements de la semaine (v0.165) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -877,7 +877,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.164) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.165) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }
