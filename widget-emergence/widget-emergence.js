@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 177).
-const VERSION_WIDGET = "0.177";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 178).
+const VERSION_WIDGET = "0.178";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3069,45 +3069,51 @@ function ridaPourApercu(ligne) {
   const autres = lies.filter(r => !ouvertes.includes(r)).sort((a, b) => (dr(b) - dr(a)) || (b.id - a.id));
   return ouvertes.concat(autres);
 }
-function zoneApercu(l, champ, titre) {
+// Zones de l'aperçu : toutes modifiables d'un clic (data-ap-*) ; l'enregistrement passe par enregistrerChampListe.
+function zoneApercu(l, champ, titre, existeSeulementSiColonne) {
+  if (existeSeulementSiColonne && !(champ in l)) return "";
   const t = texteChamp(l, champ);
-  if (!t && !(champ in l)) return "";
-  return "<div class='ap-zone'>" + (titre ? "<span class='ap-zt'>" + escapeHtml(titre) + "</span>" : "") +
-    (t ? "<p class='ap-texte'>" + lienifierApercu(t) + "</p>" : "<p class='ap-vide'>Non renseigné</p>") + "</div>";
+  return "<div class='ap-zone ap-editable' data-ap-champ='" + champ + "' data-ap-type='texte' title='Cliquer pour modifier'>" + (titre ? "<span class='ap-zt'>" + escapeHtml(titre) + "</span>" : "") +
+    (t ? "<p class='ap-texte ap-clamp'>" + lienifierApercu(t) + "</p>" : "<p class='ap-vide'>—</p>") + "</div>";
 }
 function chipsApercu(l, cls) { return l.length ? "<div class='ap-chips'>" + l.map(x => "<span class='ap-chip " + (cls || "") + "'>" + escapeHtml(x) + "</span>").join("") + "</div>" : ""; }
-function kvApercu(k, v) { return "<div class='ap-kv'><span>" + escapeHtml(k) + "</span><span>" + (v || "<span class='ap-vide'>—</span>") + "</span></div>"; }
+function kvApercu(k, v, edit) { // edit = { type, champ } ou null
+  const att = edit ? " ap-editable' data-ap-type='" + edit.type + "' data-ap-champ='" + (edit.champ || "") + "' title='Cliquer pour modifier" : "";
+  return "<div class='ap-kv'><span>" + escapeHtml(k) + "</span><span class='ap-v" + att + "'>" + (v || "<span class='ap-vide'>—</span>") + "</span></div>";
+}
+// Jalons = les mêmes dates, avec les mêmes noms que dans la fiche de la demande.
 const JALONS_APERCU = [
-  { lib: "Entrée", col: "Date_de_soumission" }, { lib: "1ère orientation", col: "Date_Go_NoGo_SDID" },
-  { lib: "Cible cadrée", col: "Date_MVP_previsionnelle" }, { lib: "En instruction", col: "Date_instruction" },
-  { lib: "Expérimentation", col: "Date_experimentation" }, { lib: "Réorientation proposée", col: "Date_reorientation" },
-  { lib: "Clos", col: "Date_de_cloture" }
+  { lib: "Date d'entrée", col: "Date_de_soumission" }, { lib: "Go/noGo SDID", col: "Date_Go_NoGo_SDID" }, { lib: "1er atelier", col: null },
+  { lib: "MVP prévu", col: "Date_MVP_previsionnelle" }, { lib: "MVP réalisé", col: "Date_MVP_realisee" }, { lib: "Clôture", col: "Date_de_cloture" }
 ];
 function serpentinApercu(d) {
-  // 7 jalons en serpentin : 4 sur la première ligne (gauche → droite), 3 sur la seconde (droite → gauche)
-  const X = [44, 128, 212, 296], P = [[X[0], 5], [X[1], 5], [X[2], 5], [X[3], 5], [X[3], 69], [X[2], 69], [X[1], 69]];
-  const dates = JALONS_APERCU.map(j => (typeof d[j.col] === "number" && d[j.col]) ? d[j.col] : 0);
+  // 6 jalons en serpentin : 3 sur la première ligne (gauche → droite), 3 sur la seconde (droite → gauche)
+  const X = [44, 128, 212], P = [[X[0], 5], [X[1], 5], [X[2], 5], [X[2], 60], [X[1], 60], [X[0], 60]];
+  const dates = JALONS_APERCU.map(j => j.col ? ((typeof d[j.col] === "number" && d[j.col]) ? d[j.col] : 0) : (datePremierAtelier(d.id) || 0));
   let dernier = -1; dates.forEach((v, i) => { if (v) dernier = i; });
   const on = i => i <= dernier ? " on" : "";
   let h = "<div class='ap-serp'>";
-  for (let i = 1; i <= 3; i++) h += "<span class='ap-tr" + on(i) + "' style='left:" + X[i - 1] + "px;top:9px;width:84px'></span>";
-  h += "<span class='ap-virage" + on(4) + "'></span>";
-  h += "<span class='ap-tr" + on(5) + "' style='left:" + X[2] + "px;top:73px;width:84px'></span><span class='ap-tr" + on(6) + "' style='left:" + X[1] + "px;top:73px;width:84px'></span>";
+  h += "<span class='ap-tr" + on(1) + "' style='left:" + X[0] + "px;top:9px;width:84px'></span><span class='ap-tr" + on(2) + "' style='left:" + X[1] + "px;top:9px;width:84px'></span>";
+  h += "<span class='ap-virage" + on(3) + "'></span>";
+  h += "<span class='ap-tr" + on(4) + "' style='left:" + X[1] + "px;top:64px;width:84px'></span><span class='ap-tr" + on(5) + "' style='left:" + X[0] + "px;top:64px;width:84px'></span>";
   JALONS_APERCU.forEach((j, i) => {
+    const edit = j.col ? " ap-editable' data-ap-type='date' data-ap-champ='" + j.col + "' title='Cliquer pour modifier" : "' title='Calculé d\\'après les lignes RIDA « atelier »";
     h += "<span class='ap-pt" + (dates[i] ? " on" : "") + "' style='left:" + (P[i][0] - 5) + "px;top:" + P[i][1] + "px'></span>";
-    h += "<span class='ap-et' style='left:" + (P[i][0] - 42) + "px;top:" + (P[i][1] + 14) + "px'>" + escapeHtml(j.lib) + "<b>" + (formaterDate(dates[i]) || "—") + "</b></span>";
+    h += "<span class='ap-et' style='left:" + (P[i][0] - 42) + "px;top:" + (P[i][1] + 14) + "px'>" + escapeHtml(j.lib) + "<b class='ap-v" + edit + "'>" + (formaterDate(dates[i]) || "—") + "</b></span>";
   });
   return h + "</div>";
 }
+const AP_MAX_RIDA = 6;
 function ligneSuiviApercu(r) {
   const auj = Math.floor(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) / 1000);
   const ouverte = r.RIDA === "A" && !r.Fait_le && typeof r.Pour_le === "number";
   const retard = ouverte && r.Pour_le < auj, proche = ouverte && !retard && r.Pour_le <= auj + 7 * 86400;
   const date = ouverte || !r.Fait_le ? r.Pour_le : r.Fait_le;
-  return "<div class='ap-rl'><span class='ap-type" + (retard ? " retard" : proche ? " proche" : "") + "'>" + escapeHtml(r.RIDA || "?") + "</span>" +
+  const desc = texteChamp(r, "Description"), qui = personnesTexte(r.Porteur);
+  return "<div class='ap-rl' title=\"" + escapeHtml((desc || "") + (qui ? " — " + qui : "")) + "\"><span class='ap-type" + (retard ? " retard" : proche ? " proche" : "") + "'>" + escapeHtml(r.RIDA || "?") + "</span>" +
     "<span class='ap-date" + (retard ? " retard" : "") + "'>" + (formaterDate(date) || "—") + "</span>" +
-    "<div><div class='ap-texte'>" + (texteChamp(r, "Description") ? lienifierApercu(texteChamp(r, "Description")) : "<span class='ap-vide'>(sans description)</span>") + "</div>" +
-    "<div class='ap-qui'>" + escapeHtml(personnesTexte(r.Porteur)) + (retard ? "<span class='ap-etat retard'>En retard</span>" : proche ? "<span class='ap-etat proche'>Sous 7 jours</span>" : (r.RIDA === "A" && r.Fait_le) ? "<span class='ap-etat'>Clos</span>" : "") + "</div></div></div>";
+    "<span class='ap-rl-desc'>" + (desc ? escapeHtml(desc) : "<span class='ap-vide'>(sans description)</span>") + "</span>" +
+    "<span class='ap-qui'>" + escapeHtml(qui) + (retard ? "<span class='ap-etat retard'>En retard</span>" : proche ? "<span class='ap-etat proche'>7 j</span>" : "") + "</span></div>";
 }
 function boutonsExportHtml(id, cls) {
   return "<button type='button' class='" + cls + "' data-export='ppt' data-id='" + id + "' title='Générer la diapo PowerPoint de cette fiche'>PPT</button>" +
@@ -3119,48 +3125,108 @@ function afficherApercu(ligne) {
   if (!v) return;
   ajusterHauteurListe(); majBoutonApercu();
   if (!apercuActif) { v.style.display = "none"; v.innerHTML = ""; return; }
-  const d = ligne, rida = ridaPourApercu(d);
-  const moyens = ("Moyens_engages" in d ? zoneApercu(d, "Moyens_engages", "Moyens engagés") : "") + zoneApercu(d, "Contributeurs_SDID", "Contributeurs SDID");
-  const nature = chipsApercu(typologiesDeLigne(d).concat(texteChamp(d, "Problematique_transverse") ? [texteChamp(d, "Problematique_transverse")] : [])) +
-    zoneApercu(d, "Perimetre_d_impact2", "Périmètre d’impact") + zoneApercu(d, "Causes_racines_de_l_irritant", "Causes racines") +
-    (nomActeur(d.Politique_Publique_concernee) || texteChamp(d, "Politique_Publique_concernee") ? kvApercu("Politiques publiques", escapeHtml(Array.isArray(d.Politique_Publique_concernee) ? d.Politique_Publique_concernee.filter(x => x !== "L").join(", ") : texteChamp(d, "Politique_Publique_concernee"))) : "");
-  const refo = texteChamp(d, "Synthese_reformulation_de_l_irritant_et_etat_de_son_traitement");
-  const reform = zoneApercu(d, "Synthese_reformulation_de_l_irritant_et_etat_de_son_traitement") + (!refo && texteChamp(d, "Synthese_de_la_demande") ? zoneApercu(d, "Synthese_de_la_demande", "Synthèse de la demande") : "");
-  const solution = (texteChamp(d, "Orientation") ? chipsApercu([texteChamp(d, "Orientation")], "bleu") : "") + zoneApercu(d, "Piste_de_communs", "Piste de communs") + zoneApercu(d, "Detail_de_la_demande", "Détail de la demande");
-  const meta = [texteChamp(d, "Vecteur_de_remontee_terrain"), texteChamp(d, "Nom_Prenom_demandeurs"), texteChamp(d, "Territoire")].filter(Boolean).join(" · ");
+  const d = ligne, toutes = ridaPourApercu(d), rida = toutes.slice(0, AP_MAX_RIDA);
+  const nature = "<div class='ap-editable' data-ap-type='typologie' title='Cliquer pour modifier les typologies'>" + (chipsApercu(typologiesDeLigne(d)) || "<span class='ap-vide'>Typologie —</span>") + "</div>" +
+    zoneApercu(d, "Perimetre_d_impact2", "Périmètre d’impact", true) + zoneApercu(d, "Causes_racines_de_l_irritant", "Causes racines", true);
+  const reform = zoneApercu(d, "Synthese_reformulation_de_l_irritant_et_etat_de_son_traitement", "", true);
+  const solution = zoneApercu(d, "Piste_de_communs", "Piste de communs", true) + zoneApercu(d, "Detail_de_la_demande", "Détail de la demande", true);
   const pp = nettoyerIdsActeurs(refListVersIds(d.Parties_prenantes_concernees).map(Number)).map(ligneActeur);
   const ds = texteChamp(d, "Lien_vers_fiche_DS");
+  const plus = toutes.length - rida.length;
+  v.setAttribute("data-id", d.id);
   v.innerHTML =
-    "<div class='ap-tete'><span class='ap-ref'>" + escapeHtml(refDemande(d.id)) + "</span><h2>" + (texteChamp(d, "Titre") ? escapeHtml(texteChamp(d, "Titre")) : "(sans titre)") + "</h2>" +
-      (d.Statut ? "<span class='ap-badge'>" + escapeHtml(d.Statut) + "</span>" : "") + (d.Priorite ? "<span class='ap-badge prio'>" + escapeHtml(String(d.Priorite).trim().slice(0, 2).toUpperCase()) + "</span>" : "") +
+    "<div class='ap-tete'><span class='ap-ref'>" + escapeHtml(refDemande(d.id)) + "</span>" +
+      "<h2 class='ap-editable' data-ap-type='ligne' data-ap-champ='Titre' title='Cliquer pour modifier le titre'>" + (texteChamp(d, "Titre") ? escapeHtml(texteChamp(d, "Titre")) : "(sans titre)") + "</h2>" +
+      "<span class='ap-badge ap-editable' data-ap-type='statut' title='Cliquer pour changer le statut'>" + escapeHtml(d.Statut || "Statut ?") + "</span>" +
+      "<span class='ap-badge prio ap-editable' data-ap-type='priorite' title='Cliquer pour changer la priorité'>" + escapeHtml(d.Priorite ? String(d.Priorite).trim().slice(0, 2).toUpperCase() : "P ?") + "</span>" +
       "<span class='ap-droite'>" + boutonsExportHtml(d.id, "ap-btn-exp") +
       "<button type='button' class='ap-btn' data-action='ouvrir-fiche' data-id='" + d.id + "'>Ouvrir la fiche ↗</button>" +
       "<button type='button' class='ap-x' data-action='fermer-apercu' title='Masquer l’aperçu' aria-label='Masquer l’aperçu'>✕</button></span></div>" +
     "<div class='ap-corps'><div class='ap-rangee'>" +
-      "<div class='ap-bloc' style='flex:1.25 1 250px'><h3><em>1</em>Demande initiale</h3>" + zoneApercu(d, "Objet_de_la_demande") + (meta ? "<div class='ap-meta'>" + escapeHtml(meta) + "</div>" : "") + "</div>" +
+      "<div class='ap-bloc' style='flex:1.25 1 250px'><h3><em>1</em>Demande initiale</h3>" + zoneApercu(d, "Objet_de_la_demande", "", false) + "</div>" +
       "<div class='ap-bloc' style='flex:1 1 230px'><h3><em>2</em>Nature de la problématique</h3>" + nature + "</div>" +
       "<div class='ap-bloc' style='flex:1 1 220px'><h3><em>3</em>Problématique retravaillée</h3>" + reform + "</div>" +
       "<div class='ap-bloc' style='flex:1 1 210px'><h3><em>4</em>Solution proposée</h3>" + solution + "</div>" +
-      ("Gains_esperes" in d ? "<div class='ap-bloc' style='flex:.8 1 170px'><h3><em>5</em>Gains espérés</h3>" + zoneApercu(d, "Gains_esperes") + "</div>" : "") +
+      ("Gains_esperes" in d ? "<div class='ap-bloc' style='flex:.8 1 170px'><h3><em>5</em>Gains espérés</h3>" + zoneApercu(d, "Gains_esperes", "", false) + "</div>" : "") +
     "</div><div class='ap-rangee ap-pilotage'>" +
-      "<div class='ap-bloc' style='flex:0 1 376px'><h3>Jalons et moyens</h3>" + serpentinApercu(d) + moyens + "</div>" +
-      "<div class='ap-bloc' style='flex:999 1 380px'><h3>Suivi · RIDA, " + rida.length + " ligne" + (rida.length > 1 ? "s" : "") + "</h3>" +
-        (rida.length ? rida.map(ligneSuiviApercu).join("") : "<p class='ap-vide'>Aucune ligne de suivi</p>") + "</div>" +
-      "<div class='ap-bloc' style='flex:1 1 400px'><h3>Fiche</h3><div class='ap-fiche'>" +
-        kvApercu("Organisation", escapeHtml(texteChamp(d, "Organisation"))) + kvApercu("Territoire", escapeHtml(texteChamp(d, "Territoire"))) +
-        kvApercu("Sponsor", escapeHtml(personnesTexte(d.Sponsor))) + kvApercu("Porteur", escapeHtml(personnesTexte(d.Porteurs))) +
-        kvApercu("Parties prenantes", pp.map(escapeHtml).join("<br>")) + kvApercu("Tags", chipsApercu(tagsDeLigne(d))) + kvApercu("Offres & Services", chipsApercu(osDeLigne(d))) +
+      "<div class='ap-bloc' style='flex:0 0 300px'><h3>Jalons et moyens</h3>" + serpentinApercu(d) +
+        zoneApercu(d, "Moyens_engages", "Moyens engagés", true) + zoneApercu(d, "Contributeurs_SDID", "Contributeurs SDID", true) + "</div>" +
+      "<div class='ap-bloc' style='flex:999 1 380px'><h3>Suivi · RIDA, " + toutes.length + " ligne" + (toutes.length > 1 ? "s" : "") + "</h3>" +
+        (rida.length ? rida.map(ligneSuiviApercu).join("") : "<p class='ap-vide'>Aucune ligne de suivi</p>") +
+        (plus > 0 ? "<button type='button' class='ap-suite' data-action='ouvrir-fiche' data-id='" + d.id + "'>+ " + plus + " autre" + (plus > 1 ? "s" : "") + " dans la fiche complète ↗</button>" : "") + "</div>" +
+      "<div class='ap-bloc' style='flex:1 1 360px'><h3>Fiche</h3><div class='ap-fiche'>" +
+        kvApercu("Organisation", escapeHtml(texteChamp(d, "Organisation")), { type: "ligne", champ: "Organisation" }) + kvApercu("Territoire", escapeHtml(texteChamp(d, "Territoire")), "Territoire" in d ? { type: "ligne", champ: "Territoire" } : null) +
+        kvApercu("Sponsor", escapeHtml(personnesTexte(d.Sponsor)), { type: "sponsor", champ: "Sponsor" }) + kvApercu("Porteur", escapeHtml(personnesTexte(d.Porteurs)), { type: "ligne", champ: "Porteurs" }) +
+        kvApercu("Parties prenantes", pp.map(escapeHtml).join(", "), { type: "pp" }) + kvApercu("Tags", chipsApercu(tagsDeLigne(d)), { type: "tag" }) + kvApercu("Offres & Services", chipsApercu(osDeLigne(d)), { type: "os" }) +
         (cleRefBrm(d) && refBrm(d) ? kvApercu("Ref BRM", escapeHtml(refBrm(d))) : "") +
         (ds ? kvApercu("Démarches simplifiées", /^https?:\/\//.test(ds) ? "<a href='" + escapeHtml(ds) + "' target='_blank' rel='noopener'>Ouvrir le dossier</a>" : escapeHtml(ds)) : "") +
         kvApercu("Modifié le", escapeHtml(formaterDate(d.Date_de_modification))) +
       "</div></div></div></div>";
-  const cl = document.getElementById("conteneur-liste");
   v.style.display = "";
-  v.style.height = "220px";
-  // L'aperçu occupe la partie basse de l'écran, sous la liste (qui reste visible) : on cale sa hauteur sur l'espace restant.
   if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
-  v.style.height = Math.max(220, window.innerHeight - v.getBoundingClientRect().top - 6) + "px";
+  // Hauteur = celle du contenu (pas de défilement) ; plafonnée à l'espace restant sous la liste.
+  v.style.height = "auto"; v.style.maxHeight = Math.max(220, window.innerHeight - v.getBoundingClientRect().top - 6) + "px";
 }
+
+// --- Édition d'un clic dans l'aperçu ---
+function terminerEditionApercu() { const l = lignesEmergence.find(x => x.id === ligneSelectionneeId); if (l && modeApercu) afficherApercu(l); }
+document.addEventListener("click", (e) => {
+  const el = e.target.closest && e.target.closest("#apercu-container .ap-editable");
+  if (!el || el.classList.contains("ap-en-edition") || e.target.closest("a")) return;
+  const v = document.getElementById("apercu-container"), id = parseInt(v.getAttribute("data-id"), 10);
+  const ligne = lignesEmergence.find(l => l.id === id);
+  if (!ligne) return;
+  const type = el.getAttribute("data-ap-type"), champ = el.getAttribute("data-ap-champ");
+  if (type === "pp") { ouvrirPopupPartiesPrenantesListe(el, id); return; }
+  if (type === "typologie") { ouvrirPopupTypologie(el, id); return; }
+  if (type === "tag") { ouvrirPopupTags(el, id); return; }
+  if (type === "os") { ouvrirPopupOs(el, id); return; }
+  if (type === "statut") { ouvrirPopupStatutListe(el, id); return; }
+  let champEff = champ, init, input;
+  let fini = false;
+  const finir = (valeur, change) => { if (fini) return; fini = true; if (!change) { terminerEditionApercu(); return; } enregistrerChampListe(id, champEff, valeur); };
+  if (type === "priorite") {
+    champEff = "Priorite"; init = ligne.Priorite || "";
+    const choix = CHOIX_PRIORITE.slice(); if (init && !choix.includes(init)) choix.push(init);
+    input = document.createElement("select");
+    input.innerHTML = "<option value=''>—</option>" + choix.map(c => "<option value=\"" + escapeHtml(c) + "\"" + (c === init ? " selected" : "") + ">" + escapeHtml(c) + "</option>").join("");
+    input.addEventListener("change", () => finir(input.value || null, input.value !== init));
+    input.addEventListener("blur", () => finir(null, false));
+  } else if (type === "date") {
+    init = dateEpochVersInput(ligne[champ]); input = document.createElement("input"); input.type = "date"; input.value = init;
+    input.addEventListener("change", () => finir(inputVersDateEpoch(input.value), input.value !== init));
+    input.addEventListener("blur", () => finir(null, false));
+  } else if (type === "texte") {
+    init = texteChamp(ligne, champ); input = document.createElement("textarea"); input.value = init; input.rows = 5;
+    input.addEventListener("blur", () => { const t = input.value.replace(/\s+$/, ""); finir(t, t !== init); });
+    input.addEventListener("keydown", (ev) => { if (ev.key === "Escape") finir(null, false); });
+  } else { // ligne (Titre, Organisation, Territoire, Porteurs) ou sponsor (référence à un acteur)
+    init = type === "sponsor" ? nomActeur(ligne.Sponsor) : texteChamp(ligne, champ);
+    input = document.createElement("input"); input.type = "text"; input.value = init;
+    if (type === "sponsor" || champ === "Porteurs") { assurerDatalistActeursListe(); input.setAttribute("list", "datalist-liste-acteurs"); }
+    const valider = () => {
+      const t = input.value.trim();
+      if (t === init) { finir(null, false); return; }
+      const cand = acteursTriesParNom.find(a => normaliserTexteRecherche(a.label) === normaliserTexteRecherche(t));
+      if (type === "sponsor") {
+        if (!t) { finir(null, true); return; }
+        if (!cand) { fini = true; alert("Aucun acteur ne correspond à « " + t + " »."); terminerEditionApercu(); return; }
+        finir(cand.id, true);
+      } else if (champ === "Porteurs") finir(t ? (cand ? cand.label : t) : null, true);
+      else finir(t, true);
+    };
+    input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") valider(); else if (ev.key === "Escape") finir(null, false); });
+    input.addEventListener("blur", valider);
+  }
+  input.className = "ap-input";
+  el.classList.add("ap-en-edition");
+  el.innerHTML = ""; el.appendChild(input);
+  input.addEventListener("click", (ev) => ev.stopPropagation());
+  input.focus();
+  if (input.tagName === "INPUT" && input.type === "text") input.select();
+  if (input.tagName === "SELECT") { try { input.showPicker(); } catch (err) { /* non supporté */ } }
+});
+
 // Liste de hauteur fixe au-dessus de l'aperçu (défilement interne) ; pleine hauteur quand l'aperçu est masqué.
 function ajusterHauteurListe() {
   const cl = document.getElementById("conteneur-liste");
@@ -9644,7 +9710,7 @@ function activiteRidaParDemande() {
 }
 function activiteRidaHtml(a) {
   a = a || { sem: 0, mois: 0, avant: 0 };
-  const barre = (n, lib, cls) => "<div class='act-col' title='" + n + " RIDA — " + lib + "'><div class='act-nb'>" + (n || "") + "</div><div class='act-barre " + cls + "' style='height:" + (n ? Math.max(3, Math.round(Math.min(n, PLAFOND_BARRE_ACTIVITE) / PLAFOND_BARRE_ACTIVITE * 28)) : 1) + "px;'></div></div>";
+  const barre = (n, lib, cls) => "<div class='act-col' title='" + n + " RIDA — " + lib + "'><div class='act-nb'>" + (n || "") + "</div><div class='act-barre " + cls + "' style='height:" + (n ? Math.max(2, Math.round(Math.min(n, PLAFOND_BARRE_ACTIVITE) / PLAFOND_BARRE_ACTIVITE * 14)) : 1) + "px;'></div></div>";
   return "<div class='act-graph' title='Activité RIDA : avant (gauche) · 8 à 30 jours · 7 derniers jours (droite)'>" +
     barre(a.avant, "il y a plus de 30 jours", "act-ancien") + barre(a.mois, "entre 8 et 30 jours", "act-mois") + barre(a.sem, "7 derniers jours", "act-semaine") + "</div>";
 }
