@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.178 -->
+<!-- Widget Emergence — v0.179 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -51,7 +51,7 @@
             <th data-col="Porteurs" data-filtre-champ="porteur"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Porteur <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Titre" data-filtre-champ="titre"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Titre <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Ref_BRM" data-filtre-champ="ref-brm" title="Référence BRM"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Ref BRM <span class="fleche"></span><span class="poignee"></span></th>
-            <th data-col="Typologie_de_la_demande" data-filtre-champ="typologie"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Typologie de la demande <span class="fleche"></span><span class="poignee"></span></th>
+            <th data-col="Typologie_de_la_demande" data-filtre-champ="typologie"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Points de douleurs <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Tag" data-filtre-champ="tag"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Tag <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Offres_Services" data-filtre-champ="os"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Offres &amp; Services <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Parties_prenantes_concernees" data-filtre-champ="partie-prenante"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Parties prenantes <span class="fleche"></span><span class="poignee"></span></th>
@@ -347,8 +347,8 @@
     <div class="param-onglet-panneau" data-onglet="demandes" style="display:none;">
     </div>
     <div class="param-onglet-panneau" data-onglet="listes" style="display:none;">
-    <div style="font-weight:700;margin:6px 0;">Typologies de la demande</div>
-    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Liste proposée pour le champ « Typologie de la demande » (stockée dans <b>Emergence_Parametres</b>, partagée). Même gestion en lot que les tags : renommer, fusionner ou supprimer met à jour les demandes concernées.</div>
+    <div style="font-weight:700;margin:6px 0;">Points de douleurs</div>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Liste proposée pour le champ « Points de douleurs » (stockée dans <b>Emergence_Parametres</b>, partagée). Même gestion en lot que les tags : renommer, fusionner ou supprimer met à jour les demandes concernées.</div>
     <div id="gest-typo" class="gestionnaire-liste"></div>
     <div style="font-weight:700;margin:16px 0 6px;">Tags</div>
     <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Tous les tags, définis ou simplement utilisés, avec le nombre de demandes concernées. Liste proposée stockée dans la table <b>Emergence_Parametres</b> (partagée). Cochez plusieurs lignes pour supprimer en lot, ou les renommer / fusionner en une seule valeur ; les demandes concernées sont mises à jour.</div>
@@ -679,7 +679,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.178) */
+  /* Mouvements de la semaine (v0.179) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -909,7 +909,7 @@
   .ap-serp .ap-pt { position: absolute; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #9ca3af; background: #fff; } .ap-serp .ap-pt.on { border-color: #3b5bdb; background: #3b5bdb; }
   .ap-serp .ap-et { position: absolute; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 1px; text-align: center; font-size: 10.5px; line-height: 1.2; color: #4b5563; }
   .ap-serp .ap-et b { font-size: 11px; color: #1f2937; }
-  /* v0.178 : aperçu compact sans défilement, éditable ; lignes de liste fines */
+  /* v0.179 : aperçu compact sans défilement, éditable ; lignes de liste fines */
   .apercu-container { overflow: hidden; }
   .ap-tete { padding: 4px 10px; gap: 8px; }
   .ap-tete h2 { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -994,7 +994,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.178) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.179) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }

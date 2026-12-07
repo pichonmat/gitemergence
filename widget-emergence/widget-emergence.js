@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 178).
-const VERSION_WIDGET = "0.178";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 179).
+const VERSION_WIDGET = "0.179";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -137,7 +137,7 @@ const LIBELLES_CHAMPS_JOURNAL = {
   Titre: "Titre", Objet_de_la_demande: "Objet de la demande", Detail_de_la_demande: "Détail de la demande",
   Main_courante: "Main courante", Statut: "Statut", Priorite: "Priorité", Sponsor: "Sponsor", Porteurs: "Porteur",
   Parties_prenantes_concernees: "Parties prenantes", Organisation: "Organisation",
-  Typologie_de_la_demande: "Typologie de la demande", Date_de_soumission: "Date d'entrée",
+  Typologie_de_la_demande: "Points de douleurs", Date_de_soumission: "Date d'entrée",
   Date_Go_NoGo_SDID: "Go/noGo SDID", Date_MVP_previsionnelle: "Mise à disposition du MVP (prévisionnel)", Date_MVP_realisee: "Mise à disposition du MVP (réalisé)",
   Date_de_cloture: "Date de clôture", Orientation: "Orientation", Lien_vers_fiche_DS: "Lien vers fiche DS",
   Porteurs2: "Porteurs2", Vecteur_de_remontee_terrain: "Vecteur de remontée terrain",
@@ -696,7 +696,7 @@ const LIBELLES_COLONNES = {
   "Titre": "Titre",
   "Ref_BRM": "Ref BRM",
   "Ref_Emergence": "Réf.",
-  "Typologie_de_la_demande": "Typologie de la demande",
+  "Typologie_de_la_demande": "Points de douleurs",
   "Tag": "Tag",
   "Offres_Services": "Offres & Services",
   "Parties_prenantes_concernees": "Parties prenantes",
@@ -3126,7 +3126,7 @@ function afficherApercu(ligne) {
   ajusterHauteurListe(); majBoutonApercu();
   if (!apercuActif) { v.style.display = "none"; v.innerHTML = ""; return; }
   const d = ligne, toutes = ridaPourApercu(d), rida = toutes.slice(0, AP_MAX_RIDA);
-  const nature = "<div class='ap-editable' data-ap-type='typologie' title='Cliquer pour modifier les typologies'>" + (chipsApercu(typologiesDeLigne(d)) || "<span class='ap-vide'>Typologie —</span>") + "</div>" +
+  const nature = "<div class='ap-editable' data-ap-type='typologie' title='Cliquer pour modifier les points de douleurs'>" + (chipsApercu(typologiesDeLigne(d)) || "<span class='ap-vide'>Points de douleurs —</span>") + "</div>" +
     zoneApercu(d, "Perimetre_d_impact2", "Périmètre d’impact", true) + zoneApercu(d, "Causes_racines_de_l_irritant", "Causes racines", true);
   const reform = zoneApercu(d, "Synthese_reformulation_de_l_irritant_et_etat_de_son_traitement", "", true);
   const solution = zoneApercu(d, "Piste_de_communs", "Piste de communs", true) + zoneApercu(d, "Detail_de_la_demande", "Détail de la demande", true);
@@ -3275,7 +3275,7 @@ async function collecterDossier(ligne) {
     ["Statut", ligne.Statut], ["Priorité", ligne.Priorite], ["Organisation", ligne.Organisation], ["Territoire", ligne.Territoire],
     ["Sponsor", personnesTexte(ligne.Sponsor)], ["Porteurs", personnesTexte(ligne.Porteurs)],
     ["Parties prenantes", nettoyerIdsActeurs(refListVersIds(ligne.Parties_prenantes_concernees).map(Number)).map(ligneActeur).join(" ; ")],
-    ["Typologie", typologiesDeLigne(ligne).join(", ")], ["Tags", tagsDeLigne(ligne).join(", ")], ["Offres & Services", osDeLigne(ligne).join(", ")],
+    ["Points de douleurs", typologiesDeLigne(ligne).join(", ")], ["Tags", tagsDeLigne(ligne).join(", ")], ["Offres & Services", osDeLigne(ligne).join(", ")],
     ["Ref BRM", cleRefBrm(ligne) ? refBrm(ligne) : ""], ["Lien fiche DS", ligne.Lien_vers_fiche_DS], ["Vecteur de remontée terrain", ligne.Vecteur_de_remontee_terrain],
     ["Demandeurs", ligne.Nom_Prenom_demandeurs], ["Orientation", ligne.Orientation], ["Problématique transverse", ligne.Problematique_transverse],
     ["Politique publique concernée", Array.isArray(ligne.Politique_Publique_concernee) ? ligne.Politique_Publique_concernee.filter(x => x !== "L").join(", ") : ligne.Politique_Publique_concernee],
@@ -3496,7 +3496,7 @@ function afficherFicheComplete(ligne) {
       (typologiesLigne.length - MAX_PUCES_TYPOLOGIE) + "</span></span>";
   }
   typologieChampHtml += "</span><button type='button' id='btn-typologie' class='btn-ajout-replie" + (typologiesLigne.length ? "" : " champ-vide") + "' title='Choisir les typologies'>" +
-    (typologiesLigne.length ? "+" : "+ Typologie") + "</button><span class='msg-sauvegarde' id='msg-typologie'></span>";
+    (typologiesLigne.length ? "+" : "+ Point de douleur") + "</button><span class='msg-sauvegarde' id='msg-typologie'></span>";
 
   const tagsLigne = tagsDeLigne(ligne);
   const tagChampHtml = "<span class='chips-conteneur chips-tag'>" +
@@ -3582,7 +3582,7 @@ function afficherFicheComplete(ligne) {
           ${osChampHtml}
         </div>
         <div class="champ-editable-inline champ-typologie">
-          <span class="champ-label">Typologie</span>
+          <span class="champ-label">Points de douleurs</span>
           ${typologieChampHtml}
         </div>
       </div>
@@ -8393,7 +8393,7 @@ function iaConstruireContexte(fiches) {
     l.push("### Fiche #" + f.id + " — " + (iaTexteChamp(f.Titre) || "Sans titre"));
     const meta = [
       "Statut : " + (f.Statut || "—"), "Priorité : " + (f.Priorite || "—"), "Organisation : " + (f.Organisation || "—"),
-      "Typologie : " + (typologiesDeLigne(f).join(", ") || "—"),
+      "Points de douleurs : " + (typologiesDeLigne(f).join(", ") || "—"),
       "Date d'entrée : " + (formaterDate(f.Date_de_soumission) || "—"), "Clôturée le : " + (formaterDate(f.Date_de_cloture) || "—")
     ];
     l.push(meta.join(" | "));
@@ -8669,7 +8669,7 @@ async function genererMarkdownBase() {
   L.push("");
   L.push("## Index des demandes");
   L.push("");
-  L.push("| Réf. | Titre | Statut | Priorité | Typologie | Organisation | Date d'entrée |");
+  L.push("| Réf. | Titre | Statut | Priorité | Points de douleurs | Organisation | Date d'entrée |");
   L.push("|---|---|---|---|---|---|---|");
   const cellule = (t) => String(t || "—").replace(/\|/g, "\\|").replace(/\s+/g, " ");
   fiches.forEach(f => L.push("| " + refDemande(f.id) + " | " + cellule(f.Titre) + " | " + cellule(f.Statut) + " | " + cellule(f.Priorite) + " | " +
@@ -9250,7 +9250,7 @@ async function executerGestionListe(def, renoms, suppressions, ajouts) {
     try {
       const options = Object.assign({}, typologieMeta.options || {}, { choices: plan.nouvelle });
       await grist.docApi.applyUserActions([["ModifyColumn", TABLE_PRINCIPALE, COLONNE_TYPOLOGIE, { widgetOptions: JSON.stringify(options) }]]);
-    } catch (e) { console.warn("Choix de la colonne Typologie non synchronisés :", e); }
+    } catch (e) { console.warn("Choix de la colonne Points de douleurs non synchronisés :", e); }
     await chargerMetaTypologie();
   }
   await chargerTablePrincipale();
