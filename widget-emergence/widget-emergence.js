@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 182).
-const VERSION_WIDGET = "0.182";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 183).
+const VERSION_WIDGET = "0.183";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -10204,6 +10204,7 @@ function messagesFiltresTries() {
   const global = normaliserTexteRecherche(document.getElementById("msg-recherche").value || "");
   const sensFiltre = document.getElementById("msg-sens").value;
   const traiteFiltre = document.getElementById("msg-traite").value;
+  const lienFiltre = document.getElementById("msg-lien").value;
   const debut = inputDateVersEpochDebut(document.getElementById("msg-date-debut").value);
   const fin = inputDateVersEpochFin(document.getElementById("msg-date-fin").value);
   const colonnes = {};
@@ -10214,6 +10215,8 @@ function messagesFiltresTries() {
     if (sensFiltre && m.sens !== sensFiltre) return false;
     if (traiteFiltre === "oui" && !m.traite) return false;
     if (traiteFiltre === "non" && m.traite) return false;
+    if (lienFiltre === "lie" && !m.demandes.length) return false;
+    if (lienFiltre === "non" && m.demandes.length) return false;
     if (debut && m.recu < debut) return false;
     if (fin && m.recu > fin) return false;
     for (const k of Object.keys(colonnes)) if (!normaliserTexteRecherche(m[champ[k]]).includes(colonnes[k])) return false;
@@ -10254,6 +10257,8 @@ function afficherMessages() {
   appliquerDispositionMessages();
   const corps = document.getElementById("corps-messages");
   messagesAffiches = messagesFiltresTries();
+  [...msgSelection].forEach(id => { if (!messagesBrut.some(m => m.id === id)) msgSelection.delete(id); });
+  majBarreSelectionMessages();
   document.querySelectorAll("#table-messages th[data-col-msg]").forEach(th => {
     const f = th.querySelector(".fleche");
     if (f) f.textContent = th.getAttribute("data-col-msg") === triMessages.col ? (triMessages.sens === "asc" ? "▲" : "▼") : "";
@@ -10271,9 +10276,62 @@ function afficherMessages() {
       Sujet: "<td title=\"" + escapeHtml(m.sujet) + "\">" + escapeHtml(m.sujet || "(sans sujet)") + "</td>",
       Demandes: celluleDemandesMessageHtml(m)
     };
-    return "<tr data-msg-index='" + i + "'" + (m.traite ? " class='msg-ligne-traitee'" : "") + "><td class='msg-actions'>" + boutonTraiteHtml(m) + "<span class='msg-corbeille' title='Supprimer ce message'>🗑</span></td>" + colonnesMessagesVisiblesOrdonnees().map(c => cellules[c]).join("") + "</tr>";
+    return "<tr data-msg-index='" + i + "'" + (m.traite || msgSelection.has(m.id) ? " class='" + (m.traite ? "msg-ligne-traitee" : "") + (msgSelection.has(m.id) ? " msg-ligne-selectionnee" : "") + "'" : "") + "><td class='msg-actions'><input type='checkbox' class='msg-case' title='Sélectionner (Maj + clic : plage)'" + (msgSelection.has(m.id) ? " checked" : "") + ">" + boutonTraiteHtml(m) + "<span class='msg-corbeille' title='Supprimer ce message'>🗑</span></td>" + colonnesMessagesVisiblesOrdonnees().map(c => cellules[c]).join("") + "</tr>";
   }).join("");
 }
+
+// --- Sélection multiple de messages (v0.183) : cases à cocher, Maj + clic pour une plage, actions groupées traité / non traité / supprimer ---
+const msgSelection = new Set();
+let msgDerniereCase = -1;
+function majBarreSelectionMessages() {
+  const barre = document.getElementById("msg-barre-selection"), n = msgSelection.size;
+  barre.style.display = n ? "flex" : "none";
+  document.getElementById("msg-selection-nb").textContent = n + " message" + (n > 1 ? "s" : "") + " sélectionné" + (n > 1 ? "s" : "");
+  const tout = document.getElementById("msg-case-tout");
+  const visibles = messagesAffiches.filter(m => msgSelection.has(m.id)).length;
+  tout.checked = messagesAffiches.length > 0 && visibles === messagesAffiches.length;
+  tout.indeterminate = visibles > 0 && visibles < messagesAffiches.length;
+}
+async function marquerTraiteMessages(ids, nouveau) {
+  const cibles = messagesBrut.filter(m => ids.has(m.id) && m.traite !== nouveau);
+  if (!cibles.length) return true;
+  try { await assurerColonnesTraitementMessages(); }
+  catch (e) { window.alert("Impossible de créer les colonnes de suivi dans " + TABLE_MESSAGES + " : " + (e && e.message || e)); return false; }
+  const qui = porteurParDefautRida || emailUtilisateurConnecte || "inconnu";
+  const maintenant = new Date();
+  const jour = Math.floor(Date.UTC(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate()) / 1000);
+  const suffixe = emailUtilisateurConnecte && qui !== emailUtilisateurConnecte ? " <" + emailUtilisateurConnecte + ">" : "";
+  const maj = cibles.map(m => {
+    const ligneHisto = dateMessage(jour) + " · " + qui + suffixe + " · " + (nouveau ? "marqué traité" : "remis en non traité") + " (sélection)";
+    return { m, histo: (m.historique ? m.historique + "\n" : "") + ligneHisto };
+  });
+  await grist.docApi.applyUserActions(maj.map(({ m, histo }) => ["UpdateRecord", TABLE_MESSAGES, m.id, { Traite: nouveau, Traite_par: nouveau ? qui : "", Traite_le: nouveau ? jour : null, Historique_traitement: histo }]));
+  maj.forEach(({ m, histo }) => Object.assign(m, { traite: nouveau, traitePar: nouveau ? qui : "", traiteLe: nouveau ? jour : 0, historique: histo }));
+  return true;
+}
+async function supprimerMessagesSelection() {
+  const cibles = messagesBrut.filter(m => msgSelection.has(m.id));
+  if (!cibles.length) return;
+  const liees = cibles.filter(m => m.demandes.length).length;
+  if (!window.confirm("Supprimer définitivement " + cibles.length + " message" + (cibles.length > 1 ? "s" : "") + " de la table " + TABLE_MESSAGES + " ?" + (liees ? "\n" + liees + " lié" + (liees > 1 ? "s" : "") + " à des demandes : ils disparaîtront aussi du RIDA." : "") + "\nCette action est irréversible.")) return;
+  await grist.docApi.applyUserActions([["BulkRemoveRecord", TABLE_MESSAGES, cibles.map(m => m.id)]]);
+  const ids = new Set(cibles.map(m => m.id));
+  messagesBrut = messagesBrut.filter(m => !ids.has(m.id));
+  msgSelection.clear();
+}
+function rafraichirApresActionGroupee() {
+  afficherMessages();
+  if (document.getElementById("fiche-messages")) rafraichirOngletMessagesFiche();
+  else if (ligneSelectionneeId != null && document.getElementById("rida-tbody")) insererMessagesDansRida(messagesBrut.filter(x => x.demandes.includes(ligneSelectionneeId)));
+}
+document.getElementById("msg-case-tout").addEventListener("change", (e) => {
+  if (e.target.checked) messagesAffiches.forEach(m => msgSelection.add(m.id)); else messagesAffiches.forEach(m => msgSelection.delete(m.id));
+  afficherMessages();
+});
+document.getElementById("msg-sel-traite").addEventListener("click", async () => { if (await marquerTraiteMessages(msgSelection, true)) rafraichirApresActionGroupee(); });
+document.getElementById("msg-sel-non-traite").addEventListener("click", async () => { if (await marquerTraiteMessages(msgSelection, false)) rafraichirApresActionGroupee(); });
+document.getElementById("msg-sel-supprimer").addEventListener("click", async () => { await supprimerMessagesSelection(); rafraichirApresActionGroupee(); });
+document.getElementById("msg-sel-annuler").addEventListener("click", () => { msgSelection.clear(); afficherMessages(); });
 
 // --- Actualisation automatique des messages ---
 // Interrogation périodique (30 s) tant que l'onglet Messages ou une fiche est affiché et que la page est visible, plus une
@@ -10475,7 +10533,7 @@ function ouvrirMessage(index) {
 }
 (function brancherOngletMessages() {
   const re = () => afficherMessages();
-  ["msg-recherche", "msg-date-debut", "msg-date-fin", "msg-sens", "msg-traite"].forEach(id => { document.getElementById(id).addEventListener("input", re); document.getElementById(id).addEventListener("change", re); });
+  ["msg-recherche", "msg-date-debut", "msg-date-fin", "msg-sens", "msg-traite", "msg-lien"].forEach(id => { document.getElementById(id).addEventListener("input", re); document.getElementById(id).addEventListener("change", re); });
   // Redimensionnement (poignée) et déplacement (glisser-déposer) des colonnes
   document.querySelectorAll("#table-messages thead .poignee").forEach(poignee => poignee.addEventListener("pointerdown", (e) => {
     const th = poignee.closest("th"), col = th.getAttribute("data-col-msg"), x0 = th.getBoundingClientRect().left;
@@ -10575,7 +10633,7 @@ function ouvrirMessage(index) {
   }));
   document.addEventListener("click", (e) => { if (!e.target.closest("#popup-filtre-msg")) fermerPopupFiltre(); });
   document.getElementById("msg-reinit").addEventListener("click", () => {
-    ["msg-recherche", "msg-date-debut", "msg-date-fin", "msg-sens", "msg-traite"].forEach(id => { document.getElementById(id).value = ""; });
+    ["msg-recherche", "msg-date-debut", "msg-date-fin", "msg-sens", "msg-traite", "msg-lien"].forEach(id => { document.getElementById(id).value = ""; });
     filtresMessages = {};
     marquerFiltresActifs();
     afficherMessages();
@@ -10591,6 +10649,16 @@ function ouvrirMessage(index) {
     const tr = e.target.closest("tr[data-msg-index]");
     if (!tr) return;
     const m = messagesAffiches[parseInt(tr.getAttribute("data-msg-index"), 10)];
+    if (e.target.closest(".msg-case")) { // case à cocher : sélection (Maj + clic = plage)
+      const i = parseInt(tr.getAttribute("data-msg-index"), 10), coche = e.target.checked;
+      if (e.shiftKey && msgDerniereCase >= 0) {
+        const [a, b] = [Math.min(i, msgDerniereCase), Math.max(i, msgDerniereCase)];
+        for (let k = a; k <= b; k++) { if (coche) msgSelection.add(messagesAffiches[k].id); else msgSelection.delete(messagesAffiches[k].id); }
+      } else if (coche) msgSelection.add(m.id); else msgSelection.delete(m.id);
+      msgDerniereCase = i;
+      afficherMessages();
+      return;
+    }
     if (e.target.closest(".msg-traite-btn")) { // ○ / ✔ : change l'état traité / non traité
       if (m && await basculerTraiteMessage(m.id)) { afficherMessages(); rafraichirApresTraitement(); }
       return;
