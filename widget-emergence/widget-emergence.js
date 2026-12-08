@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 180).
-const VERSION_WIDGET = "0.180";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 181).
+const VERSION_WIDGET = "0.181";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -9116,14 +9116,31 @@ function estAdmin() {
   const e = String(emailUtilisateurConnecte || "").trim().toLowerCase();
   return !!e && listeAdmins().includes(e);
 }
+let admEdition = [];
+function rendreEditeurAdmins(ok) {
+  const zone = document.getElementById("param-admins-liste");
+  zone.innerHTML = admEdition.map((e, i) =>
+    "<div class='typo-ligne'><span style='flex:1;'>" + escapeHtml(e) + (e === ADMIN_ORIGINE ? " <span style='color:#777;font-size:0.85em;'>(administrateur d'origine)</span>" : "") + "</span>" +
+    (e === ADMIN_ORIGINE ? "" : "<button type='button' class='typo-suppr' data-i='" + i + "' title='Retirer cet administrateur'" + (ok ? "" : " disabled") + ">🗑</button>") + "</div>").join("");
+  zone.querySelectorAll(".typo-suppr").forEach(b => b.addEventListener("click", () => { admEdition.splice(parseInt(b.getAttribute("data-i"), 10), 1); rendreEditeurAdmins(true); }));
+  document.getElementById("param-admins-saisie").disabled = !ok; document.getElementById("param-admins-ajouter").disabled = !ok;
+}
+function ajouterAdminSaisi() {
+  const champ = document.getElementById("param-admins-saisie"), msg = document.getElementById("param-admins-msg");
+  const e = champ.value.trim().toLowerCase();
+  if (!e) return;
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) { msg.className = "modale-msg erreur"; msg.textContent = "Adresse invalide : " + e; return; }
+  if (!admEdition.includes(e)) admEdition.push(e);
+  champ.value = ""; msg.className = "modale-msg"; msg.textContent = "Cliquez sur « Enregistrer » pour appliquer."; rendreEditeurAdmins(true);
+}
 function majDroitsUI() {
   const b = document.getElementById("btn-supprimer-demande");
   if (b) b.style.display = estAdmin() ? "" : "none";
-  const zone = document.getElementById("param-admins"), btn = document.getElementById("param-admins-enregistrer"), msg = document.getElementById("param-admins-msg");
+  const zone = document.getElementById("param-admins-liste"), btn = document.getElementById("param-admins-enregistrer"), msg = document.getElementById("param-admins-msg");
   if (zone) {
-    zone.value = listeAdmins().join("\n");
+    admEdition = listeAdmins();
     const ok = estAdmin() && parametresDisponibles;
-    zone.disabled = !ok; if (btn) btn.disabled = !ok;
+    rendreEditeurAdmins(ok); if (btn) btn.disabled = !ok;
     if (msg && !msg.dataset.occupe) { msg.className = "modale-msg"; msg.textContent = ok ? "" : "Réservé aux administrateurs."; }
   }
   const eu = document.getElementById("utilisateur-connecte");
@@ -9132,9 +9149,7 @@ function majDroitsUI() {
 async function enregistrerAdmins() {
   const msg = document.getElementById("param-admins-msg");
   if (!estAdmin()) { msg.className = "modale-msg erreur"; msg.textContent = "Réservé aux administrateurs."; return; }
-  const liste = [...new Set(document.getElementById("param-admins").value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
-  const mauvais = liste.find(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
-  if (mauvais) { msg.className = "modale-msg erreur"; msg.textContent = "Adresse invalide : " + mauvais; return; }
+  const liste = [...new Set(admEdition)];
   if (!liste.includes(ADMIN_ORIGINE)) liste.unshift(ADMIN_ORIGINE);
   msg.dataset.occupe = "1"; msg.className = "modale-msg"; msg.textContent = "Enregistrement…";
   try {
@@ -9144,6 +9159,8 @@ async function enregistrerAdmins() {
   } catch (e) { delete msg.dataset.occupe; msg.className = "modale-msg erreur"; msg.textContent = "Échec : " + e.message; }
 }
 document.getElementById("param-admins-enregistrer").addEventListener("click", enregistrerAdmins);
+document.getElementById("param-admins-ajouter").addEventListener("click", ajouterAdminSaisi);
+document.getElementById("param-admins-saisie").addEventListener("keydown", (e) => { if (e.key === "Enter") ajouterAdminSaisi(); });
 
 // ===================== Tags (v0.116) : colonne Emergence.Tag + liste des tags dans Emergence_Parametres =====================
 // Table Emergence_Parametres (Cle, Valeur, Description) : paramètres applicatifs partagés. Clé « tags » : liste JSON des tags.

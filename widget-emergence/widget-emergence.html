@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.180 -->
+<!-- Widget Emergence — v0.181 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -345,8 +345,9 @@
     <button type="button" id="param-export-md" class="btn-secondaire">⬇️ Télécharger la base (.md)</button>
     <div class="modale-msg" id="param-export-msg"></div>
     <div style="font-weight:700;margin:14px 0 6px;">Droits : administrateurs</div>
-    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Adresses e-mail des administrateurs (une par ligne). Seuls les administrateurs peuvent supprimer une fiche et modifier cette liste. L'administrateur d'origine ne peut pas être retiré. Liste stockée dans <b>Emergence_Parametres</b> (clé « admins »). Contrôle côté widget : pour un verrouillage strict, ajouter une règle d'accès dans Grist.</div>
-    <textarea id="param-admins" rows="3" style="width:100%;box-sizing:border-box;" disabled></textarea>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Adresses e-mail des administrateurs. Seuls les administrateurs peuvent supprimer une fiche et modifier cette liste. L'administrateur d'origine ne peut pas être retiré. Liste stockée dans <b>Emergence_Parametres</b> (clé « admins »). Contrôle côté widget : pour un verrouillage strict, ajouter une règle d'accès dans Grist.</div>
+    <div id="param-admins-liste" class="param-liste-scroll"></div>
+    <div style="display:flex;gap:6px;margin:4px 0;"><input type="email" id="param-admins-saisie" placeholder="prenom.nom@interieur.gouv.fr" style="flex:1;" disabled><button type="button" id="param-admins-ajouter" class="btn-secondaire" disabled>+ Ajouter</button></div>
     <div style="margin:4px 0;"><button type="button" id="param-admins-enregistrer" class="btn-secondaire" disabled>💾 Enregistrer les administrateurs</button></div>
     <div class="modale-msg" id="param-admins-msg"></div>
     </div>
@@ -685,7 +686,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.180) */
+  /* Mouvements de la semaine (v0.181) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -915,7 +916,7 @@
   .ap-serp .ap-pt { position: absolute; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #9ca3af; background: #fff; } .ap-serp .ap-pt.on { border-color: #3b5bdb; background: #3b5bdb; }
   .ap-serp .ap-et { position: absolute; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 1px; text-align: center; font-size: 10.5px; line-height: 1.2; color: #4b5563; }
   .ap-serp .ap-et b { font-size: 11px; color: #1f2937; }
-  /* v0.180 : aperçu compact sans défilement, éditable ; lignes de liste fines */
+  /* v0.181 : aperçu compact sans défilement, éditable ; lignes de liste fines */
   .apercu-container { overflow: hidden; }
   .ap-tete { padding: 4px 10px; gap: 8px; }
   .ap-tete h2 { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1000,7 +1001,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.180) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.181) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }
@@ -1647,7 +1648,7 @@
   .rida-message-lire { font-size: 0.85em; color: #8e44ad; text-align: center; white-space: nowrap; }
   .msg-sens-entrant { color: #26408b; }
   .msg-sens-sortant { color: #1c7a3d; }
-  /* v0.180 : messages traités */
+  /* v0.181 : messages traités */
   #table-messages td.msg-actions { width: 58px; padding: 0 4px; white-space: nowrap; text-align: center; }
   #table-messages td.msg-actions .msg-corbeille { display: inline-block; width: 24px; cursor: pointer; opacity: 0.55; text-align: center; }
   #table-messages td.msg-actions .msg-corbeille:hover { opacity: 1; background: #fde8e4; border-radius: 4px; }
