@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 183).
-const VERSION_WIDGET = "0.183";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 184).
+const VERSION_WIDGET = "0.184";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -10076,7 +10076,7 @@ function suggestionDemandesMessage(m) {
   const destinataires = acteursDeEmails(m.destinataires).filter(id => !expediteurs.includes(id));
   const base = expediteurs.length ? expediteurs : destinataires;
   if (!base.length) return { ids: [], etat: "inconnu" };
-  let cand = lignesEmergence.filter(l => acteurImpliqueDansDemande(l, base) > 0).map(l => l.id);
+  let cand = preferesOuvertes(lignesEmergence.filter(l => acteurImpliqueDansDemande(l, base) > 0)).map(l => l.id);
   if (!cand.length) return { ids: [], etat: "aucune" };
   if (cand.length === 1) return { ids: cand, etat: "unique" };
   let etat = "affine";
@@ -10100,7 +10100,7 @@ function suggestionDemandesMessageSortant(m) {
   const dest = acteursDeEmails(m.destinataires);
   if (!dest.length) return { ids: [], etat: "inconnu" };
   const score = l => acteurImpliqueDansDemande(l, dest);
-  let cand = lignesEmergence.filter(l => score(l) > 0);
+  let cand = preferesOuvertes(lignesEmergence.filter(l => score(l) > 0));
   if (!cand.length) return { ids: [], etat: "aucune" };
   if (cand.length === 1) return { ids: [cand[0].id], etat: "unique" };
   const texte = normaliserTexteRecherche(m.sujet + " " + m.message.slice(0, 3000));
@@ -10287,6 +10287,7 @@ function majBarreSelectionMessages() {
   const barre = document.getElementById("msg-barre-selection"), n = msgSelection.size;
   barre.style.display = n ? "flex" : "none";
   document.getElementById("msg-selection-nb").textContent = n + " message" + (n > 1 ? "s" : "") + " sélectionné" + (n > 1 ? "s" : "");
+  document.getElementById("msg-demandes-sel-datalist").innerHTML = n ? optionsDemandesDatalist() : "";
   const tout = document.getElementById("msg-case-tout");
   const visibles = messagesAffiches.filter(m => msgSelection.has(m.id)).length;
   tout.checked = messagesAffiches.length > 0 && visibles === messagesAffiches.length;
@@ -10332,6 +10333,23 @@ document.getElementById("msg-sel-traite").addEventListener("click", async () => 
 document.getElementById("msg-sel-non-traite").addEventListener("click", async () => { if (await marquerTraiteMessages(msgSelection, false)) rafraichirApresActionGroupee(); });
 document.getElementById("msg-sel-supprimer").addEventListener("click", async () => { await supprimerMessagesSelection(); rafraichirApresActionGroupee(); });
 document.getElementById("msg-sel-annuler").addEventListener("click", () => { msgSelection.clear(); afficherMessages(); });
+
+// Association en masse (v0.184) : ajoute une demande aux messages sélectionnés (les liens existants sont conservés).
+async function associerMessagesSelection() {
+  const champ = document.getElementById("msg-sel-demande"), id = demandeDepuisSaisie(champ.value);
+  if (!id) { window.alert("Choisissez une demande dans la liste (titre ou n°)."); return; }
+  if (!colonneDemandesMessagesPresente) { window.alert("La colonne « Demandes » n'existe pas dans " + TABLE_MESSAGES + " (RefList vers Emergence) : lancez l'outil de migration de structure."); return; }
+  const cibles = messagesBrut.filter(m => msgSelection.has(m.id) && !m.demandes.includes(id));
+  if (!cibles.length) { window.alert("Les messages sélectionnés sont déjà liés à cette demande."); return; }
+  const dejaAutre = cibles.filter(m => m.demandes.length).length;
+  if (!window.confirm("Associer " + cibles.length + " message" + (cibles.length > 1 ? "s" : "") + " à « " + titreDemande(id) + " » ?" + (dejaAutre ? "\n" + dejaAutre + " " + (dejaAutre > 1 ? "sont déjà liés" : "est déjà lié") + " à d'autres demandes (ces liens sont conservés)." : ""))) return;
+  await grist.docApi.applyUserActions(cibles.map(m => ["UpdateRecord", TABLE_MESSAGES, m.id, { Demandes: ["L"].concat(m.demandes, [id]) }]));
+  cibles.forEach(m => m.demandes = m.demandes.concat([id]));
+  champ.value = "";
+  rafraichirApresChangementLiens();
+}
+document.getElementById("msg-sel-associer").addEventListener("click", associerMessagesSelection);
+document.getElementById("msg-sel-demande").addEventListener("keydown", (e) => { if (e.key === "Enter") associerMessagesSelection(); });
 
 // --- Actualisation automatique des messages ---
 // Interrogation périodique (30 s) tant que l'onglet Messages ou une fiche est affiché et que la page est visible, plus une
@@ -10476,9 +10494,12 @@ function messageTexteVersHtml(t) {
     return /^\s*>/.test(l) ? "<span class='msg-citation'>" + h + "</span>" : h + "\n";
   }).join("");
 }
+// v0.184 : les demandes non clôturées passent avant les clôturées (propositions de lien et suggestions automatiques).
+function estDemandeFermee(l) { return !!l && normaliserStatut(l.Statut) === "Clôturer"; }
+function preferesOuvertes(liste) { const o = liste.filter(x => !estDemandeFermee(x)); return o.length ? o : liste; }
 function optionsDemandesDatalist() {
-  return lignesEmergence.slice().sort((a, b) => String(a.Titre || "").localeCompare(String(b.Titre || ""), "fr"))
-    .map(l => "<option value=\"#" + l.id + " — " + escapeHtml(l.Titre || "") + "\"></option>").join("");
+  return lignesEmergence.slice().sort((a, b) => (estDemandeFermee(a) - estDemandeFermee(b)) || String(a.Titre || "").localeCompare(String(b.Titre || ""), "fr"))
+    .map(l => "<option value=\"#" + l.id + " — " + escapeHtml(l.Titre || "") + (estDemandeFermee(l) ? " (clôturée)" : "") + "\"></option>").join("");
 }
 function demandeDepuisSaisie(v) {
   v = String(v || "").trim(); if (!v) return null;
