@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 184).
-const VERSION_WIDGET = "0.184";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 185).
+const VERSION_WIDGET = "0.185";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3017,6 +3017,20 @@ function sauvegarderLargeursRidaFiche() {
   try { window.localStorage.setItem(CLE_STOCKAGE_LARGEURS_RIDA_FICHE, JSON.stringify(largeursRidaFiche)); } catch (e) { /* non mémorisé */ }
 }
 
+// v0.185 : la colonne « Modifié le » du RIDA de la fiche peut être masquée (choix mémorisé dans le navigateur).
+const CLE_STOCKAGE_RIDA_SANS_MODIF = "emergence_rida_fiche_sans_modif";
+let ridaFicheSansModif = false;
+try { ridaFicheSansModif = window.localStorage.getItem(CLE_STOCKAGE_RIDA_SANS_MODIF) === "1"; } catch (e) { /* non mémorisé */ }
+function basculerRidaSansModif(masquer) {
+  ridaFicheSansModif = masquer;
+  try { window.localStorage.setItem(CLE_STOCKAGE_RIDA_SANS_MODIF, masquer ? "1" : "0"); } catch (e) { /* non mémorisé */ }
+  document.querySelectorAll(".tableau-rida-editable").forEach(t => t.classList.toggle("rida-sans-modif", masquer));
+  document.querySelectorAll(".btn-afficher-modif-rida").forEach(b => { b.style.display = masquer ? "" : "none"; });
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest(".rida-masquer-modif")) { e.stopPropagation(); basculerRidaSansModif(true); }
+  else if (e.target.closest(".btn-afficher-modif-rida")) basculerRidaSansModif(false);
+}, true);
 function genererTableauRidaEditable(ridaLies) {
   let lignesHtml = "";
   // Liseré rouge entre le réalisé (« Fait le » renseigné ; les informations le sont d'office) et ce qui reste à faire.
@@ -3033,17 +3047,18 @@ function genererTableauRidaEditable(ridaLies) {
   const poignee = "<span class='poignee-rida'></span>";
 
   return (
-    "<table class='tableau-fiche tableau-rida-editable'>" +
+    "<table class='tableau-fiche tableau-rida-editable" + (ridaFicheSansModif ? " rida-sans-modif" : "") + "'>" +
     "<colgroup>" + col("RIDA") + col("Porteur") + col("Impliques") + col("Pour_le") + col("Fait_le") + col("Date_de_modification") + "<col><col style='width:60px;'></colgroup>" +
     "<thead><tr><th data-col-rida-w='RIDA'>RIDA" + poignee + "</th><th data-col-rida-w='Porteur'>Porteur" + poignee + "</th>" +
     "<th data-col-rida-w='Impliques' title='Personnes impliquées par la ligne'>Impliqués" + poignee + "</th>" +
     "<th data-col-rida='Pour_le' data-col-rida-w='Pour_le' class='rida-th-triable'>Pour le <span class='fleche-rida'></span>" + poignee + "</th>" +
     "<th data-col-rida-w='Fait_le'>Fait le" + poignee + "</th>" +
-    "<th data-col-rida-w='Date_de_modification'>Modifié le" + poignee + "</th>" +
+    "<th data-col-rida-w='Date_de_modification'><span class='rida-masquer-modif icone-masquer-colonne' title='Masquer la colonne « Modifié le »'>✕</span> Modifié le" + poignee + "</th>" +
     "<th>Description</th><th></th></tr></thead>" +
     "<tbody id='rida-tbody'>" + lignesHtml + "</tbody>" +
     "</table>" +
     "<button id='btn-ajouter-rida' class='btn-ajouter-rida' type='button'>+ Ajouter une ligne RIDA</button>" +
+    "<button type='button' class='btn-afficher-modif-rida btn-secondaire' style='" + (ridaFicheSansModif ? "" : "display:none;") + "margin-left:8px;' title='Réafficher la colonne « Modifié le »'>Afficher « Modifié le »</button>" +
     "<span class='msg-sauvegarde' id='msg-rida'></span>"
   );
 }
