@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 179).
-const VERSION_WIDGET = "0.179";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 180).
+const VERSION_WIDGET = "0.180";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -135,7 +135,7 @@ const COLONNES_OPTIONNELLES = {
 // Pas de journal le jour de la création de la demande (sa ligne « Création » en tient lieu).
 const LIBELLES_CHAMPS_JOURNAL = {
   Titre: "Titre", Objet_de_la_demande: "Objet de la demande", Detail_de_la_demande: "Détail de la demande",
-  Main_courante: "Main courante", Statut: "Statut", Priorite: "Priorité", Sponsor: "Sponsor", Porteurs: "Porteur",
+  Main_courante: "Main courante", Statut: "Statut", Priorite: "Priorité", Sponsor: "Demandeur", Porteurs: "Porteur",
   Parties_prenantes_concernees: "Parties prenantes", Organisation: "Organisation",
   Typologie_de_la_demande: "Points de douleurs", Date_de_soumission: "Date d'entrée",
   Date_Go_NoGo_SDID: "Go/noGo SDID", Date_MVP_previsionnelle: "Mise à disposition du MVP (prévisionnel)", Date_MVP_realisee: "Mise à disposition du MVP (réalisé)",
@@ -304,10 +304,11 @@ function afficherEmailUtilisateur(nomContact) {
   const el = document.getElementById("utilisateur-connecte");
   if (!el) return;
   if (!emailUtilisateurConnecte) { el.style.display = "none"; el.textContent = ""; return; }
-  el.textContent = "👤 " + emailUtilisateurConnecte;
+  el.textContent = "👤 " + emailUtilisateurConnecte + (estAdmin() ? " (admin)" : "");
   el.title = "Connecté : " + emailUtilisateurConnecte +
     (nomContact ? "\nContact : " + nomContact + (contactUtilisateurCree ? " (créé automatiquement)" : "") : "");
   el.style.display = "";
+  majDroitsUI();
 }
 
 function majusculePremiere(mot) {
@@ -691,7 +692,7 @@ const LIBELLES_COLONNES = {
   "Date_MVP_previsionnelle": "MVP prévisionnel",
   "Date_MVP_realisee": "MVP réalisé",
   "Organisation": "Organisation",
-  "Sponsor": "Sponsor",
+  "Sponsor": "Demandeur",
   "Porteurs": "Porteur",
   "Titre": "Titre",
   "Ref_BRM": "Ref BRM",
@@ -746,7 +747,7 @@ let largeursColonnesActions = {
 const ORDRE_COLONNES_ACTIONS = ["titre", "objet", "sponsor", "organisation", "statut", "RIDA", "Porteur", "Pour_le", "Fait_le", "Date_de_modification", "Description"];
 
 const LIBELLES_COLONNES_ACTIONS = {
-  "titre": "Titre", "objet": "Demande", "sponsor": "Sponsor", "organisation": "Organisation", "statut": "Statut", "RIDA": "Type",
+  "titre": "Titre", "objet": "Demande", "sponsor": "Demandeur", "organisation": "Organisation", "statut": "Statut", "RIDA": "Type",
   "Porteur": "Porteur", "Pour_le": "Pour le", "Fait_le": "Fait le", "Date_de_modification": "Modifié le", "Description": "Description"
 };
 
@@ -3156,7 +3157,7 @@ function afficherApercu(ligne) {
         (plus > 0 ? "<button type='button' class='ap-suite' data-action='ouvrir-fiche' data-id='" + d.id + "'>+ " + plus + " autre" + (plus > 1 ? "s" : "") + " dans la fiche complète ↗</button>" : "") + "</div>" +
       "<div class='ap-bloc' style='flex:1 1 360px'><h3>Fiche</h3><div class='ap-fiche'>" +
         kvApercu("Organisation", escapeHtml(texteChamp(d, "Organisation")), { type: "ligne", champ: "Organisation" }) + kvApercu("Territoire", escapeHtml(texteChamp(d, "Territoire")), "Territoire" in d ? { type: "ligne", champ: "Territoire" } : null) +
-        kvApercu("Sponsor", escapeHtml(personnesTexte(d.Sponsor)), { type: "sponsor", champ: "Sponsor" }) + kvApercu("Porteur", escapeHtml(personnesTexte(d.Porteurs)), { type: "ligne", champ: "Porteurs" }) +
+        kvApercu("Demandeur", escapeHtml(personnesTexte(d.Sponsor)), { type: "sponsor", champ: "Sponsor" }) + kvApercu("Porteur", escapeHtml(personnesTexte(d.Porteurs)), { type: "ligne", champ: "Porteurs" }) +
         kvApercu("Parties prenantes", pp.map(escapeHtml).join(", "), { type: "pp" }) + kvApercu("Tags", chipsApercu(tagsDeLigne(d)), { type: "tag" }) + kvApercu("Offres & Services", chipsApercu(osDeLigne(d)), { type: "os" }) +
         (cleRefBrm(d) && refBrm(d) ? kvApercu("Ref BRM", escapeHtml(refBrm(d))) : "") +
         (ds ? kvApercu("Démarches simplifiées", /^https?:\/\//.test(ds) ? "<a href='" + escapeHtml(ds) + "' target='_blank' rel='noopener'>Ouvrir le dossier</a>" : escapeHtml(ds)) : "") +
@@ -3273,7 +3274,7 @@ async function collecterDossier(ligne) {
   const dt = (c) => formaterDate(ligne[c]);
   const champs = [
     ["Statut", ligne.Statut], ["Priorité", ligne.Priorite], ["Organisation", ligne.Organisation], ["Territoire", ligne.Territoire],
-    ["Sponsor", personnesTexte(ligne.Sponsor)], ["Porteurs", personnesTexte(ligne.Porteurs)],
+    ["Demandeur", personnesTexte(ligne.Sponsor)], ["Porteurs", personnesTexte(ligne.Porteurs)],
     ["Parties prenantes", nettoyerIdsActeurs(refListVersIds(ligne.Parties_prenantes_concernees).map(Number)).map(ligneActeur).join(" ; ")],
     ["Points de douleurs", typologiesDeLigne(ligne).join(", ")], ["Tags", tagsDeLigne(ligne).join(", ")], ["Offres & Services", osDeLigne(ligne).join(", ")],
     ["Ref BRM", cleRefBrm(ligne) ? refBrm(ligne) : ""], ["Lien fiche DS", ligne.Lien_vers_fiche_DS], ["Vecteur de remontée terrain", ligne.Vecteur_de_remontee_terrain],
@@ -3565,8 +3566,8 @@ function afficherFicheComplete(ligne) {
         </div>
       </div>
       <div class="bandeau-ligne bandeau-ligne-personnes">
-        <div class="champ-editable-inline champ-personnes" data-libelle-ajout="+ Sponsor">
-          <span class="champ-label">Sponsor</span>
+        <div class="champ-editable-inline champ-personnes" data-libelle-ajout="+ Demandeur">
+          <span class="champ-label">Demandeur</span>
           ${sponsorChampHtml}
         </div>
         <div class="champ-editable-inline champ-personnes" data-libelle-ajout="+ Porteur">
@@ -4717,7 +4718,7 @@ document.getElementById("modale-acteur-valider").addEventListener("click", async
 
 // --- Supprimer la fiche sélectionnée ---
 document.getElementById("btn-supprimer-demande").addEventListener("click", () => {
-  if (!ligneSelectionneeId) return;
+  if (!ligneSelectionneeId || !estAdmin()) return;
   const ligne = lignesEmergence.find(l => l.id === ligneSelectionneeId);
   document.getElementById("modale-suppr-texte").textContent =
     "Voulez-vous vraiment supprimer la fiche « " + (ligne && ligne.Titre ? ligne.Titre : "Sans titre") + " » ? Cette action est irréversible.";
@@ -4730,7 +4731,7 @@ document.getElementById("modale-suppr-annuler").addEventListener("click", () => 
 });
 
 document.getElementById("modale-suppr-valider").addEventListener("click", async () => {
-  if (!ligneSelectionneeId) {
+  if (!ligneSelectionneeId || !estAdmin()) {
     document.getElementById("modale-suppr-fond").style.display = "none";
     return;
   }
@@ -5385,7 +5386,7 @@ function afficherTableauActions() {
         // Informations de la demande (colonnes visibles) affichées une seule fois, sous l'en-tête.
         const infos = [];
         if (colonnesVisiblesActions.has("objet") && premiere.__objet) infos.push("<span class='rida-groupe-objet'>" + escapeHtml(premiere.__objet) + "</span>");
-        if (colonnesVisiblesActions.has("sponsor") && premiere.__sponsor) infos.push("<span><i>Sponsor</i> " + escapeHtml(premiere.__sponsor) + "</span>");
+        if (colonnesVisiblesActions.has("sponsor") && premiere.__sponsor) infos.push("<span><i>Demandeur</i> " + escapeHtml(premiere.__sponsor) + "</span>");
         if (colonnesVisiblesActions.has("organisation") && premiere.__organisation) infos.push("<span><i>Organisation</i> " + escapeHtml(premiere.__organisation) + "</span>");
         const ligneInfos = (!replie && infos.length)
           ? "<tr class='rida-groupe-info' data-groupe-id='" + k + "'><td colspan='" + nbCol + "'>" + infos.join("") + "</td></tr>" : "";
@@ -7108,7 +7109,7 @@ function detailsMouvement(m) {
   if (m.origine) rows.push("Statut : " + m.origine + " → " + m.actuel + " (le " + formaterDate(m.date) + ")"); else rows.push("Statut : " + m.actuel);
   if (m.nouvelle) rows.push("Nouvelle demande, entrée le " + formaterDate(m.dateEntree));
   if (l.Organisation) rows.push("Organisation : " + l.Organisation);
-  if (sponsor) rows.push("Sponsor : " + sponsor);
+  if (sponsor) rows.push("Demandeur : " + sponsor);
   if (l.Porteurs) rows.push("Porteur(s) : " + String(l.Porteurs).trim());
   if (parties) rows.push("Parties prenantes : " + parties);
   if (l.Priorite) rows.push("Priorité : " + l.Priorite);
@@ -7525,13 +7526,13 @@ function brancherCollageImage(textarea, ligneId, msgEl) {
 
 // ===================== Suggestions de titres pour les lignes RIDA =====================
 // Quand on commence à saisir la description d'une ligne RIDA (fiche ou onglet Rida), une liste de
-// titres types est proposée ; {sponsor} = sponsor de la demande, {date} = date du jour.
+// titres types est proposée ; {demandeur} (ou {sponsor}) = demandeur de la demande, {date} = date du jour.
 const MODELES_TITRE_RIDA_DEFAUT = [
-  "Tenue d'un atelier avec {sponsor} le {date}",
-  "Réunion avec {sponsor} le {date}",
-  "Demande de prise de contact avec {sponsor}",
-  "Attribution d'un compte N8N à {sponsor}",
-  "Mail de communication envoyé à {sponsor}"
+  "Tenue d'un atelier avec {demandeur} le {date}",
+  "Réunion avec {demandeur} le {date}",
+  "Demande de prise de contact avec {demandeur}",
+  "Attribution d'un compte N8N à {demandeur}",
+  "Mail de communication envoyé à {demandeur}"
 ];
 // --- Flags de description RIDA (v0.169) : un emoji en tête du texte (réunion tél., présentiel, hackathon, appel…).
 // Stocké dans la description elle-même (aucune colonne en plus) ; liste configurable (param « flags_rida »).
@@ -7638,7 +7639,7 @@ function sponsorPourLigneRida(ridaId) {
 }
 
 function resoudreModeleTitreRida(modele, sponsor) {
-  return modele.replace("{sponsor}", sponsor || "<Sponsor>").replace("{date}", formaterDate(aujourdHuiEpoch()));
+  return modele.replace(/\{(?:sponsor|demandeur)\}/g, sponsor || "<Demandeur>").replace("{date}", formaterDate(aujourdHuiEpoch()));
 }
 
 function fermerSuggestionsRida() {
@@ -7853,7 +7854,7 @@ function ouvrirParametres() {
   initialiserEditeurPhrases();
   initialiserEditeurQuestionsIa();
   chargerMetaTypologie().then(initialiserGestionnairesListes);
-  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurFlags(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); });
+  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurFlags(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); majDroitsUI(); });
   fond.style.display = "flex";
 }
 
@@ -8399,7 +8400,7 @@ function iaConstruireContexte(fiches) {
     l.push(meta.join(" | "));
     if (actifs.has("personnes")) {
       const pp = refListVersIds(f.Parties_prenantes_concernees).map(Number).filter(id => acteursParId[id]).map(id => nomActeurParId(id)).join(", ");
-      l.push("Sponsor : " + (nomActeur(f.Sponsor) || "—") + " | Porteurs : " + (iaTexteChamp(f.Porteurs) || "—") + " | Parties prenantes : " + (pp || "—"));
+      l.push("Demandeur : " + (nomActeur(f.Sponsor) || "—") + " | Porteurs : " + (iaTexteChamp(f.Porteurs) || "—") + " | Parties prenantes : " + (pp || "—"));
     }
     GROUPES_CHAMPS_IA.filter(g => actifs.has(g.cle)).forEach(g => g.champs.forEach(c => {
       const t = iaTexteChamp(f[c]);
@@ -8961,7 +8962,7 @@ function pptLignesRida(ligne) {
 }
 function pptParticipants(ligne) {
   const L = [];
-  const sp = nomActeur(ligne.Sponsor); if (sp) L.push("Sponsor : " + sp);
+  const sp = nomActeur(ligne.Sponsor); if (sp) L.push("Demandeur : " + sp);
   if (ligne.Porteurs) L.push("Porteur : " + ligne.Porteurs);
   const pp = nomActeur(ligne.Parties_prenantes_concernees); if (pp) L.push("Parties prenantes : " + pp);
   return L;
@@ -9098,6 +9099,51 @@ document.getElementById("ppt-telecharger").addEventListener("click", async () =>
     pptMessage("Fichier " + nom + " téléchargé.", true);
   } catch (e) { pptMessage("Génération impossible : " + (e.message || e)); }
 });
+
+// ===================== Droits (v0.180) : administrateurs =====================
+// Liste des administrateurs dans Emergence_Parametres (clé « admins », JSON : e-mails). L'administrateur d'origine ne peut pas
+// être retiré. L'e-mail de l'utilisateur vient de la table technique Emergence_Session (voir plus haut).
+// ATTENTION : contrôle côté widget uniquement (masque les boutons) ; pour un verrouillage réel, ajouter une règle d'accès Grist.
+const PARAM_ADMINS = "admins";
+const ADMIN_ORIGINE = "mathieu.pichon@interieur.gouv.fr";
+function listeAdmins() {
+  const l = lireParametreJson(PARAM_ADMINS, []);
+  const emails = (Array.isArray(l) ? l : []).map(x => String(x).trim().toLowerCase()).filter(Boolean);
+  if (!emails.includes(ADMIN_ORIGINE)) emails.unshift(ADMIN_ORIGINE);
+  return emails;
+}
+function estAdmin() {
+  const e = String(emailUtilisateurConnecte || "").trim().toLowerCase();
+  return !!e && listeAdmins().includes(e);
+}
+function majDroitsUI() {
+  const b = document.getElementById("btn-supprimer-demande");
+  if (b) b.style.display = estAdmin() ? "" : "none";
+  const zone = document.getElementById("param-admins"), btn = document.getElementById("param-admins-enregistrer"), msg = document.getElementById("param-admins-msg");
+  if (zone) {
+    zone.value = listeAdmins().join("\n");
+    const ok = estAdmin() && parametresDisponibles;
+    zone.disabled = !ok; if (btn) btn.disabled = !ok;
+    if (msg && !msg.dataset.occupe) { msg.className = "modale-msg"; msg.textContent = ok ? "" : "Réservé aux administrateurs."; }
+  }
+  const eu = document.getElementById("utilisateur-connecte");
+  if (eu && emailUtilisateurConnecte) eu.textContent = "👤 " + emailUtilisateurConnecte + (estAdmin() ? " (admin)" : "");
+}
+async function enregistrerAdmins() {
+  const msg = document.getElementById("param-admins-msg");
+  if (!estAdmin()) { msg.className = "modale-msg erreur"; msg.textContent = "Réservé aux administrateurs."; return; }
+  const liste = [...new Set(document.getElementById("param-admins").value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
+  const mauvais = liste.find(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  if (mauvais) { msg.className = "modale-msg erreur"; msg.textContent = "Adresse invalide : " + mauvais; return; }
+  if (!liste.includes(ADMIN_ORIGINE)) liste.unshift(ADMIN_ORIGINE);
+  msg.dataset.occupe = "1"; msg.className = "modale-msg"; msg.textContent = "Enregistrement…";
+  try {
+    await ecrireParametreJson(PARAM_ADMINS, liste, "Adresses e-mail des administrateurs (JSON)");
+    delete msg.dataset.occupe; majDroitsUI();
+    msg.className = "modale-msg"; msg.textContent = "Administrateurs enregistrés (" + liste.length + ").";
+  } catch (e) { delete msg.dataset.occupe; msg.className = "modale-msg erreur"; msg.textContent = "Échec : " + e.message; }
+}
+document.getElementById("param-admins-enregistrer").addEventListener("click", enregistrerAdmins);
 
 // ===================== Tags (v0.116) : colonne Emergence.Tag + liste des tags dans Emergence_Parametres =====================
 // Table Emergence_Parametres (Cle, Valeur, Description) : paramètres applicatifs partagés. Clé « tags » : liste JSON des tags.
@@ -9425,7 +9471,7 @@ function rendreEditeurPhrases() {
   phrEdition.forEach((r, i) => {
     const div = document.createElement("div");
     div.className = "typo-ligne";
-    div.innerHTML = "<input type='text' value=\"" + escapeHtml(r.texte) + "\" placeholder='Ex. Réunion avec {sponsor} le {date}' style='flex:1;'>" +
+    div.innerHTML = "<input type='text' value=\"" + escapeHtml(r.texte) + "\" placeholder='Ex. Réunion avec {demandeur} le {date}' style='flex:1;'>" +
       "<button type='button' class='typo-haut' title='Monter'" + (i === 0 ? " disabled" : "") + ">↑</button>" +
       "<button type='button' class='typo-bas' title='Descendre'" + (i === phrEdition.length - 1 ? " disabled" : "") + ">↓</button>" +
       "<button type='button' class='typo-suppr' title='Supprimer'>🗑</button>";
@@ -9453,7 +9499,7 @@ async function enregistrerListePhrases(auto) {
   if (new Set(liste.map(normaliserTexteRecherche)).size !== liste.length) { msg.className = "modale-msg erreur"; msg.textContent = "Doublon dans la liste."; return; }
   msg.className = "modale-msg"; msg.textContent = "Enregistrement…";
   try {
-    await ecrireParametreJson(PARAM_PHRASES_RIDA, liste, "Phrases types proposées pour la description des lignes RIDA (JSON ; {sponsor}, {date})");
+    await ecrireParametreJson(PARAM_PHRASES_RIDA, liste, "Phrases types proposées pour la description des lignes RIDA (JSON ; {demandeur}, {date})");
     if (!auto) initialiserEditeurPhrases();
     msg.textContent = "Phrases enregistrées (" + liste.length + ").";
   } catch (e) { msg.className = "modale-msg erreur"; msg.textContent = "Échec de l'enregistrement : " + e.message; }
@@ -9864,6 +9910,7 @@ const TABLE_MESSAGES = "Emergence_BalInno";
 let messagesBrut = [];        // [{ id, recu (epoch s), expediteur, destinataires, sujet, message, uid }]
 let messagesCharges = false;
 let colonneDemandesMessagesPresente = true;
+let colonnesTraitementMessagesPresentes = false;
 let messagesErreur = "";
 // Colonnes du tableau Messages : ordre et largeurs modifiables (en-têtes déplaçables / poignées), mémorisés dans le navigateur
 const COLONNES_MESSAGES_DEFAUT = ["Recu", "Sens", "Expediteur", "Destinataires", "Sujet", "Demandes"];
@@ -9952,9 +9999,12 @@ async function chargerMessages() {
       expediteur: String((t.Expediteur && t.Expediteur[i]) || ""), destinataires: String((t.Destinataires && t.Destinataires[i]) || ""),
       sujet: String((t.Sujet && t.Sujet[i]) || ""), message: String((t.Message && t.Message[i]) || ""), uid: t.UID ? t.UID[i] : null,
       demandes: refListVersIds(t.Demandes ? t.Demandes[i] : null).map(Number).filter(Boolean),
+      traite: !!(t.Traite && t.Traite[i]), traitePar: String((t.Traite_par && t.Traite_par[i]) || ""), traiteLe: Number(t.Traite_le && t.Traite_le[i]) || 0,
+      historique: String((t.Historique_traitement && t.Historique_traitement[i]) || ""),
       sens: /sort|envoy|sent|out/i.test(String(colBal ? t[colBal][i] : "")) ? "sortant" : "entrant"
     }));
     colonneDemandesMessagesPresente = "Demandes" in t;
+    colonnesTraitementMessagesPresentes = "Traite" in t && "Traite_par" in t && "Traite_le" in t && "Historique_traitement" in t;
     messagesCharges = true;
   } catch (e) {
     messagesBrut = []; messagesCharges = false;
@@ -10045,6 +10095,50 @@ async function supprimerMessage(msgId) {
   messagesBrut = messagesBrut.filter(x => x.id !== msgId);
   return true;
 }
+// --- Messages traités / non traités (v0.180) : colonnes Traite (Bool), Traite_par, Traite_le (Date), Historique_traitement (Text, une ligne par changement) ---
+function libelleTraitementMessage(m) {
+  return m.traite ? "Traité" + (m.traitePar ? " par " + m.traitePar : "") + (m.traiteLe ? " le " + dateMessage(m.traiteLe) : "") + " — cliquer pour repasser en non traité" : "Non traité — cliquer pour marquer comme traité";
+}
+function boutonTraiteHtml(m) {
+  return "<span class='msg-traite-btn" + (m.traite ? " oui" : "") + "' data-msg-id='" + m.id + "' title=\"" + escapeHtml(libelleTraitementMessage(m)) + "\">" + (m.traite ? "✔" : "○") + "</span>";
+}
+async function assurerColonnesTraitementMessages() {
+  if (colonnesTraitementMessagesPresentes) return true;
+  const defs = [["Traite", { type: "Bool", label: "Traité" }], ["Traite_par", { type: "Text", label: "Traité par" }], ["Traite_le", { type: "Date", label: "Traité le" }], ["Historique_traitement", { type: "Text", label: "Historique du traitement" }]];
+  const t = await grist.docApi.fetchTable(TABLE_MESSAGES);
+  for (const [nom, infos] of defs) {
+    if (nom in t) continue;
+    await grist.docApi.applyUserActions([["AddColumn", TABLE_MESSAGES, nom, Object.assign({ isFormula: false }, infos)]]);
+  }
+  colonnesTraitementMessagesPresentes = true;
+  return true;
+}
+async function basculerTraiteMessage(msgId) {
+  const m = messagesBrut.find(x => x.id === msgId);
+  if (!m) return false;
+  try { await assurerColonnesTraitementMessages(); }
+  catch (e) { window.alert("Impossible de créer les colonnes de suivi dans " + TABLE_MESSAGES + " (droits insuffisants ?) : " + (e && e.message || e)); return false; }
+  const qui = porteurParDefautRida || emailUtilisateurConnecte || "inconnu";
+  const maintenant = new Date();
+  const jour = Math.floor(Date.UTC(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate()) / 1000);
+  const nouveau = !m.traite;
+  const ligneHisto = dateMessage(jour) + " · " + qui + (emailUtilisateurConnecte && qui !== emailUtilisateurConnecte ? " <" + emailUtilisateurConnecte + ">" : "") + " · " + (nouveau ? "marqué traité" : "remis en non traité");
+  const histo = (m.historique ? m.historique + "\n" : "") + ligneHisto;
+  await grist.docApi.applyUserActions([["UpdateRecord", TABLE_MESSAGES, msgId, { Traite: nouveau, Traite_par: nouveau ? qui : "", Traite_le: nouveau ? jour : null, Historique_traitement: histo }]]);
+  Object.assign(m, { traite: nouveau, traitePar: nouveau ? qui : "", traiteLe: nouveau ? jour : 0, historique: histo });
+  return true;
+}
+function rendreTraitementMessageOuvert() {
+  const m = messagesAffiches[indexMessageOuvert], z = document.getElementById("msg-detail-traitement");
+  if (!m || !z) return;
+  z.innerHTML = "<button type='button' id='msg-detail-traite' class='btn-secondaire'>" + (m.traite ? "✔ Traité — repasser en non traité" : "○ Marquer comme traité") + "</button>" +
+    (m.traite ? " <span class='msg-meta-traite'>par " + escapeHtml(m.traitePar || "?") + (m.traiteLe ? " le " + escapeHtml(dateMessage(m.traiteLe)) : "") + "</span>" : "") +
+    (m.historique ? "<details class='msg-histo'><summary>Historique du traitement (" + m.historique.split("\n").length + ")</summary><div>" + escapeHtml(m.historique).replace(/\n/g, "<br>") + "</div></details>" : "");
+}
+function rafraichirApresTraitement() {
+  if (indexMessageOuvert >= 0 && document.getElementById("modale-message-fond").style.display !== "none") rendreTraitementMessageOuvert();
+  if (ligneSelectionneeId != null && document.getElementById("fiche-messages")) rafraichirOngletMessagesFiche();
+}
 function rafraichirApresChangementLiens() {
   afficherMessages();
   if (indexMessageOuvert >= 0 && document.getElementById("modale-message-fond").style.display !== "none") rendreBlocDemandesMessage();
@@ -10070,6 +10164,7 @@ function messageHorsSdid(m) {
 function messagesFiltresTries() {
   const global = normaliserTexteRecherche(document.getElementById("msg-recherche").value || "");
   const sensFiltre = document.getElementById("msg-sens").value;
+  const traiteFiltre = document.getElementById("msg-traite").value;
   const debut = inputDateVersEpochDebut(document.getElementById("msg-date-debut").value);
   const fin = inputDateVersEpochFin(document.getElementById("msg-date-fin").value);
   const colonnes = {};
@@ -10078,6 +10173,8 @@ function messagesFiltresTries() {
   messagesBrut.forEach(m => { m.demandesTexte = m.demandes.map(titreDemande).join(", "); });
   const liste = messagesBrut.filter(m => {
     if (sensFiltre && m.sens !== sensFiltre) return false;
+    if (traiteFiltre === "oui" && !m.traite) return false;
+    if (traiteFiltre === "non" && m.traite) return false;
     if (debut && m.recu < debut) return false;
     if (fin && m.recu > fin) return false;
     for (const k of Object.keys(colonnes)) if (!normaliserTexteRecherche(m[champ[k]]).includes(colonnes[k])) return false;
@@ -10124,8 +10221,8 @@ function afficherMessages() {
   });
   document.getElementById("msg-compteur").textContent = messagesErreur ? "" :
     messagesAffiches.length + " message" + (messagesAffiches.length > 1 ? "s" : "") + (messagesAffiches.length !== messagesBrut.length ? " sur " + messagesBrut.length : "");
-  if (messagesErreur) { corps.innerHTML = "<tr><td colspan='7' class='msg-vide'>" + escapeHtml(messagesErreur) + "</td></tr>"; return; }
-  if (!messagesAffiches.length) { corps.innerHTML = "<tr><td colspan='7' class='msg-vide'>Aucun message.</td></tr>"; return; }
+  if (messagesErreur) { corps.innerHTML = "<tr><td colspan='8' class='msg-vide'>" + escapeHtml(messagesErreur) + "</td></tr>"; return; }
+  if (!messagesAffiches.length) { corps.innerHTML = "<tr><td colspan='8' class='msg-vide'>Aucun message.</td></tr>"; return; }
   corps.innerHTML = messagesAffiches.map((m, i) => {
     const cellules = {
       Recu: "<td>" + escapeHtml(dateMessage(m.recu)) + "</td>",
@@ -10135,7 +10232,7 @@ function afficherMessages() {
       Sujet: "<td title=\"" + escapeHtml(m.sujet) + "\">" + escapeHtml(m.sujet || "(sans sujet)") + "</td>",
       Demandes: celluleDemandesMessageHtml(m)
     };
-    return "<tr data-msg-index='" + i + "'><td class='msg-corbeille' title='Supprimer ce message'>🗑</td>" + colonnesMessagesVisiblesOrdonnees().map(c => cellules[c]).join("") + "</tr>";
+    return "<tr data-msg-index='" + i + "'" + (m.traite ? " class='msg-ligne-traitee'" : "") + "><td class='msg-actions'>" + boutonTraiteHtml(m) + "<span class='msg-corbeille' title='Supprimer ce message'>🗑</span></td>" + colonnesMessagesVisiblesOrdonnees().map(c => cellules[c]).join("") + "</tr>";
   }).join("");
 }
 
@@ -10145,7 +10242,7 @@ function afficherMessages() {
 // (messages ajoutés / supprimés, liens ou sens modifiés) et jamais pendant la lecture d'un message.
 const INTERVALLE_ACTUALISATION_MESSAGES_MS = 30000;
 let actualisationMessagesEnCours = false;
-function signatureMessages(liste) { return liste.map(m => m.id + ":" + m.demandes.join("+") + ":" + m.sens + ":" + m.recu + ":" + m.sujet.length).join("|"); }
+function signatureMessages(liste) { return liste.map(m => m.id + ":" + m.demandes.join("+") + ":" + (m.traite ? "T" : "N") + ":" + m.sens + ":" + m.recu + ":" + m.sujet.length).join("|"); }
 async function actualiserMessagesSilencieusement() {
   if (actualisationMessagesEnCours || !messagesCharges) return;
   if (document.getElementById("modale-message-fond").style.display !== "none") return; // lecture en cours
@@ -10332,13 +10429,14 @@ function ouvrirMessage(index) {
     corps.innerHTML = "<div class='msg-texte'>" + messageTexteVersHtml(m.message) + "</div>";
   }
   rendreBlocDemandesMessage();
+  rendreTraitementMessageOuvert();
   document.getElementById("msg-detail-prec").disabled = index <= 0;
   document.getElementById("msg-detail-suiv").disabled = index >= messagesAffiches.length - 1;
   document.getElementById("modale-message-fond").style.display = "flex";
 }
 (function brancherOngletMessages() {
   const re = () => afficherMessages();
-  ["msg-recherche", "msg-date-debut", "msg-date-fin", "msg-sens"].forEach(id => { document.getElementById(id).addEventListener("input", re); document.getElementById(id).addEventListener("change", re); });
+  ["msg-recherche", "msg-date-debut", "msg-date-fin", "msg-sens", "msg-traite"].forEach(id => { document.getElementById(id).addEventListener("input", re); document.getElementById(id).addEventListener("change", re); });
   // Redimensionnement (poignée) et déplacement (glisser-déposer) des colonnes
   document.querySelectorAll("#table-messages thead .poignee").forEach(poignee => poignee.addEventListener("pointerdown", (e) => {
     const th = poignee.closest("th"), col = th.getAttribute("data-col-msg"), x0 = th.getBoundingClientRect().left;
@@ -10438,7 +10536,7 @@ function ouvrirMessage(index) {
   }));
   document.addEventListener("click", (e) => { if (!e.target.closest("#popup-filtre-msg")) fermerPopupFiltre(); });
   document.getElementById("msg-reinit").addEventListener("click", () => {
-    ["msg-recherche", "msg-date-debut", "msg-date-fin", "msg-sens"].forEach(id => { document.getElementById(id).value = ""; });
+    ["msg-recherche", "msg-date-debut", "msg-date-fin", "msg-sens", "msg-traite"].forEach(id => { document.getElementById(id).value = ""; });
     filtresMessages = {};
     marquerFiltresActifs();
     afficherMessages();
@@ -10454,6 +10552,10 @@ function ouvrirMessage(index) {
     const tr = e.target.closest("tr[data-msg-index]");
     if (!tr) return;
     const m = messagesAffiches[parseInt(tr.getAttribute("data-msg-index"), 10)];
+    if (e.target.closest(".msg-traite-btn")) { // ○ / ✔ : change l'état traité / non traité
+      if (m && await basculerTraiteMessage(m.id)) { afficherMessages(); rafraichirApresTraitement(); }
+      return;
+    }
     if (e.target.closest(".msg-corbeille")) { // 🗑 à gauche de la ligne : suppression directe
       if (m && await supprimerMessage(m.id)) {
         afficherMessages();
@@ -10493,6 +10595,11 @@ function ouvrirMessage(index) {
     rafraichirApresChangementLiens();
   });
   fond.addEventListener("mousedown", (e) => { if (e.target === fond) fermer(); });
+  document.getElementById("msg-detail-traitement").addEventListener("click", async (e) => {
+    if (!e.target.closest("#msg-detail-traite")) return;
+    const m = messagesAffiches[indexMessageOuvert];
+    if (m && await basculerTraiteMessage(m.id)) { rendreTraitementMessageOuvert(); afficherMessages(); if (ligneSelectionneeId != null && document.getElementById("fiche-messages")) rafraichirOngletMessagesFiche(); }
+  });
   document.getElementById("msg-detail-supprimer").addEventListener("click", async () => {
     const m = messagesAffiches[indexMessageOuvert];
     if (!m) return;
@@ -10530,11 +10637,11 @@ async function rafraichirOngletMessagesFiche() {
   const lignes = lies.map(m =>
     "<tr data-msg-id='" + m.id + "'><td>" + escapeHtml(dateMessage(m.recu)) + "</td><td title=\"" + escapeHtml(m.sens === "sortant" ? m.destinataires : m.expediteur) + "\">" + (m.sens === "sortant" ? "↑ à " + escapeHtml(m.destinataires) : "↓ " + escapeHtml(m.expediteur)) + "</td>" +
     "<td title=\"" + escapeHtml(m.sujet) + "\">" + escapeHtml(m.sujet || "(sans sujet)") + "</td>" +
-    "<td class='msg-fiche-actions'><button type='button' class='btn-fiche-msg-delier' data-msg-id='" + m.id + "' title='Supprimer le lien entre ce message et la demande'>✕</button></td></tr>").join("");
+    "<td class='msg-fiche-actions'>" + boutonTraiteHtml(m) + "<button type='button' class='btn-fiche-msg-delier' data-msg-id='" + m.id + "' title='Supprimer le lien entre ce message et la demande'>✕</button></td></tr>").join("");
   const dejaLies = new Set(lies.map(m => m.id));
   const options = messagesBrut.filter(m => !dejaLies.has(m.id)).sort((a, b) => b.recu - a.recu)
     .map(m => "<option value=\"#" + m.id + " — " + escapeHtml(dateMessage(m.recu) + " · " + (m.expediteur || "?") + " · " + (m.sujet || "(sans sujet)")) + "\"></option>").join("");
-  zone.innerHTML = (lies.length ? "<table class='tableau-fiche msg-fiche-table'><thead><tr><th style='width:100px;'>Date</th><th style='width:30%;'>Correspondant</th><th>Sujet</th><th style='width:40px;'></th></tr></thead><tbody>" + lignes + "</tbody></table>"
+  zone.innerHTML = (lies.length ? "<table class='tableau-fiche msg-fiche-table'><thead><tr><th style='width:100px;'>Date</th><th style='width:30%;'>Correspondant</th><th>Sujet</th><th style='width:64px;'></th></tr></thead><tbody>" + lignes + "</tbody></table>"
     : "<div class='msg-vide' style='text-align:left;'>Aucun message lié à cette demande.</div>") +
     "<div class='ajout-pp-conteneur' style='margin-top:8px;'><input type='text' id='fiche-msg-saisie' list='fiche-msg-datalist' placeholder='Lier un message (tapez l&#39;expéditeur, le sujet ou la date)…' style='min-width:340px;'><datalist id='fiche-msg-datalist'>" + options + "</datalist><button type='button' id='fiche-msg-ajouter' title='Lier ce message à la demande'>+</button></div>" +
     "<div class='modale-msg' id='fiche-msg-info'></div>" + htmlRechercheAvanceeFiche(idDemande);
@@ -10607,6 +10714,12 @@ document.getElementById("fiche-container").addEventListener("change", (e) => {
 document.getElementById("fiche-container").addEventListener("click", async (e) => {
   const ouvrir = e.target.closest(".msg-fiche-table tbody tr");
   const delier = e.target.closest(".btn-fiche-msg-delier");
+  const traiteBtn = e.target.closest(".msg-traite-btn");
+  if (traiteBtn) {
+    e.stopPropagation();
+    if (await basculerTraiteMessage(Number(traiteBtn.getAttribute("data-msg-id")))) { afficherMessages(); rafraichirApresTraitement(); }
+    return;
+  }
   if (delier) {
     e.stopPropagation();
     const id = Number(delier.getAttribute("data-msg-id")), idDemande = ligneSelectionneeId;
