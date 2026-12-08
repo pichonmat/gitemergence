@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 181).
-const VERSION_WIDGET = "0.181";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 182).
+const VERSION_WIDGET = "0.182";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -1167,7 +1167,6 @@ function champMarkdownHtml(idPrefix, valeur, classeTextareaSupp, classeBoiteSupp
   return (
     "<div class='markdown-vue' id='" + idPrefix + "-vue'>" +
     "<div class='boite-grise cliquable" + classeBoite + "' id='" + idPrefix + "-boite' title='Cliquer pour modifier'>" + contenuRendu + "</div>" +
-    "<button type='button' class='btn-modifier' id='" + idPrefix + "-btn-modifier'>✎ Modifier</button>" +
     "</div>" +
     "<div class='markdown-edition' id='" + idPrefix + "-edition' style='display:none;'>" +
     "<textarea id='" + idPrefix + "-textarea' class='" + classeTextarea.trim() + "'>" + escapeHtml(valeur || "") + "</textarea>" +
@@ -1180,7 +1179,6 @@ function initChampMarkdown(conteneur, idPrefix, champGrist, valeurInitiale, lign
   const vueDiv = conteneur.querySelector("#" + idPrefix + "-vue");
   const boiteDiv = conteneur.querySelector("#" + idPrefix + "-boite");
   const editionDiv = conteneur.querySelector("#" + idPrefix + "-edition");
-  const btnModifier = conteneur.querySelector("#" + idPrefix + "-btn-modifier");
   const textarea = conteneur.querySelector("#" + idPrefix + "-textarea");
   const msgEl = conteneur.querySelector("#" + idPrefix + "-msg");
 
@@ -1200,7 +1198,6 @@ function initChampMarkdown(conteneur, idPrefix, champGrist, valeurInitiale, lign
     vueDiv.style.display = "block";
   }
 
-  btnModifier.addEventListener("click", passerEnEdition);
   boiteDiv.addEventListener("click", (e) => {
     if (e.target.closest("a")) return; // laisse les liens markdown fonctionner normalement
     if (e.target.closest("img.img-md")) { agrandirImageMarkdown(e.target.closest("img.img-md")); return; } // clic sur une image : agrandir
@@ -4717,11 +4714,34 @@ document.getElementById("modale-acteur-valider").addEventListener("click", async
 });
 
 // --- Supprimer la fiche sélectionnée ---
-document.getElementById("btn-supprimer-demande").addEventListener("click", () => {
+// Éléments attachés en propre à une fiche : lignes RIDA (ID2), images collées (Emergence_Images.ID2). Les messages (e-mails) ne sont
+// pas supprimés : ils peuvent concerner d'autres demandes, seul leur lien avec la fiche est retiré.
+async function planSuppressionDemande(id) {
+  const rida = ridaToutes.filter(r => idDepuisRef(r.ID2) === id).map(r => r.id);
+  let images = [];
+  try {
+    const t = await grist.docApi.fetchTable(TABLE_IMAGES);
+    images = (t.id || []).filter((x, k) => Number(t.ID2 && t.ID2[k]) === id);
+  } catch (e) { /* table images absente : rien à supprimer */ }
+  if (!messagesCharges) { try { await chargerMessages(); } catch (e) { /* ignoré */ } }
+  const messages = messagesBrut.filter(m => m.demandes.includes(id));
+  return { rida, images, messages };
+}
+let planSuppr = null;
+document.getElementById("btn-supprimer-demande").addEventListener("click", async () => {
   if (!ligneSelectionneeId || !estAdmin()) return;
-  const ligne = lignesEmergence.find(l => l.id === ligneSelectionneeId);
+  const id = ligneSelectionneeId;
+  const ligne = lignesEmergence.find(l => l.id === id);
+  planSuppr = await planSuppressionDemande(id);
+  const n = (k, a, b) => k + " " + (k > 1 ? b : a);
+  const elements = [];
+  if (planSuppr.rida.length) elements.push(n(planSuppr.rida.length, "ligne RIDA", "lignes RIDA"));
+  if (planSuppr.images.length) elements.push(n(planSuppr.images.length, "image", "images"));
   document.getElementById("modale-suppr-texte").textContent =
-    "Voulez-vous vraiment supprimer la fiche « " + (ligne && ligne.Titre ? ligne.Titre : "Sans titre") + " » ? Cette action est irréversible.";
+    "Voulez-vous vraiment supprimer la fiche « " + (ligne && ligne.Titre ? ligne.Titre : "Sans titre") + " » ?" +
+    (elements.length ? " Seront aussi supprimés : " + elements.join(", ") + "." : "") +
+    (planSuppr.messages.length ? " " + n(planSuppr.messages.length, "message lié sera conservé", "messages liés seront conservés") + " (simplement détaché" + (planSuppr.messages.length > 1 ? "s" : "") + ")." : "") +
+    " Cette action est irréversible.";
   document.getElementById("modale-suppr-msg").textContent = "";
   document.getElementById("modale-suppr-fond").style.display = "flex";
 });
@@ -4740,15 +4760,17 @@ document.getElementById("modale-suppr-valider").addEventListener("click", async 
   btn.disabled = true;
   msgEl.textContent = "";
   try {
-    // Supprime d'abord les lignes RIDA (Risque/Décision/Information/Action) associées à cette
-    // demande, pour ne pas laisser d'enregistrements orphelins dans Emergence_Rida.
-    const idsRidaASupprimer = ridaToutes
-      .filter(r => idDepuisRef(r.ID2) === ligneSelectionneeId)
-      .map(r => r.id);
-    const actionsSuppression = idsRidaASupprimer.length
-      ? [["BulkRemoveRecord", TABLE_RIDA, idsRidaASupprimer], ["RemoveRecord", TABLE_PRINCIPALE, ligneSelectionneeId]]
-      : [["RemoveRecord", TABLE_PRINCIPALE, ligneSelectionneeId]];
+    const plan = await planSuppressionDemande(ligneSelectionneeId);
+    const actionsSuppression = [];
+    if (plan.rida.length) actionsSuppression.push(["BulkRemoveRecord", TABLE_RIDA, plan.rida]);
+    if (plan.images.length) actionsSuppression.push(["BulkRemoveRecord", TABLE_IMAGES, plan.images]);
+    plan.messages.forEach(m => {
+      const reste = m.demandes.filter(x => x !== ligneSelectionneeId);
+      actionsSuppression.push(["UpdateRecord", TABLE_MESSAGES, m.id, { Demandes: reste.length ? ["L"].concat(reste) : null }]);
+    });
+    actionsSuppression.push(["RemoveRecord", TABLE_PRINCIPALE, ligneSelectionneeId]);
     await appliquerActions(actionsSuppression);
+    plan.messages.forEach(m => { m.demandes = m.demandes.filter(x => x !== ligneSelectionneeId); });
     ligneSelectionneeId = null;
     document.getElementById("fiche-container").innerHTML = "";
     masquerApercuVolet(); modeApercu = true; afficherZoneListe();
