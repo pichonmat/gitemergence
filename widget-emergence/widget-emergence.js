@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 185).
-const VERSION_WIDGET = "0.185";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 186).
+const VERSION_WIDGET = "0.186";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -495,7 +495,9 @@ const STATUTS = [
   { nom: "En cours de transfert", fond: "#f3e8ff", texte: "#6b21a8", actif: false,
     description: "On accompagne le transfert de la demande vers un autre service du MI." },
   { nom: "Clôturer", fond: "#e5e7eb", texte: "#374151", actif: false,
-    description: "La demande est clôturée." }
+    description: "La demande est clôturée." },
+  { nom: "Duplicate", fond: "#fce7f3", texte: "#9d174d", actif: false,
+    description: "La demande est un doublon d'une autre demande (voir « Duplicate de » dans la fiche). Masquée par défaut." }
 ];
 const COULEURS_STATUT = {};
 STATUTS.forEach(st => { COULEURS_STATUT[st.nom] = { fond: st.fond, texte: st.texte }; });
@@ -3063,6 +3065,60 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
+// ===================== Duplicates (v0.186) =====================
+// Statut « Duplicate » (masqué par défaut) + colonne Duplicate_de (Ref:Emergence, créée au premier usage) pointant vers la demande d'origine.
+const STATUT_DUPLICATE = "Duplicate", COLONNE_DUPLICATE = "Duplicate_de";
+function idDuplicateDe(l) { const v = l && l[COLONNE_DUPLICATE]; return typeof v === "number" && v > 0 ? v : null; }
+function duplicatesDe(id) { return lignesEmergence.filter(l => idDuplicateDe(l) === id); }
+function doublonHtml(ligne) {
+  const origine = idDuplicateDe(ligne), dups = duplicatesDe(ligne.id);
+  const lien = (id) => "<span class='chip chip-doublon'><span class='chip-texte' data-aller-demande='" + id + "' style='cursor:pointer;' title='Ouvrir la demande'>" + escapeHtml(refDemande(id) + " — " + titreDemande(id)) + (() => { const x = lignesEmergence.find(l => l.id === id); return normaliserStatut(x && x.Statut) === STATUT_DUPLICATE ? " (duplicate)" : estDemandeFermee(x) ? " (clôturée)" : ""; })() + "</span></span>";
+  const estDup = normaliserStatut(ligne.Statut) === STATUT_DUPLICATE;
+  let h = "";
+  if (estDup) h += "<span class='doublon-badge'>⧉ Duplicate de</span> " + (origine ? lien(origine) + " <button type='button' class='btn-secondaire' id='doublon-retirer' title='Ce n&#39;est plus un duplicate'>Retirer</button>" : "<span style='color:#9d174d;'>(demande d'origine non renseignée)</span>");
+  else if (origine) h += "<span class='doublon-badge'>⧉ Lié comme duplicate de</span> " + lien(origine) + " <button type='button' class='btn-secondaire' id='doublon-retirer'>Retirer</button>";
+  if (dups.length) h += (h ? " &nbsp; " : "") + "<span class='doublon-badge'>⧉ Duplicates (" + dups.length + ")</span> " + dups.map(d => lien(d.id)).join(" ");
+  h += (h ? " " : "") + "<button type='button' class='btn-ajout-replie' id='doublon-ouvrir'>" + (estDup ? "⧉ Changer la demande d'origine" : "⧉ Marquer comme duplicate…") + "</button>" +
+    "<span id='doublon-saisie-zone' style='display:none;'><input type='text' id='doublon-saisie' list='doublon-datalist' placeholder='Demande d&#39;origine (titre ou n°)…' style='min-width:260px;'>" +
+    "<datalist id='doublon-datalist'>" + optionsDemandesDatalist() + "</datalist> <button type='button' class='btn-secondaire' id='doublon-valider'>Valider</button> <button type='button' class='btn-secondaire' id='doublon-annuler'>Annuler</button></span>";
+  return h;
+}
+async function appliquerDuplicate(ligne, origineId) {
+  const acts = [];
+  if (!lignesEmergence.some(l => COLONNE_DUPLICATE in l)) acts.push(["AddColumn", TABLE_PRINCIPALE, COLONNE_DUPLICATE, { type: "Ref:" + TABLE_PRINCIPALE, label: "Duplicate de", isFormula: false }]);
+  if (acts.length) await grist.docApi.applyUserActions(acts);
+  const maj = [["UpdateRecord", TABLE_PRINCIPALE, ligne.id, origineId ? { Statut: STATUT_DUPLICATE, [COLONNE_DUPLICATE]: origineId } : { Statut: "Nouveau", [COLONNE_DUPLICATE]: 0 }]];
+  // les demandes qui étaient des duplicates de celle-ci sont rattachées à la nouvelle origine
+  if (origineId) duplicatesDe(ligne.id).forEach(d => maj.push(["UpdateRecord", TABLE_PRINCIPALE, d.id, { [COLONNE_DUPLICATE]: origineId }]));
+  await appliquerActions(maj);
+  await rechargerEmergenceEtRafraichir(ligne.id);
+}
+function brancherDoublon(conteneur, ligne) {
+  const zone = conteneur.querySelector("#fiche-doublon");
+  if (!zone) return;
+  zone.addEventListener("click", async (e) => {
+    const aller = e.target.closest("[data-aller-demande]");
+    if (aller) { selectionnerLigne(Number(aller.getAttribute("data-aller-demande"))); return; }
+    if (e.target.closest("#doublon-ouvrir")) { zone.querySelector("#doublon-saisie-zone").style.display = "inline"; e.target.closest("#doublon-ouvrir").style.display = "none"; zone.querySelector("#doublon-saisie").focus(); return; }
+    if (e.target.closest("#doublon-annuler")) { zone.innerHTML = doublonHtml(ligne); return; }
+    if (e.target.closest("#doublon-retirer")) {
+      if (!window.confirm("Retirer le lien de duplicate ? Le statut repassera à « Nouveau ».")) return;
+      try { await appliquerDuplicate(ligne, null); } catch (err) { window.alert("Erreur : " + err.message); }
+      return;
+    }
+    if (e.target.closest("#doublon-valider")) {
+      let id = demandeDepuisSaisie(zone.querySelector("#doublon-saisie").value);
+      if (!id) { window.alert("Choisissez une demande dans la liste (titre ou n°)."); return; }
+      if (id === ligne.id) { window.alert("Une demande ne peut pas être un duplicate d'elle-même."); return; }
+      let cible = lignesEmergence.find(l => l.id === id);
+      if (idDuplicateDe(cible)) { id = idDuplicateDe(cible); cible = lignesEmergence.find(l => l.id === id); } // on pointe toujours vers la demande non duplicate
+      if (id === ligne.id) { window.alert("Cette demande est déjà l'origine : impossible."); return; }
+      if (!window.confirm("Marquer cette demande comme duplicate de « " + titreDemande(id) + " » ? Son statut passera à « Duplicate » (masqué par défaut dans la liste).")) return;
+      try { await appliquerDuplicate(ligne, id); } catch (err) { window.alert("Erreur : " + err.message); }
+    }
+  });
+}
+
 // --- Fiche détaillée ---
 // ===================== Aperçu (volet de synthèse) et exports PDF / Markdown (v0.173) =====================
 // Clic sur une ligne de la liste : aperçu en lecture seule sous la liste (volet inspiré de la vue Synthèse).
@@ -3173,7 +3229,7 @@ function afficherApercu(ligne) {
         kvApercu("Parties prenantes", pp.map(escapeHtml).join(", "), { type: "pp" }) + kvApercu("Tags", chipsApercu(tagsDeLigne(d)), { type: "tag" }) + kvApercu("Offres & Services", chipsApercu(osDeLigne(d)), { type: "os" }) +
         (cleRefBrm(d) && refBrm(d) ? kvApercu("Ref BRM", escapeHtml(refBrm(d))) : "") +
         (ds ? kvApercu("Démarches simplifiées", /^https?:\/\//.test(ds) ? "<a href='" + escapeHtml(ds) + "' target='_blank' rel='noopener'>Ouvrir le dossier</a>" : escapeHtml(ds)) : "") +
-        kvApercu("Modifié le", escapeHtml(formaterDate(d.Date_de_modification))) +
+        (idDuplicateDe(d) ? kvApercu("Duplicate de", escapeHtml(refDemande(idDuplicateDe(d)) + " — " + titreDemande(idDuplicateDe(d)))) : "") + kvApercu("Modifié le", escapeHtml(formaterDate(d.Date_de_modification))) +
       "</div></div></div></div>";
   v.style.display = "";
   if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
@@ -3539,6 +3595,7 @@ function afficherFicheComplete(ligne) {
           <span class="msg-sauvegarde" id="msg-titre"></span>
         </div>
       </div>
+      <div class="bandeau-ligne bandeau-ligne-doublon" id="fiche-doublon">${doublonHtml(ligne)}</div>
       <div class="bandeau-ligne bandeau-ligne-meta">
         <div class="champ-editable-inline champ-meta" title="Statut"><span class="champ-label">Statut</span>${statutSelectHtml}</div>
         <div class="champ-editable-inline champ-meta" title="Priorité"><span class="champ-label">Priorité</span>${prioriteSelectHtml}</div>
@@ -3651,6 +3708,7 @@ function afficherFicheComplete(ligne) {
     });
   });
 
+  brancherDoublon(conteneur, ligne);
   const btnRetour = document.getElementById("btn-retour-liste");
   if (btnRetour) btnRetour.addEventListener("click", () => afficherZoneListe());
 
@@ -10510,7 +10568,7 @@ function messageTexteVersHtml(t) {
   }).join("");
 }
 // v0.184 : les demandes non clôturées passent avant les clôturées (propositions de lien et suggestions automatiques).
-function estDemandeFermee(l) { return !!l && normaliserStatut(l.Statut) === "Clôturer"; }
+function estDemandeFermee(l) { return !!l && ["Clôturer", "Duplicate"].includes(normaliserStatut(l.Statut)); }
 function preferesOuvertes(liste) { const o = liste.filter(x => !estDemandeFermee(x)); return o.length ? o : liste; }
 function optionsDemandesDatalist() {
   return lignesEmergence.slice().sort((a, b) => (estDemandeFermee(a) - estDemandeFermee(b)) || String(a.Titre || "").localeCompare(String(b.Titre || ""), "fr"))

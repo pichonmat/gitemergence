@@ -172,3 +172,6 @@ L'onglet Activité est absorbé par l'onglet Reporting, en 3 sous-onglets : **Ce
 ## Aperçu et exports (widget v0.173)
 
 Aucune colonne ajoutée. Le widget lit en option `Gains_esperes`, `Moyens_engages`, `Date_instruction`, `Date_experimentation`, `Date_reorientation` (table `Emergence`) pour l'aperçu et les exports PDF/MD ; ils sont ignorés s'ils n'existent pas.
+
+
+v0.186 : statut `Duplicate` (masqué par défaut) et colonne optionnelle `Duplicate_de` (`Ref:Emergence`, créée par le widget au premier marquage) sur `Emergence` : demande d'origine d'un duplicate.
