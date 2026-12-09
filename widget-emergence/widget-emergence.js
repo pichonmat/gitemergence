@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 189).
-const VERSION_WIDGET = "0.189";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 190).
+const VERSION_WIDGET = "0.190";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3556,9 +3556,13 @@ function afficherFicheComplete(ligne) {
 
   // --- Typologie de la demande (puces du bandeau, multi-sélection par popup) ---
   const typologiesLigne = typologiesDeLigne(ligne);
+  const douleursIa = douleursIaDeLigne(ligne);
   let typologieChampHtml = "<span class='chips-conteneur chips-typologie'>" +
-    typologiesLigne.slice(0, MAX_PUCES_TYPOLOGIE).map(t =>
-      "<span class='chip chip-typologie' title=\"" + escapeHtml(t) + "\"><span class='chip-texte'>" + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
+    typologiesLigne.slice(0, MAX_PUCES_TYPOLOGIE).map(t => douleursIa.includes(t)
+      ? "<span class='chip chip-typologie chip-ia' title=\"Proposé par l'IA, à valider : " + escapeHtml(t) + "\"><span class='chip-texte'>🤖 " + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
+        "<button class='chip-valider-ia' type='button' data-typologie=\"" + escapeHtml(t) + "\" title='Valider ce point de douleur'>✓</button>" +
+        "<button class='chip-retirer' type='button' data-typologie=\"" + escapeHtml(t) + "\" title='Refuser (retirer)'>×</button></span>"
+      : "<span class='chip chip-typologie' title=\"" + escapeHtml(t) + "\"><span class='chip-texte'>" + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
       "<button class='chip-retirer' type='button' data-typologie=\"" + escapeHtml(t) + "\" title='Retirer'>×</button></span>").join("");
   if (typologiesLigne.length > MAX_PUCES_TYPOLOGIE) {
     typologieChampHtml += "<span class='chip chip-typologie' title=\"" + escapeHtml(typologiesLigne.slice(MAX_PUCES_TYPOLOGIE).join(", ")) + "\"><span class='chip-texte'>+" +
@@ -3908,6 +3912,8 @@ function afficherFicheComplete(ligne) {
     const t = b.getAttribute("data-typologie");
     enregistrerTypologie(ligne.id, typologiesDeLigne(ligne).filter(x => x !== t));
   }));
+
+  conteneur.querySelectorAll(".chip-valider-ia").forEach(b => b.addEventListener("click", () => validerDouleurIa(ligne, b.getAttribute("data-typologie"))));
 
   // --- Édition des Tags (liste gérée dans les paramètres, retrait par ×) ---
   conteneur.querySelector("#btn-tag").addEventListener("click", (e) => ouvrirPopupTags(e.currentTarget, ligne.id));
@@ -9602,6 +9608,18 @@ function initialiserGestionnairesListes() {
 // ===================== Analyse IA des points de douleurs (v0.189) =====================
 // Paramètres → « Analyse IA » : le LLM lit les demandes et propose des points de douleurs. Le prompt est un paramètre
 // (Emergence_Parametres, clé « prompt_points_douleurs »). Rien n'est écrit sans validation dans le tableau de revue.
+const COLONNE_DOULEURS_IA = "Points_douleurs_IA"; // ChoiceList (créée au premier usage) : valeurs affectées par l'IA et pas encore validées
+function douleursIaDeLigne(l) {
+  const ia = typologiesDeValeur(l && l[COLONNE_DOULEURS_IA]);
+  return typologiesDeLigne(l).filter(v => ia.includes(v)); // une valeur retirée de la demande n'est plus « à valider »
+}
+async function validerDouleurIa(ligne, valeur) {
+  const reste = douleursIaDeLigne(ligne).filter(v => v !== valeur);
+  try {
+    await appliquerActions([["UpdateRecord", TABLE_PRINCIPALE, ligne.id, { [COLONNE_DOULEURS_IA]: reste.length ? ["L"].concat(reste) : null }]]);
+    await rechargerEmergenceEtRafraichir(ligne.id);
+  } catch (err) { alert("Erreur lors de la validation : " + err.message); }
+}
 const PARAM_PROMPT_DOULEURS = "prompt_points_douleurs";
 const PROMPT_DOULEURS_DEFAUT =
   "Tu aides l'équipe Émergence (ministère de l'Intérieur) à identifier les POINTS DE DOULEUR : les problèmes typiques rencontrés " +
@@ -9734,15 +9752,20 @@ async function appliquerAnalyseDouleurs() {
     const nouveaux = [...new Set(pts.filter(p => a.retenues.has(p)).map(final).filter(Boolean))].filter(v => !courant.includes(v));
     if (!nouveaux.length) return;
     actions.push(actionEcritureListe(LISTES_CONFIGURABLES.typo, id, courant.concat(nouveaux)));
+    // marque les valeurs ajoutées par l'IA comme « à valider »
+    actions.push(["UpdateRecord", TABLE_PRINCIPALE, id, { [COLONNE_DOULEURS_IA]: ["L"].concat([...new Set(douleursIaDeLigne(ligne).concat(nouveaux))]) }]);
   });
+  if (actions.length && !lignesEmergence.some(l => COLONNE_DOULEURS_IA in l))
+    actions.unshift(["AddColumn", TABLE_PRINCIPALE, COLONNE_DOULEURS_IA, { type: "ChoiceList", label: "Points de douleurs proposés par l'IA (à valider)", isFormula: false }]);
+  const nbDemandes = actions.filter(x => x[0] === "UpdateRecord" && x[3] && !(COLONNE_DOULEURS_IA in x[3])).length;
   if (!aAjouter.length && !actions.length) { msgDouleurs("Rien à appliquer.", true); return; }
-  if (!confirm(aAjouter.length + " nouvelle(s) valeur(s) ajoutée(s) à la liste et " + actions.length + " demande(s) modifiée(s). Appliquer ?")) return;
+  if (!confirm(aAjouter.length + " nouvelle(s) valeur(s) ajoutée(s) à la liste et " + nbDemandes + " demande(s) modifiée(s). Elles resteront marquées « proposé par l'IA » jusqu'à validation dans la fiche. Appliquer ?")) return;
   try {
     if (aAjouter.length) await ecrireParametreJson(PARAM_TYPOLOGIES, existants.concat(aAjouter), LISTES_CONFIGURABLES.typo.descParam);
     if (actions.length) await appliquerActions(actions);
     await rechargerEmergenceEtRafraichir(null);
     analyseDouleurs = null;
-    msgDouleurs("Appliqué : " + aAjouter.length + " valeur(s) ajoutée(s), " + actions.length + " demande(s) mise(s) à jour.");
+    msgDouleurs("Appliqué : " + aAjouter.length + " valeur(s) ajoutée(s), " + nbDemandes + " demande(s) mise(s) à jour (marquées « proposé par l'IA » dans la fiche).");
     rendreRevueDouleurs();
     initialiserGestionnairesListes();
   } catch (err) { msgDouleurs("Erreur : " + err.message, true); }
