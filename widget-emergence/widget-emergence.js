@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 187).
-const VERSION_WIDGET = "0.187";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 188).
+const VERSION_WIDGET = "0.188";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -7962,6 +7962,7 @@ async function appelerLlm(messages, cfgOptionnelle) {
 function ouvrirParametres() {
   const fond = document.getElementById("modale-parametres-fond");
   if (!fond) return;
+  if (!estAdmin()) return;
   const cfg = chargerConfigLlm();
   document.getElementById("param-version").textContent = "v" + VERSION_WIDGET;
   document.getElementById("param-journal-rida").checked = journalModificationsActif;
@@ -9259,6 +9260,9 @@ function ajouterAdminSaisi() {
 function majDroitsUI() {
   const b = document.getElementById("btn-supprimer-demande");
   if (b) b.style.display = estAdmin() ? "" : "none";
+  const bp = document.getElementById("btn-parametres"); // v0.188 : page Paramètres réservée aux administrateurs
+  if (bp) bp.style.display = estAdmin() ? "" : "none";
+  if (!estAdmin()) { const fp = document.getElementById("modale-parametres-fond"); if (fp) fp.style.display = "none"; }
   const zone = document.getElementById("param-admins-liste"), btn = document.getElementById("param-admins-enregistrer"), msg = document.getElementById("param-admins-msg");
   if (zone) {
     admEdition = listeAdmins();
