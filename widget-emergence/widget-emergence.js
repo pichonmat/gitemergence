@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 188).
-const VERSION_WIDGET = "0.188";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 189).
+const VERSION_WIDGET = "0.189";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -7977,8 +7977,9 @@ function ouvrirParametres() {
   mettreAJourLienCleLlm();
   initialiserEditeurPhrases();
   initialiserEditeurQuestionsIa();
+  initialiserAnalyseDouleurs();
   chargerMetaTypologie().then(initialiserGestionnairesListes);
-  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurFlags(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); majDroitsUI(); });
+  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurFlags(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); initialiserAnalyseDouleurs(); majDroitsUI(); });
   fond.style.display = "flex";
 }
 
@@ -9596,6 +9597,176 @@ function brancherGestionnaireListe(def) {
 function initialiserGestionnairesListes() {
   Object.values(LISTES_CONFIGURABLES).forEach(def => { brancherGestionnaireListe(def); gestionnaireListeAfficher(def); });
 }
+
+
+// ===================== Analyse IA des points de douleurs (v0.189) =====================
+// Paramètres → « Analyse IA » : le LLM lit les demandes et propose des points de douleurs. Le prompt est un paramètre
+// (Emergence_Parametres, clé « prompt_points_douleurs »). Rien n'est écrit sans validation dans le tableau de revue.
+const PARAM_PROMPT_DOULEURS = "prompt_points_douleurs";
+const PROMPT_DOULEURS_DEFAUT =
+  "Tu aides l'équipe Émergence (ministère de l'Intérieur) à identifier les POINTS DE DOULEUR : les problèmes typiques rencontrés " +
+  "par les demandeurs (freins, irritants, manques), distincts des solutions ou offres proposées.\n" +
+  "Pour chaque demande fournie, propose 0 à 3 points de douleur.\n" +
+  "Règles :\n" +
+  "- Privilégie les points de douleur déjà existants (liste fournie) quand ils correspondent.\n" +
+  "- N'en crée un nouveau que s'il est récurrent ou clairement distinct ; nom court (2 à 6 mots), formulé comme un problème, pas comme une solution.\n" +
+  "- N'invente rien : si la demande ne décrit pas de problème exploitable, ne propose rien.";
+const FORMAT_REPONSE_DOULEURS =
+  "\n\nFORMAT DE RÉPONSE OBLIGATOIRE : uniquement un tableau JSON, sans texte autour, de la forme " +
+  "[{\"id\": 12, \"points\": [\"Point A\", \"Point B\"]}]. Une entrée par demande fournie (points: [] si rien). " +
+  "Reprends exactement l'orthographe des points existants quand tu les réutilises.";
+const BUDGET_LOT_DOULEURS = 12000;   // caractères de fiches par appel
+const CHAMPS_DOULEURS = ["Objet_de_la_demande", "Detail_de_la_demande", "Problematique_transverse", "Causes_racines_de_l_irritant",
+  "Synthese_reformulation_de_l_irritant_et_etat_de_son_traitement", "Main_courante"];
+let analyseDouleurs = null;       // { propositions: Map id->[valeurs], noms: Map valeur->nom final, retenues: Set valeurs, annule }
+let analyseDouleursEnCours = false;
+
+function promptDouleursCourant() { const p = lireParametreJson(PARAM_PROMPT_DOULEURS, null); return typeof p === "string" && p.trim() ? p : PROMPT_DOULEURS_DEFAUT; }
+function msgDouleurs(t, erreur) { const m = document.getElementById("param-dl-msg"); if (m) { m.textContent = t || ""; m.style.color = erreur ? "#b00020" : ""; } }
+function initialiserAnalyseDouleurs() {
+  const zone = document.getElementById("param-dl-prompt");
+  if (zone) zone.value = promptDouleursCourant();
+  rendreRevueDouleurs();
+}
+function demandesAAnalyser(portee) {
+  return lignesEmergence.filter(l => {
+    if (portee !== "toutes" && estDemandeFermee(l)) return false;
+    if (portee === "sans" && typologiesDeLigne(l).length) return false;
+    return true;
+  });
+}
+function texteDemandePourDouleurs(l) {
+  const parties = [];
+  CHAMPS_DOULEURS.forEach(c => { const t = iaTexteChamp(l[c]); if (t) parties.push(libelleChampJournal(c) + " : " + t); });
+  return "### #" + l.id + " — " + (iaTexteChamp(l.Titre) || "Sans titre") + "\n" + (parties.join("\n") || "(aucun détail renseigné)");
+}
+function decouperEnLots(demandes) {
+  const lots = []; let cur = [], n = 0;
+  demandes.forEach(l => {
+    const t = texteDemandePourDouleurs(l);
+    if (cur.length && n + t.length > BUDGET_LOT_DOULEURS) { lots.push(cur); cur = []; n = 0; }
+    cur.push({ id: l.id, texte: t }); n += t.length;
+  });
+  if (cur.length) lots.push(cur);
+  return lots;
+}
+function extraireJsonTableau(texte) {
+  let t = String(texte || "").replace(/```(?:json)?/gi, "");
+  const a = t.indexOf("["), b = t.lastIndexOf("]");
+  if (a < 0 || b <= a) throw new Error("réponse non exploitable (pas de tableau JSON)");
+  const v = JSON.parse(t.slice(a, b + 1));
+  if (!Array.isArray(v)) throw new Error("réponse non exploitable");
+  return v;
+}
+async function lancerAnalyseDouleurs() {
+  if (!estAdmin() || analyseDouleursEnCours) return;
+  if (!llmEstConfigure()) { msgDouleurs("Assistant IA non configuré : renseignez l'URL et le modèle dans l'onglet « Assistant IA ».", true); return; }
+  const portee = document.getElementById("param-dl-portee").value;
+  const demandes = demandesAAnalyser(portee);
+  if (!demandes.length) { msgDouleurs("Aucune demande dans ce périmètre.", true); return; }
+  const lots = decouperEnLots(demandes);
+  if (!confirm(demandes.length + " demande(s) seront envoyées au service IA configuré, en " + lots.length + " appel(s). Continuer ?")) return;
+  const existants = listeDefinie(LISTES_CONFIGURABLES.typo);
+  const systeme = promptDouleursCourant() + "\n\nPOINTS DE DOULEUR EXISTANTS : " + (existants.length ? existants.map(v => "« " + v + " »").join(", ") : "(aucun)") + FORMAT_REPONSE_DOULEURS;
+  const etat = { propositions: new Map(), noms: new Map(), retenues: new Set(), annule: false };
+  analyseDouleurs = etat; analyseDouleursEnCours = true;
+  const btn = document.getElementById("param-dl-lancer"), btnStop = document.getElementById("param-dl-annuler");
+  btn.disabled = true; btnStop.style.display = "";
+  const ids = new Set(demandes.map(d => d.id));
+  let erreurs = 0;
+  try {
+    for (let i = 0; i < lots.length && !etat.annule; i++) {
+      msgDouleurs("Analyse en cours : lot " + (i + 1) + " / " + lots.length + "…");
+      try {
+        const rep = await appelerLlm([{ role: "system", content: systeme }, { role: "user", content: lots[i].map(d => d.texte).join("\n\n") }]);
+        extraireJsonTableau(rep).forEach(e => {
+          const id = Number(e && e.id);
+          if (!ids.has(id) || !Array.isArray(e.points)) return;
+          const pts = [...new Set(e.points.map(p => String(p).trim()).filter(Boolean))];
+          if (pts.length) etat.propositions.set(id, pts);
+        });
+      } catch (err) { erreurs++; console.error("Analyse points de douleurs, lot " + (i + 1) + " :", err); if (erreurs === 1) msgDouleurs("Lot " + (i + 1) + " en erreur : " + err.message, true); }
+    }
+  } finally { analyseDouleursEnCours = false; btn.disabled = false; btnStop.style.display = "none"; }
+  etat.propositions.forEach(pts => pts.forEach(p => { if (!etat.noms.has(p)) { etat.noms.set(p, p); etat.retenues.add(p); } }));
+  msgDouleurs((etat.annule ? "Analyse interrompue. " : "Analyse terminée. ") + etat.propositions.size + " demande(s) avec proposition" + (erreurs ? " (" + erreurs + " lot(s) en erreur)" : "") + ". Vérifiez puis appliquez.", erreurs > 0 && !etat.propositions.size);
+  rendreRevueDouleurs();
+}
+function rendreRevueDouleurs() {
+  const zone = document.getElementById("param-dl-revue");
+  if (!zone) return;
+  const a = analyseDouleurs;
+  if (!a || !a.propositions.size) { zone.innerHTML = ""; return; }
+  const existants = new Set(listeDefinie(LISTES_CONFIGURABLES.typo));
+  const compte = new Map();
+  a.propositions.forEach(pts => pts.forEach(p => compte.set(p, (compte.get(p) || 0) + 1)));
+  const lignesValeurs = [...compte.entries()].sort((x, y) => y[1] - x[1]).map(([v, n]) => {
+    const nom = a.noms.get(v);
+    return "<tr><td><input type='checkbox' class='dl-val-ck' data-v=\"" + escapeHtml(v) + "\"" + (a.retenues.has(v) ? " checked" : "") + "></td>" +
+      "<td><input type='text' class='dl-val-nom' data-v=\"" + escapeHtml(v) + "\" value=\"" + escapeHtml(nom) + "\" style='width:100%;'></td>" +
+      "<td>" + (existants.has(nom) || existants.has(v) ? "existant" : "<b style='color:#0b6b2f;'>nouveau</b>") + "</td><td style='text-align:right;'>" + n + "</td></tr>";
+  }).join("");
+  const titres = new Map(lignesEmergence.map(l => [l.id, l.Titre]));
+  const lignesDemandes = [...a.propositions.entries()].map(([id, pts]) =>
+    "<tr><td>#" + id + "</td><td>" + escapeHtml(tronquerTexte(titres.get(id) || "", 70)) + "</td><td>" + pts.map(p => escapeHtml(a.noms.get(p) || p)).join(", ") + "</td></tr>").join("");
+  zone.innerHTML =
+    "<div style='font-weight:700;margin:10px 0 4px;'>Points de douleurs proposés</div>" +
+    "<div style='font-size:0.85em;color:#777;'>Décochez ce que vous refusez, renommez si besoin (deux valeurs renommées pareil sont fusionnées). Les valeurs retenues sont ajoutées à la liste et affectées aux demandes (les points déjà présents sont conservés).</div>" +
+    "<table class='dl-table'><thead><tr><th></th><th>Valeur</th><th>Statut</th><th>Demandes</th></tr></thead><tbody>" + lignesValeurs + "</tbody></table>" +
+    "<div style='font-weight:700;margin:10px 0 4px;'>Affectations par demande</div>" +
+    "<div class='param-liste-scroll' style='max-height:180px;'><table class='dl-table'><thead><tr><th>#</th><th>Titre</th><th>Proposé</th></tr></thead><tbody>" + lignesDemandes + "</tbody></table></div>" +
+    "<div style='margin:8px 0;'><button type='button' id='param-dl-appliquer' class='btn-secondaire'>✅ Appliquer les valeurs retenues</button> " +
+    "<button type='button' id='param-dl-ecarter' class='btn-secondaire'>Écarter l'analyse</button></div>";
+}
+async function appliquerAnalyseDouleurs() {
+  const a = analyseDouleurs;
+  if (!a || !estAdmin()) return;
+  if (!colonneListePresente(LISTES_CONFIGURABLES.typo)) { msgDouleurs("La colonne « " + COLONNE_TYPOLOGIE + " » est absente de la table Emergence.", true); return; }
+  const final = (v) => String(a.noms.get(v) || v).trim();
+  const retenues = new Set([...a.retenues].map(final).filter(Boolean));
+  const existants = listeDefinie(LISTES_CONFIGURABLES.typo);
+  const aAjouter = [...retenues].filter(v => !existants.includes(v));
+  const actions = [];
+  a.propositions.forEach((pts, id) => {
+    const ligne = lignesEmergence.find(l => l.id === id);
+    if (!ligne) return;
+    const courant = typologiesDeLigne(ligne);
+    const nouveaux = [...new Set(pts.filter(p => a.retenues.has(p)).map(final).filter(Boolean))].filter(v => !courant.includes(v));
+    if (!nouveaux.length) return;
+    actions.push(actionEcritureListe(LISTES_CONFIGURABLES.typo, id, courant.concat(nouveaux)));
+  });
+  if (!aAjouter.length && !actions.length) { msgDouleurs("Rien à appliquer.", true); return; }
+  if (!confirm(aAjouter.length + " nouvelle(s) valeur(s) ajoutée(s) à la liste et " + actions.length + " demande(s) modifiée(s). Appliquer ?")) return;
+  try {
+    if (aAjouter.length) await ecrireParametreJson(PARAM_TYPOLOGIES, existants.concat(aAjouter), LISTES_CONFIGURABLES.typo.descParam);
+    if (actions.length) await appliquerActions(actions);
+    await rechargerEmergenceEtRafraichir(null);
+    analyseDouleurs = null;
+    msgDouleurs("Appliqué : " + aAjouter.length + " valeur(s) ajoutée(s), " + actions.length + " demande(s) mise(s) à jour.");
+    rendreRevueDouleurs();
+    initialiserGestionnairesListes();
+  } catch (err) { msgDouleurs("Erreur : " + err.message, true); }
+}
+document.addEventListener("click", async (e) => {
+  const t = e.target;
+  if (!t || !t.id || !t.id.startsWith("param-dl-")) return;
+  if (t.id === "param-dl-lancer") lancerAnalyseDouleurs();
+  else if (t.id === "param-dl-annuler") { if (analyseDouleurs) analyseDouleurs.annule = true; }
+  else if (t.id === "param-dl-appliquer") appliquerAnalyseDouleurs();
+  else if (t.id === "param-dl-ecarter") { analyseDouleurs = null; msgDouleurs(""); rendreRevueDouleurs(); }
+  else if (t.id === "param-dl-prompt-enreg") {
+    const v = document.getElementById("param-dl-prompt").value.trim();
+    try { await ecrireParametreJson(PARAM_PROMPT_DOULEURS, v || PROMPT_DOULEURS_DEFAUT, "Prompt de l'analyse IA des points de douleurs"); msgDouleurs("Prompt enregistré (partagé)."); }
+    catch (err) { msgDouleurs("Erreur : " + err.message, true); }
+  }
+  else if (t.id === "param-dl-prompt-defaut") { document.getElementById("param-dl-prompt").value = PROMPT_DOULEURS_DEFAUT; msgDouleurs("Prompt d'origine rétabli (non enregistré)."); }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target, a = analyseDouleurs;
+  if (!a || !t || !t.classList) return;
+  if (t.classList.contains("dl-val-ck")) { const v = t.getAttribute("data-v"); t.checked ? a.retenues.add(v) : a.retenues.delete(v); }
+  else if (t.classList.contains("dl-val-nom")) { a.noms.set(t.getAttribute("data-v"), t.value.trim() || t.getAttribute("data-v")); rendreRevueDouleurs(); }
+});
 
 // --- Paramètres : onglets (v0.118) ---
 function afficherOngletParametres(nom) {

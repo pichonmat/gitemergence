@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.188 -->
+<!-- Widget Emergence — v0.189 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -338,6 +338,7 @@
       <button type="button" class="param-onglet-btn" data-onglet="listes">Listes</button>
       <button type="button" class="param-onglet-btn" data-onglet="rida">RIDA</button>
       <button type="button" class="param-onglet-btn" data-onglet="ia">Assistant IA</button>
+      <button type="button" class="param-onglet-btn" data-onglet="douleurs">Analyse IA</button>
     </div>
     <div class="param-panneaux" id="param-panneaux">
     <div class="param-onglet-panneau" data-onglet="general">
@@ -393,6 +394,23 @@
       <button type="button" id="param-flg-defaut" class="btn-secondaire">Rétablir les flags d'origine</button>
     </div>
     <div class="modale-msg" id="param-flg-msg"></div>
+    </div>
+    <div class="param-onglet-panneau" data-onglet="douleurs" style="display:none;">
+    <div style="font-weight:700;margin:6px 0;">Analyse IA des points de douleurs</div>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Le modèle (configuré dans l'onglet « Assistant IA ») lit les demandes et propose des points de douleurs. Rien n'est écrit avant votre validation. Le texte des demandes est envoyé au service IA configuré.</div>
+    <div style="font-weight:600;margin:6px 0 2px;">Prompt (paramètre partagé, clé « prompt_points_douleurs »)</div>
+    <textarea id="param-dl-prompt" rows="9" style="width:100%;box-sizing:border-box;"></textarea>
+    <div style="font-size:0.8em;color:#777;">La liste des points existants et le format de réponse JSON sont ajoutés automatiquement après ce prompt.</div>
+    <div style="margin:4px 0;"><button type="button" id="param-dl-prompt-enreg" class="btn-secondaire">💾 Enregistrer le prompt</button>
+      <button type="button" id="param-dl-prompt-defaut" class="btn-secondaire">Rétablir le prompt d'origine</button></div>
+    <div style="margin:10px 0 4px;"><label>Périmètre : <select id="param-dl-portee">
+      <option value="sans">Demandes non fermées sans point de douleur</option>
+      <option value="ouvertes">Toutes les demandes non fermées</option>
+      <option value="toutes">Toutes les demandes (y compris fermées)</option></select></label>
+      <button type="button" id="param-dl-lancer" class="btn-secondaire">🤖 Lancer l'analyse</button>
+      <button type="button" id="param-dl-annuler" class="btn-secondaire" style="display:none;">Interrompre</button></div>
+    <div class="modale-msg" id="param-dl-msg"></div>
+    <div id="param-dl-revue"></div>
     </div>
     <div class="param-onglet-panneau" data-onglet="ia" style="display:none;">
     <div style="font-weight:700;margin:6px 0;">Questions types de l'onglet IA</div>
@@ -696,7 +714,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.188) */
+  /* Mouvements de la semaine (v0.189) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -926,7 +944,7 @@
   .ap-serp .ap-pt { position: absolute; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #9ca3af; background: #fff; } .ap-serp .ap-pt.on { border-color: #3b5bdb; background: #3b5bdb; }
   .ap-serp .ap-et { position: absolute; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 1px; text-align: center; font-size: 10.5px; line-height: 1.2; color: #4b5563; }
   .ap-serp .ap-et b { font-size: 11px; color: #1f2937; }
-  /* v0.188 : aperçu compact sans défilement, éditable ; lignes de liste fines */
+  /* v0.189 : aperçu compact sans défilement, éditable ; lignes de liste fines */
   .apercu-container { overflow: hidden; }
   .ap-tete { padding: 4px 10px; gap: 8px; }
   .ap-tete h2 { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1011,7 +1029,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.188) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.189) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }
@@ -1514,6 +1532,8 @@
   }
   .modale-msg { font-size: calc(11px * var(--echelle-texte)); color: #b03030; min-height: 14px; margin-bottom: 6px; }
   .modale-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .dl-table { width:100%; border-collapse:collapse; font-size:0.88em; }
+  .dl-table th, .dl-table td { border-bottom:1px solid #e3e3e3; padding:3px 6px; text-align:left; vertical-align:top; }
   .btn-secondaire {
     font-size: calc(12px * var(--echelle-texte)); padding: 6px 12px; border: 1px solid #ccc;
     background: #f5f5f5; border-radius: 6px; cursor: pointer;
@@ -1658,14 +1678,14 @@
   .rida-message-lire { font-size: 0.85em; color: #8e44ad; text-align: center; white-space: nowrap; }
   .msg-sens-entrant { color: #26408b; }
   .msg-sens-sortant { color: #1c7a3d; }
-  /* v0.188 : duplicates */
+  /* v0.189 : duplicates */
   .bandeau-ligne-doublon { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.9em; padding: 2px 0; }
   .doublon-badge { background: #fce7f3; color: #9d174d; border-radius: 10px; padding: 1px 8px; font-weight: 600; white-space: nowrap; }
   .chip-doublon { background: #fdf2f8; border: 1px solid #f9a8d4; }
-  /* v0.188 : RIDA de la fiche sans la colonne « Modifié le » */
+  /* v0.189 : RIDA de la fiche sans la colonne « Modifié le » */
   .tableau-rida-editable.rida-sans-modif th:nth-child(6), .tableau-rida-editable.rida-sans-modif td:nth-child(6), .tableau-rida-editable.rida-sans-modif colgroup col:nth-child(6) { display: none; }
   .tableau-rida-editable th .rida-masquer-modif { cursor: pointer; opacity: 0.6; margin-right: 2px; } .tableau-rida-editable th .rida-masquer-modif:hover { opacity: 1; }
-  /* v0.188 : messages traités */
+  /* v0.189 : messages traités */
   #table-messages td.msg-actions { width: 84px; padding: 0 4px; white-space: nowrap; text-align: center; }
   #table-messages td.msg-actions .msg-corbeille { display: inline-block; width: 24px; cursor: pointer; opacity: 0.55; text-align: center; }
   #table-messages td.msg-actions .msg-corbeille:hover { opacity: 1; background: #fde8e4; border-radius: 4px; }
