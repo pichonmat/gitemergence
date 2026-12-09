@@ -1,6 +1,6 @@
-// Widget Emergence — v0.196
-// Numéro de release : <majeure>.<build> (0.196 = release majeure 0, build 196).
-const VERSION_WIDGET = "0.196";
+// Widget Emergence — v0.197
+// Numéro de release : <majeure>.<build> (0.197 = release majeure 0, build 197).
+const VERSION_WIDGET = "0.197";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -482,21 +482,21 @@ async function appliquerActionsBrut(actions) {
 // Statuts des demandes, dans l'ordre du flux (v85). `actif` : coché par défaut dans les filtres.
 // `description` : infobulle affichée partout où le statut apparaît.
 const STATUTS = [
-  { nom: "Nouveau", fond: "#fff8dc", texte: "#8a6d00", actif: true,
+  { cle: "nouveau", nom: "Nouveau", fond: "#fff8dc", texte: "#8a6d00", actif: true,
     description: "La fiche est créée (c'est tout)." },
-  { nom: "Contacté", fond: "#e0f2fe", texte: "#075985", actif: true,
+  { cle: "contacte", nom: "Contacté", fond: "#e0f2fe", texte: "#075985", actif: true,
     description: "On entre en contact pour avoir un minimum d'info et valider qu'il y a bien une demande." },
-  { nom: "Qualifié", fond: "#fee2e2", texte: "#991b1b", actif: true,
+  { cle: "qualifie", nom: "Qualifié", fond: "#fee2e2", texte: "#991b1b", actif: true,
     description: "On prend le temps de comprendre la demande et de mettre en place un plan d'action court terme." },
-  { nom: "Accompagnement", fond: "#dbeafe", texte: "#1e40af", actif: true,
+  { cle: "accompagnement", nom: "Accompagnement", fond: "#dbeafe", texte: "#1e40af", actif: true,
     description: "On met à disposition les outils sur étagère et on aide à la résolution. Quand la demande est en attente, on agit seulement si on est contacté." },
-  { nom: "Support", fond: "#dcfce7", texte: "#166534", actif: true,
+  { cle: "support", nom: "Support", fond: "#dcfce7", texte: "#166534", actif: true,
     description: "Pour les clients ayant souscrit une offre MIRAI ou RPA." },
-  { nom: "En cours de transfert", fond: "#f3e8ff", texte: "#6b21a8", actif: false,
+  { cle: "transfert", nom: "En cours de transfert", fond: "#f3e8ff", texte: "#6b21a8", actif: false,
     description: "On accompagne le transfert de la demande vers un autre service du MI." },
-  { nom: "Clôturé", fond: "#e5e7eb", texte: "#374151", actif: false,
+  { cle: "cloture", nom: "Clôturé", fond: "#e5e7eb", texte: "#374151", actif: false,
     description: "La demande est clôturée." },
-  { nom: "Duplicate", fond: "#fce7f3", texte: "#9d174d", actif: false,
+  { cle: "duplicate", nom: "Duplicate", fond: "#fce7f3", texte: "#9d174d", actif: false,
     description: "La demande est un doublon d'une autre demande (voir « Duplicate de » dans la fiche). Masquée par défaut." }
 ];
 const STATUTS_DEFAUT = STATUTS.map(s => Object.assign({}, s)); // valeurs d'origine (la liste STATUTS est ensuite pilotée par le paramètre « statuts »)
@@ -504,10 +504,11 @@ const COULEURS_STATUT = {};
 STATUTS.forEach(st => { COULEURS_STATUT[st.nom] = { fond: st.fond, texte: st.texte }; });
 const DESCRIPTIONS_STATUT = {};
 STATUTS.forEach(st => { DESCRIPTIONS_STATUT[st.nom] = st.description; });
-const STATUT_NOUVEAU = "Nouveau";
+// Noms courants des statuts « système » (rôles utilisés par le code) : renommables dans les Paramètres, voir appliquerStatutsParametres().
+const NOM_STATUT = {};
+STATUTS.forEach(st => { if (st.cle) NOM_STATUT[st.cle] = st.nom; });
 // Statuts "actifs" : seuls cochés par défaut dans les filtres Statut, et après « Réinitialiser ».
 const STATUTS_ACTIFS_PAR_DEFAUT = STATUTS.filter(st => st.actif).map(st => st.nom);
-const STATUT_EN_COURS = "Accompagnement";
 
 // Anciens libellés (avant la migration de v85) : lus comme les nouveaux, pour que le widget
 // fonctionne avant, pendant et après la migration de la table.
@@ -522,8 +523,14 @@ const ANCIENS_LIBELLES_STATUT = {
   "Contacter": "Contacté", "Qualifier": "Qualifié", "Clôturer": "Clôturé",
   "Roadmap produit": "Nouveau", "Initialisation projet": "Nouveau", "Recherche cause racine": "Qualifié"
 };
-function normaliserStatut(statut) {
+function ancienVersDefaut(statut) {
   return Object.prototype.hasOwnProperty.call(ANCIENS_LIBELLES_STATUT, statut) ? ANCIENS_LIBELLES_STATUT[statut] : statut;
+}
+// Nom d'origine d'un statut système -> nom courant (si renommé dans les Paramètres)
+const ALIAS_STATUT = {};
+function normaliserStatut(statut) {
+  const v = ancienVersDefaut(statut);
+  return Object.prototype.hasOwnProperty.call(ALIAS_STATUT, v) && !COULEURS_STATUT[v] ? ALIAS_STATUT[v] : v;
 }
 function rangStatut(statut) {
   const i = STATUTS.findIndex(st => st.nom === normaliserStatut(statut));
@@ -3071,13 +3078,13 @@ function genererTableauRidaEditable(ridaLies) {
 
 // ===================== Duplicates (v0.186) =====================
 // Statut « Duplicate » (masqué par défaut) + colonne Duplicate_de (Ref:Emergence, créée au premier usage) pointant vers la demande d'origine.
-const STATUT_DUPLICATE = "Duplicate", COLONNE_DUPLICATE = "Duplicate_de";
+const COLONNE_DUPLICATE = "Duplicate_de";
 function idDuplicateDe(l) { const v = l && l[COLONNE_DUPLICATE]; return typeof v === "number" && v > 0 ? v : null; }
 function duplicatesDe(id) { return lignesEmergence.filter(l => idDuplicateDe(l) === id); }
 function doublonHtml(ligne) {
   const origine = idDuplicateDe(ligne), dups = duplicatesDe(ligne.id);
-  const lien = (id) => "<span class='chip chip-doublon'><span class='chip-texte' data-aller-demande='" + id + "' style='cursor:pointer;' title='Ouvrir la demande'>" + escapeHtml(refDemande(id) + " — " + titreDemande(id)) + (() => { const x = lignesEmergence.find(l => l.id === id); return normaliserStatut(x && x.Statut) === STATUT_DUPLICATE ? " (duplicate)" : estDemandeFermee(x) ? " (clôturée)" : ""; })() + "</span></span>";
-  const estDup = normaliserStatut(ligne.Statut) === STATUT_DUPLICATE;
+  const lien = (id) => "<span class='chip chip-doublon'><span class='chip-texte' data-aller-demande='" + id + "' style='cursor:pointer;' title='Ouvrir la demande'>" + escapeHtml(refDemande(id) + " — " + titreDemande(id)) + (() => { const x = lignesEmergence.find(l => l.id === id); return normaliserStatut(x && x.Statut) === NOM_STATUT.duplicate ? " (duplicate)" : estDemandeFermee(x) ? " (clôturée)" : ""; })() + "</span></span>";
+  const estDup = normaliserStatut(ligne.Statut) === NOM_STATUT.duplicate;
   let h = "";
   if (estDup) h += "<span class='doublon-badge'>⧉ Duplicate de</span> " + (origine ? lien(origine) + " <button type='button' class='btn-secondaire' id='doublon-retirer' title='Ce n&#39;est plus un duplicate'>Retirer</button>" : "<span style='color:#9d174d;'>(demande d'origine non renseignée)</span>");
   else if (origine) h += "<span class='doublon-badge'>⧉ Lié comme duplicate de</span> " + lien(origine) + " <button type='button' class='btn-secondaire' id='doublon-retirer'>Retirer</button>";
@@ -3091,7 +3098,7 @@ async function appliquerDuplicate(ligne, origineId) {
   const acts = [];
   if (!lignesEmergence.some(l => COLONNE_DUPLICATE in l)) acts.push(["AddColumn", TABLE_PRINCIPALE, COLONNE_DUPLICATE, { type: "Ref:" + TABLE_PRINCIPALE, label: "Duplicate de", isFormula: false }]);
   if (acts.length) await grist.docApi.applyUserActions(acts);
-  const maj = [["UpdateRecord", TABLE_PRINCIPALE, ligne.id, origineId ? { Statut: STATUT_DUPLICATE, [COLONNE_DUPLICATE]: origineId } : { Statut: "Nouveau", [COLONNE_DUPLICATE]: 0 }]];
+  const maj = [["UpdateRecord", TABLE_PRINCIPALE, ligne.id, origineId ? { Statut: NOM_STATUT.duplicate, [COLONNE_DUPLICATE]: origineId } : { Statut: NOM_STATUT.nouveau, [COLONNE_DUPLICATE]: 0 }]];
   // les demandes qui étaient des duplicates de celle-ci sont rattachées à la nouvelle origine
   if (origineId) duplicatesDe(ligne.id).forEach(d => maj.push(["UpdateRecord", TABLE_PRINCIPALE, d.id, { [COLONNE_DUPLICATE]: origineId }]));
   await appliquerActions(maj);
@@ -4903,7 +4910,7 @@ document.getElementById("btn-creer-demande").addEventListener("click", async () 
   try {
     const idsAvant = new Set(lignesEmergence.map(l => l.id));
     const resultat = await appliquerActions([
-      ["AddRecord", TABLE_PRINCIPALE, null, { Statut: STATUT_NOUVEAU }]
+      ["AddRecord", TABLE_PRINCIPALE, null, { Statut: NOM_STATUT.nouveau }]
     ]);
     let nouvelId = resultat && resultat.retValues ? resultat.retValues[0] : null;
     if (Array.isArray(nouvelId)) nouvelId = nouvelId[0];
@@ -5991,7 +5998,7 @@ function calculerDonneesActivite() {
 
   // 3/ Demandes « Nouveau » ou « Accompagnement » sans aucune ligne RIDA de type Action (A).
   const demandesSansAction = lignesEmergence.filter(l =>
-    (l.Statut === STATUT_NOUVEAU || l.Statut === STATUT_EN_COURS) &&
+    (l.Statut === NOM_STATUT.nouveau || l.Statut === NOM_STATUT.accompagnement) &&
     !ridaToutes.some(r => idDepuisRef(r.ID2) === l.id && r.RIDA === "A")
   ).length;
 
@@ -6189,7 +6196,7 @@ function sousTitreTransferts(defaut) {
   try {
     const def = LISTES_CONFIGURABLES.os, m = new Map();
     let sans = 0;
-    lignesEmergence.filter(l => normaliserStatut(l.Statut) === "En cours de transfert").forEach(l => {
+    lignesEmergence.filter(l => normaliserStatut(l.Statut) === NOM_STATUT.transfert).forEach(l => {
       const v = valeursListeLigne(def, l);
       if (!v.length) sans++; else v.forEach(x => m.set(x, (m.get(x) || 0) + 1));
     });
@@ -6240,7 +6247,7 @@ function construireParcoursStatuts(statuts, comptages) {
   [XN, XC, XG, XQ].forEach(x => { g += ligne(x, 240, x, YE, GRY, 1.8, "6 4"); });
   g += ligne(XN, YE, 590, YE, "#b4b4c4", 4) + ligne(619, YE, 654, YE, "#b4b4c4", 4);
   [XN, XC, XG, XQ].forEach(x => { g += rond(x, YE, 4.5, "#b4b4c4", 2); });
-  g += rond(605, YE, 7, "#b4b4c4", 0, "#b4b4c4") + t(605, YE, "f", { fs: 8.5, b: 1, c: "#fff" }) + t(592, 308, "sorties de", { fs: 8, i: 1, c: "#666b78" }) + t(592, 318, "« Qualifié »", { fs: 8, i: 1, c: "#666b78" });
+  g += rond(605, YE, 7, "#b4b4c4", 0, "#b4b4c4") + t(605, YE, "f", { fs: 8.5, b: 1, c: "#fff" }) + t(592, 308, "sorties de", { fs: 8, i: 1, c: "#666b78" }) + t(592, 318, "« " + NOM_STATUT.qualifie + " »", { fs: 8, i: 1, c: "#666b78" });
   g += t(368, 356, "Sortie possible à chaque étape", { fs: 9.5, i: 1, c: "#666b78" });
   // ligne principale
   g += ligne(275, Y, XQ, Y, OR, 7);
@@ -6254,7 +6261,7 @@ function construireParcoursStatuts(statuts, comptages) {
   ];
   // bloc « Accompagnement et adoption » (derrière les traits : dessiné avant)
   g += "<rect x='622' y='26' width='296' height='79' rx='10' fill='#f0fbf3' stroke='#4ab36a' stroke-width='1' stroke-dasharray='4 3'/>" +
-    t(631, 40, "Accompagnement et adoption", { a: "start", fs: 11, b: 1, i: 1, c: VERT }) + pill(806, 40, n["Accompagnement"] || 0, "#d4f0dc");
+    t(631, 40, "Accompagnement et adoption", { a: "start", fs: 11, b: 1, i: 1, c: VERT }) + pill(806, 40, n[NOM_STATUT.accompagnement] || 0, "#d4f0dc");
   sorties.forEach(s => { g += chemin(s.d, s.c, 5); });
   // jalons (losanges)
   [[XN, "Entrée", "soumission"], [XG, "Go/NoGo", "Go/NoGo SDID"], [XQ, "1er atelier", "atelier RIDA"]].forEach(([x, titre, sous]) => {
@@ -6262,24 +6269,24 @@ function construireParcoursStatuts(statuts, comptages) {
       t(x, 98, titre, { fs: 10, b: 1, c: INDIGO }) + t(x, 86, sous, { fs: 8.5, i: 1, c: "#555a66" });
   });
   // étapes
-  const cN = coul("Nouveau"), cC = coul("Contacté"), cQ = coul("Qualifié");
-  g += "<rect x='209' y='164' width='76' height='32' rx='16' fill='#fff' stroke='" + cN.texte + "' stroke-width='4'/>" + t(247, Y, "Nouveau", { fs: 12, b: 1, c: cN.texte }) + pill(XN, 227, n["Nouveau"] || 0, cN.fond);
-  g += rond(XC, Y, 11, cC.texte, 4) + t(XC, 205, "Contacté", { fs: 10.5, b: 1, c: cC.texte }) + pill(XC, 227, n["Contacté"] || 0, cC.fond);
+  const cN = coul(NOM_STATUT.nouveau), cC = coul(NOM_STATUT.contacte), cQ = coul(NOM_STATUT.qualifie);
+  g += "<rect x='209' y='164' width='76' height='32' rx='16' fill='#fff' stroke='" + cN.texte + "' stroke-width='4'/>" + t(247, Y, NOM_STATUT.nouveau, { fs: Math.min(12, Math.max(8, 74 / Math.max(NOM_STATUT.nouveau.length, 1) * 1.6)), b: 1, c: cN.texte }) + pill(XN, 227, n[NOM_STATUT.nouveau] || 0, cN.fond);
+  g += rond(XC, Y, 11, cC.texte, 4) + t(XC, 205, NOM_STATUT.contacte, { fs: 10.5, b: 1, c: cC.texte }) + pill(XC, 227, n[NOM_STATUT.contacte] || 0, cC.fond);
   g += "<circle cx='" + XG + "' cy='" + Y + "' r='6.5' fill='" + INDIGO + "'/>" + t(XG, 205, "Comité", { fs: 10.5, b: 1, c: INDIGO }) + t(XG, 218, "Émergence", { fs: 10.5, b: 1, c: INDIGO });
-  g += rond(XQ, Y, 11, cQ.texte, 4) + t(XQ - 14, 205, "Qualifié", { fs: 10.5, b: 1, c: cQ.texte }) + pill(XQ, 227, n["Qualifié"] || 0, cQ.fond);
+  g += rond(XQ, Y, 11, cQ.texte, 4) + t(XQ - 14, 205, NOM_STATUT.qualifie, { fs: 10.5, b: 1, c: cQ.texte }) + pill(XQ, 227, n[NOM_STATUT.qualifie] || 0, cQ.fond);
   sorties.forEach(s => {
     g += rond(605, s.y, 7, s.c, 0, s.c) + t(605, s.y, s.l, { fs: 8.5, b: 1, c: "#fff" });
     g += rond(722, s.y, 11, s.c, 4) + "<circle cx='722' cy='" + s.y + "' r='" + (s.l === "e" || s.l === "d" ? 4.5 : 0) + "' fill='" + s.c + "'/>";
     g += t(741, s.y - 6, s.titre, { a: "start", fs: 11, b: 1, c: s.c }) + decouperSousTitre(s.sous, 58).slice(0, 3).map((ln, k) => t(741, s.y + 8 + k * 11, ln, { a: "start", fs: 8.5, c: "#666b78" })).join("");
   });
   g += rond(659, 285, 7, BLEU, 3.5) + t(659, 268, "MVP", { fs: 8.5, b: 1, c: BLEU });
-  g += pill(1012, 177, n["En cours de transfert"] || 0, coul("En cours de transfert").fond);
+  g += pill(1012, 177, n[NOM_STATUT.transfert] || 0, coul(NOM_STATUT.transfert).fond);
   // Clôturé
-  g += rond(672, YE, 11, "#444", 4) + "<circle cx='672' cy='" + YE + "' r='4.5' fill='#444'/>" + t(690, 329, "Clôturé", { a: "start", fs: 11, b: 1, c: "#444" }) + t(690, 343, "renvoi au BRM", { a: "start", fs: 8.5, c: "#666b78" }) +
-    pill(758, 329, n["Clôturé"] || 0, "#e5e5e5");
+  g += rond(672, YE, 11, "#444", 4) + "<circle cx='672' cy='" + YE + "' r='4.5' fill='#444'/>" + t(690, 329, NOM_STATUT.cloture, { a: "start", fs: 11, b: 1, c: "#444" }) + t(690, 343, "renvoi au BRM", { a: "start", fs: 8.5, c: "#666b78" }) +
+    pill(758, 329, n[NOM_STATUT.cloture] || 0, "#e5e5e5");
   // légende
   const ly = 450;
-  g += ligne(22, ly, 52, ly, OR, 6) + t(59, ly, "Parcours Émergence", { a: "start", fs: 9.5 }) + ligne(173, ly, 203, ly, "#b4b4c4", 4) + t(210, ly, "Sortie vers Clôturé", { a: "start", fs: 9.5 }) +
+  g += ligne(22, ly, 52, ly, OR, 6) + t(59, ly, "Parcours Émergence", { a: "start", fs: 9.5 }) + ligne(173, ly, 203, ly, "#b4b4c4", 4) + t(210, ly, "Sortie vers " + NOM_STATUT.cloture, { a: "start", fs: 9.5 }) +
     ligne(333, ly, 360, ly, GRY, 1.8, "6 4") + t(367, ly, "Retour au BRM", { a: "start", fs: 9.5 }) +
     "<rect x='468' y='" + (ly - 8.5) + "' width='26' height='17' rx='8.5' fill='#e5e5e5'/>" + t(481, ly, "n", { fs: 9.5, b: 1, c: "#2b2b2b" }) + t(500, ly, "Nb de demandes par statut", { a: "start", fs: 9.5 });
   return g + "</svg>";
@@ -7264,7 +7271,7 @@ function calculerMouvementsSemaine() {
   lignesEmergence.forEach(l => {
     const nouvelle = typeof l.Date_de_soumission === "number" && l.Date_de_soumission >= debut && l.Date_de_soumission <= fin;
     const lignes = parDemande.get(l.id) || [];
-    const actuel = normaliserStatut(l.Statut) || STATUT_NOUVEAU;
+    const actuel = normaliserStatut(l.Statut) || NOM_STATUT.nouveau;
     let origine = null, dateChangement = null;
     if (lignes.length) {
       origine = normaliserStatut(REGEX_CHANGEMENT_ETAT.exec(lignes[0].Description)[1]);
@@ -9863,7 +9870,7 @@ document.addEventListener("change", (e) => {
 // Les statuts « système » (utilisés par le code : parcours, clôture, doublons, transfert…) gardent leur nom mais
 // peuvent être réordonnés, recolorés, décrits ou (dé)cochés « actif par défaut ». Les autres peuvent être créés, renommés, supprimés.
 const PARAM_STATUTS = "statuts";
-const STATUTS_SYSTEME = ["Nouveau", "Contacté", "Qualifié", "Accompagnement", "Support", "En cours de transfert", "Clôturé", "Duplicate"];
+const STATUTS_SYSTEME_CLES = STATUTS_DEFAUT.map(s => s.cle);
 function hexSur6(c, defaut) {
   c = String(c || "").trim();
   if (/^#[0-9a-fA-F]{6}$/.test(c)) return c.toLowerCase();
@@ -9872,16 +9879,25 @@ function hexSur6(c, defaut) {
 }
 function appliquerStatutsParametres() {
   const brut = lireParametreJson(PARAM_STATUTS, null);
-  let liste = Array.isArray(brut) ? brut.filter(s => s && typeof s.nom === "string" && s.nom.trim()).map(s => ({
-    nom: normaliserStatut(s.nom.trim()), fond: hexSur6(s.fond, "#f3f4f6"), texte: hexSur6(s.texte, "#374151"), actif: !!s.actif, description: String(s.description || "") })) : [];
+  const cleDeNom = (nom) => { const d = STATUTS_DEFAUT.find(x => x.nom === ancienVersDefaut(nom)); return d ? d.cle : ""; };
+  let liste = Array.isArray(brut) ? brut.filter(s => s && typeof s.nom === "string" && s.nom.trim()).map(s => {
+    const nom = s.nom.trim(), cle = STATUTS_SYSTEME_CLES.includes(s.cle) ? s.cle : (cleDeNom(nom) || "");
+    return { cle, nom: cle && !s.cle ? STATUTS_DEFAUT.find(x => x.cle === cle).nom : nom, fond: hexSur6(s.fond, "#f3f4f6"), texte: hexSur6(s.texte, "#374151"), actif: !!s.actif, description: String(s.description || "") };
+  }) : [];
   const vus = new Set(); liste = liste.filter(s => !vus.has(s.nom) && vus.add(s.nom));
-  STATUTS_DEFAUT.forEach(d => { if (!liste.some(s => s.nom === d.nom)) liste.push(Object.assign({}, d)); }); // un statut système ne peut pas disparaître
+  const roles = new Set(); liste = liste.filter(s => !s.cle || (!roles.has(s.cle) && roles.add(s.cle)));
+  STATUTS_DEFAUT.forEach(d => { if (!roles.has(d.cle) && !liste.some(s => s.cle === d.cle)) liste.push(Object.assign({}, d)); }); // un rôle système ne peut pas disparaître
   if (!Array.isArray(brut)) liste = STATUTS_DEFAUT.map(d => Object.assign({}, d));
   const avant = STATUTS_ACTIFS_PAR_DEFAUT.join("|");
   STATUTS.splice(0, STATUTS.length, ...liste);
   Object.keys(COULEURS_STATUT).forEach(k => delete COULEURS_STATUT[k]);
   Object.keys(DESCRIPTIONS_STATUT).forEach(k => delete DESCRIPTIONS_STATUT[k]);
-  STATUTS.forEach(st => { COULEURS_STATUT[st.nom] = { fond: st.fond, texte: st.texte }; DESCRIPTIONS_STATUT[st.nom] = st.description; });
+  Object.keys(NOM_STATUT).forEach(k => delete NOM_STATUT[k]);
+  Object.keys(ALIAS_STATUT).forEach(k => delete ALIAS_STATUT[k]);
+  STATUTS.forEach(st => {
+    COULEURS_STATUT[st.nom] = { fond: st.fond, texte: st.texte }; DESCRIPTIONS_STATUT[st.nom] = st.description;
+    if (st.cle) { NOM_STATUT[st.cle] = st.nom; const d = STATUTS_DEFAUT.find(x => x.cle === st.cle); if (d && d.nom !== st.nom) ALIAS_STATUT[d.nom] = st.nom; }
+  });
   STATUTS_ACTIFS_PAR_DEFAUT.splice(0, STATUTS_ACTIFS_PAR_DEFAUT.length, ...STATUTS.filter(st => st.actif).map(st => st.nom));
   if (STATUTS_ACTIFS_PAR_DEFAUT.join("|") !== avant) { // la définition des statuts actifs a changé : on repart des défauts
     filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
@@ -9889,7 +9905,28 @@ function appliquerStatutsParametres() {
   }
 }
 
-// v0.196 : renomme dans les données les anciens statuts (Contacter, Qualifier, Clôturer) ; fait une fois par session, par un admin.
+// Colonne Statut de la table Emergence : si c'est une colonne « Choice » (liste fermée), ses choix et couleurs sont alignés sur la liste
+// des statuts (les valeurs encore présentes dans les données sont conservées pour ne rien invalider). Renvoie un texte de compte rendu.
+async function synchroniserChoixStatutGrist() {
+  const tables = await grist.docApi.fetchTable("_grist_Tables");
+  const iT = (tables.tableId || []).indexOf(TABLE_PRINCIPALE);
+  if (iT < 0) throw new Error("table " + TABLE_PRINCIPALE + " introuvable");
+  const cols = await grist.docApi.fetchTable("_grist_Tables_column");
+  let idx = -1;
+  (cols.id || []).forEach((id, i) => { if (cols.parentId[i] === tables.id[iT] && cols.colId[i] === "Statut") idx = i; });
+  if (idx < 0) throw new Error("colonne Statut introuvable");
+  if (cols.type[idx] !== "Choice") return "colonne Statut de type « " + cols.type[idx] + " » : rien à synchroniser";
+  let opts = {}; try { opts = JSON.parse(cols.widgetOptions[idx] || "{}") || {}; } catch (e) { opts = {}; }
+  const noms = STATUTS.map(s => s.nom);
+  const encore = [...new Set(lignesEmergence.map(l => l.Statut).filter(v => typeof v === "string" && v && !noms.includes(v)))];
+  const choices = noms.concat(encore);
+  const choiceOptions = {};
+  STATUTS.forEach(s => { choiceOptions[s.nom] = { fillColor: s.fond, textColor: s.texte }; });
+  opts.choices = choices; opts.choiceOptions = choiceOptions;
+  await grist.docApi.applyUserActions([["UpdateRecord", "_grist_Tables_column", cols.id[idx], { widgetOptions: JSON.stringify(opts) }]]);
+  return "choix de la colonne Statut mis à jour dans Grist (" + choices.length + " valeurs)";
+}
+
 let migrationAnciensStatutsLancee = false;
 async function migrerAnciensStatutsSiAdmin() {
   if (migrationAnciensStatutsLancee || !estAdmin() || !lignesEmergence.length) return;
@@ -9900,6 +9937,7 @@ async function migrerAnciensStatutsSiAdmin() {
   try {
     await appliquerActions(actions);
     console.log("Statuts renommés dans les données (Contacté / Qualifié / Clôturé) :", actions.length, "demande(s)");
+    try { console.log(await synchroniserChoixStatutGrist()); } catch (e) { console.warn("Choix de la colonne Statut non synchronisés :", e); }
     await rechargerEmergenceEtRafraichir(typeof ligneSelectionneeId !== "undefined" ? ligneSelectionneeId : null);
     try { afficherActivite(); } catch (e) { /* onglet absent */ }
   } catch (err) { console.error("Renommage des statuts impossible :", err); migrationAnciensStatutsLancee = false; }
@@ -9908,7 +9946,7 @@ let stEdition = [];
 function msgStatuts(t, erreur) { const m = document.getElementById("param-st-msg"); if (m) { m.textContent = t || ""; m.style.color = erreur ? "#b00020" : ""; } }
 function nbDemandesStatut(nom) { return lignesEmergence.filter(l => normaliserStatut(l.Statut) === nom).length; }
 function initialiserEditeurStatuts() {
-  stEdition = STATUTS.map(s => ({ orig: s.nom, nom: s.nom, fond: hexSur6(s.fond, "#f3f4f6"), texte: hexSur6(s.texte, "#374151"), actif: !!s.actif, description: s.description || "" }));
+  stEdition = STATUTS.map(s => ({ cle: s.cle || "", orig: s.nom, nom: s.nom, fond: hexSur6(s.fond, "#f3f4f6"), texte: hexSur6(s.texte, "#374151"), actif: !!s.actif, description: s.description || "" }));
   rendreEditeurStatuts();
 }
 function rendreEditeurStatuts() {
@@ -9916,10 +9954,10 @@ function rendreEditeurStatuts() {
   if (!zone) return;
   zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Nom</th><th title='Couleur de fond'>Fond</th><th title='Couleur du texte'>Texte</th><th title='Coché par défaut dans les filtres'>Actif</th><th>Description</th><th>Dem.</th><th></th></tr></thead><tbody>" +
     stEdition.map((s, i) => {
-      const sys = STATUTS_SYSTEME.includes(s.orig), nb = s.orig ? nbDemandesStatut(s.orig) : 0;
+      const sys = !!s.cle, nb = s.orig ? nbDemandesStatut(s.orig) : 0;
       const peutSupprimer = !sys && nb === 0;
       return "<tr data-i='" + i + "'><td style='white-space:nowrap;'><button type='button' class='st-haut' title='Monter'>▲</button><button type='button' class='st-bas' title='Descendre'>▼</button></td>" +
-        "<td><input type='text' class='st-nom' value=\"" + escapeHtml(s.nom) + "\"" + (sys ? " disabled title='Statut utilisé par le widget : nom non modifiable'" : "") + " style='width:150px;font-weight:700;color:" + escapeHtml(s.texte) + ";background:" + escapeHtml(s.fond) + ";'></td>" +
+        "<td><input type='text' class='st-nom' value=\"" + escapeHtml(s.nom) + "\"" + (sys ? " title='Statut système : renommable (les demandes suivent), mais non supprimable'" : "") + " style='width:150px;font-weight:700;color:" + escapeHtml(s.texte) + ";background:" + escapeHtml(s.fond) + ";'></td>" +
         "<td><input type='color' class='st-fond' value='" + s.fond + "'></td><td><input type='color' class='st-texte' value='" + s.texte + "'></td>" +
         "<td style='text-align:center;'><input type='checkbox' class='st-actif'" + (s.actif ? " checked" : "") + "></td>" +
         "<td><input type='text' class='st-desc' value=\"" + escapeHtml(s.description) + "\" style='width:100%;min-width:180px;'></td>" +
@@ -9931,7 +9969,7 @@ function lireChampsEditeurStatuts() {
   document.querySelectorAll("#param-st-liste tbody tr").forEach(tr => {
     const s = stEdition[Number(tr.getAttribute("data-i"))]; if (!s) return;
     const nom = tr.querySelector(".st-nom");
-    if (nom && !nom.disabled) s.nom = nom.value;
+    if (nom) s.nom = nom.value;
     s.fond = tr.querySelector(".st-fond").value; s.texte = tr.querySelector(".st-texte").value;
     s.actif = tr.querySelector(".st-actif").checked; s.description = tr.querySelector(".st-desc").value;
   });
@@ -9945,7 +9983,7 @@ async function enregistrerStatuts() {
   const renommes = stEdition.filter(s => s.orig && s.orig !== s.nom.trim());
   const nbRenommees = renommes.reduce((n, s) => n + nbDemandesStatut(s.orig), 0);
   if (renommes.length && !confirm(renommes.length + " statut(s) renommé(s) : " + nbRenommees + " demande(s) seront mises à jour. Continuer ?")) return;
-  const liste = stEdition.map(s => ({ nom: s.nom.trim(), fond: s.fond, texte: s.texte, actif: s.actif, description: s.description.trim() }));
+  const liste = stEdition.map(s => ({ cle: s.cle || undefined, nom: s.nom.trim(), fond: s.fond, texte: s.texte, actif: s.actif, description: s.description.trim() }));
   try {
     await ecrireParametreJson(PARAM_STATUTS, liste, "Liste des statuts des demandes (nom, couleurs, actif par défaut, description) (JSON)");
     const actions = [];
@@ -9955,7 +9993,10 @@ async function enregistrerStatuts() {
     await rechargerEmergenceEtRafraichir(typeof ligneSelectionneeId !== "undefined" ? ligneSelectionneeId : null);
     try { afficherActivite(); } catch (e) { /* onglet absent */ }
     initialiserEditeurStatuts();
-    msgStatuts("Statuts enregistrés" + (actions.length ? " (" + actions.length + " demande(s) mise(s) à jour)" : "") + ".");
+    let compteRendu = "";
+    try { compteRendu = " ; " + await synchroniserChoixStatutGrist(); }
+    catch (e) { compteRendu = " ; ⚠ choix de la colonne Statut non mis à jour dans Grist (" + e.message + ") : à ajuster à la main"; }
+    msgStatuts("Statuts enregistrés" + (actions.length ? " (" + actions.length + " demande(s) mise(s) à jour)" : "") + compteRendu + ".");
   } catch (err) { msgStatuts("Erreur : " + err.message, true); }
 }
 document.addEventListener("click", (e) => {
@@ -9968,8 +10009,9 @@ document.addEventListener("click", (e) => {
   else if (b.id === "param-st-defaut") {
     if (!confirm("Rétablir les statuts d'origine (noms système, couleurs, descriptions) ? Les statuts ajoutés seront retirés de la liste s'ils ne sont plus utilisés.")) return;
     lireChampsEditeurStatuts();
-    const extras = stEdition.filter(s => !STATUTS_SYSTEME.includes(s.orig));
-    stEdition = STATUTS_DEFAUT.map(d => ({ orig: d.nom, nom: d.nom, fond: hexSur6(d.fond, "#f3f4f6"), texte: hexSur6(d.texte, "#374151"), actif: !!d.actif, description: d.description || "" }))
+    const extras = stEdition.filter(s => !s.cle);
+    const origines = new Map(stEdition.filter(s => s.cle).map(s => [s.cle, s.orig]));
+    stEdition = STATUTS_DEFAUT.map(d => ({ cle: d.cle, orig: origines.get(d.cle) || d.nom, nom: d.nom, fond: hexSur6(d.fond, "#f3f4f6"), texte: hexSur6(d.texte, "#374151"), actif: !!d.actif, description: d.description || "" }))
       .concat(extras.filter(s => nbDemandesStatut(s.orig || s.nom) > 0)); // un statut utilisé est conservé
     rendreEditeurStatuts(); msgStatuts("Valeurs d'origine rétablies (non enregistré).");
   } else {
@@ -10986,7 +11028,7 @@ function messageTexteVersHtml(t) {
   }).join("");
 }
 // v0.184 : les demandes non clôturées passent avant les clôturées (propositions de lien et suggestions automatiques).
-function estDemandeFermee(l) { return !!l && ["Clôturé", "Duplicate"].includes(normaliserStatut(l.Statut)); }
+function estDemandeFermee(l) { return !!l && [NOM_STATUT.cloture, NOM_STATUT.duplicate].includes(normaliserStatut(l.Statut)); }
 function preferesOuvertes(liste) { const o = liste.filter(x => !estDemandeFermee(x)); return o.length ? o : liste; }
 function optionsDemandesDatalist() {
   return lignesEmergence.slice().sort((a, b) => (estDemandeFermee(a) - estDemandeFermee(b)) || String(a.Titre || "").localeCompare(String(b.Titre || ""), "fr"))
