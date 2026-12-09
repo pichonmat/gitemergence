@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 190).
-const VERSION_WIDGET = "0.190";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 191).
+const VERSION_WIDGET = "0.191";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -9620,6 +9620,21 @@ async function validerDouleurIa(ligne, valeur) {
     await rechargerEmergenceEtRafraichir(ligne.id);
   } catch (err) { alert("Erreur lors de la validation : " + err.message); }
 }
+async function marquerTousDouleursAValider() {
+  if (!estAdmin()) return;
+  const cibles = lignesEmergence.filter(l => typologiesDeLigne(l).length);
+  if (!cibles.length) { msgDouleurs("Aucune demande n'a de point de douleur.", true); return; }
+  const nbPoints = cibles.reduce((n, l) => n + typologiesDeLigne(l).length, 0);
+  if (!confirm(nbPoints + " point(s) de douleur sur " + cibles.length + " demande(s) seront marqués « à valider » (🤖) dans les fiches. Continuer ?")) return;
+  const actions = cibles.map(l => ["UpdateRecord", TABLE_PRINCIPALE, l.id, { [COLONNE_DOULEURS_IA]: ["L"].concat(typologiesDeLigne(l)) }]);
+  if (!lignesEmergence.some(l => COLONNE_DOULEURS_IA in l))
+    actions.unshift(["AddColumn", TABLE_PRINCIPALE, COLONNE_DOULEURS_IA, { type: "ChoiceList", label: "Points de douleurs proposés par l'IA (à valider)", isFormula: false }]);
+  try {
+    await appliquerActions(actions);
+    await rechargerEmergenceEtRafraichir(null);
+    msgDouleurs(nbPoints + " point(s) de douleur marqué(s) « à valider » sur " + cibles.length + " demande(s).");
+  } catch (err) { msgDouleurs("Erreur : " + err.message, true); }
+}
 const PARAM_PROMPT_DOULEURS = "prompt_points_douleurs";
 const PROMPT_DOULEURS_DEFAUT =
   "Tu aides l'équipe Émergence (ministère de l'Intérieur) à identifier les POINTS DE DOULEUR : les problèmes typiques rencontrés " +
@@ -9774,6 +9789,7 @@ document.addEventListener("click", async (e) => {
   const t = e.target;
   if (!t || !t.id || !t.id.startsWith("param-dl-")) return;
   if (t.id === "param-dl-lancer") lancerAnalyseDouleurs();
+  else if (t.id === "param-dl-tout-a-valider") marquerTousDouleursAValider();
   else if (t.id === "param-dl-annuler") { if (analyseDouleurs) analyseDouleurs.annule = true; }
   else if (t.id === "param-dl-appliquer") appliquerAnalyseDouleurs();
   else if (t.id === "param-dl-ecarter") { analyseDouleurs = null; msgDouleurs(""); rendreRevueDouleurs(); }
