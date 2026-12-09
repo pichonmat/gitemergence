@@ -1,6 +1,6 @@
-// Widget Emergence — v0.202
-// Numéro de release : <majeure>.<build> (0.202 = release majeure 0, build 202).
-const VERSION_WIDGET = "0.202";
+// Widget Emergence — v0.203
+// Numéro de release : <majeure>.<build> (0.203 = release majeure 0, build 203).
+const VERSION_WIDGET = "0.203";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -6003,12 +6003,161 @@ document.getElementById("tag-messages").addEventListener("click", () => basculer
 let sousOngletReporting = "aujourdhui";
 function afficherSousOngletReporting(choix) {
   if (choix) sousOngletReporting = choix;
-  const panneaux = { semaine: "reporting-pane-semaine", aujourdhui: "reporting-pane-aujourdhui", evolution: "reporting-pane-evolution" }; // (« reporting-aujourdhui » est déjà le bouton Semaine en cours)
+  const panneaux = { semaine: "reporting-pane-semaine", aujourdhui: "reporting-pane-aujourdhui", evolution: "reporting-pane-evolution", cartographie: "reporting-pane-cartographie" }; // (« reporting-aujourdhui » est déjà le bouton Semaine en cours)
   Object.keys(panneaux).forEach(k => { const el = document.getElementById(panneaux[k]); if (el) el.style.display = k === sousOngletReporting ? "" : "none"; });
   document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.classList.toggle("actif", b.getAttribute("data-sous-onglet") === sousOngletReporting));
-  if (sousOngletReporting === "semaine") afficherReporting(); else afficherActivite();
+  if (sousOngletReporting === "semaine") afficherReporting();
+  else if (sousOngletReporting === "cartographie") { initialiserCartographie(); rendreStatutsCartographie(); afficherCartographie(); }
+  else afficherActivite();
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
+
+// --- Reporting › Cartographie (v0.203) : boîtes emboîtées (treemap) ---
+// Chaque demande = une petite carte ; les cartes sont regroupées dans des boîtes (par statut, porteur, organisation…).
+// Les boîtes sont des rectangles placés par un algorithme « squarified treemap » sur toute la largeur disponible ; la hauteur
+// est calculée pour que chaque carte garde une taille lisible (on défile vers le bas). Dans chaque boîte, les cartes forment une
+// grille dont les cellules s'étirent pour remplir le rectangle : aucun espace perdu.
+const CARTO_LARGEUR_CARTE = 160, CARTO_HAUTEUR_CARTE = 54, CARTO_ENTETE = 22, CARTO_MARGE = 3, CARTO_ECART = 2;
+let cartoGroupe = "statut";
+let cartoTexte = "";
+let cartoStatuts = null; // Set des statuts affichés (défaut : statuts actifs par défaut)
+const CARTO_GROUPES = {
+  statut: { libelle: "Statut", cles: l => [normaliserStatut(l.Statut) || "—"] },
+  porteur: { libelle: "Porteur", cles: l => [String(l.Porteurs || "").trim() || "Sans porteur"] },
+  organisation: { libelle: "Organisation", cles: l => [String(l.Organisation || "").trim() || "Sans organisation"] },
+  demandeur: { libelle: "Demandeur", cles: l => [personnesTexte(l.Sponsor) || "Sans demandeur"] },
+  priorite: { libelle: "Priorité", cles: l => [String(l.Priorite || "").trim() || "Sans priorité"] },
+  douleur: { libelle: "Point de douleur", multiple: true, cles: l => { const v = typologiesDeLigne(l); return v.length ? v : ["Sans point de douleur"]; } },
+  os: { libelle: "Offre & service", multiple: true, cles: l => { const v = osDeLigne(l); return v.length ? v : ["Sans offre"]; } },
+  tag: { libelle: "Tag", multiple: true, cles: l => { const v = tagsDeLigne(l); return v.length ? v : ["Sans tag"]; } }
+};
+function cartoStatutsAffiches() {
+  if (!cartoStatuts) cartoStatuts = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
+  return cartoStatuts;
+}
+function cartoLignesFiltrees() {
+  const statuts = cartoStatutsAffiches();
+  const mots = normaliserTexteRecherche(cartoTexte).split(/\s+/).filter(Boolean);
+  const textes = mots.length ? indexRechercheGlobaleAJour() : null;
+  return lignesEmergence.filter(l => statuts.has(normaliserStatut(l.Statut)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
+}
+// Treemap « squarified » (Bruls, Huizing, van Wijk) : items triés par poids décroissant ; renvoie un rectangle par item.
+function treemapSquarifie(items, x, y, w, h) {
+  const total = items.reduce((s, i) => s + i.poids, 0), res = [];
+  if (!items.length || total <= 0) return res;
+  const echelle = (w * h) / total;
+  const pire = (rangee, cote) => {
+    const s = rangee.reduce((a, i) => a + i.poids * echelle, 0);
+    const max = Math.max(...rangee.map(i => i.poids * echelle)), min = Math.min(...rangee.map(i => i.poids * echelle));
+    return Math.max(cote * cote * max / (s * s), (s * s) / (cote * cote * min));
+  };
+  let reste = items.slice(), rx = x, ry = y, rw = w, rh = h;
+  while (reste.length) {
+    const cote = Math.min(rw, rh);
+    let rangee = [reste[0]], k = 1;
+    while (k < reste.length && pire(rangee.concat([reste[k]]), cote) <= pire(rangee, cote)) { rangee.push(reste[k]); k++; }
+    reste = reste.slice(rangee.length);
+    const surface = rangee.reduce((a, i) => a + i.poids * echelle, 0);
+    if (rw >= rh) { // rangée verticale à gauche
+      const largeur = rh ? surface / rh : 0; let cy = ry;
+      rangee.forEach(i => { const hh = largeur ? i.poids * echelle / largeur : 0; res.push({ item: i, x: rx, y: cy, w: largeur, h: hh }); cy += hh; });
+      rx += largeur; rw -= largeur;
+    } else { // rangée horizontale en haut
+      const hauteur = rw ? surface / rw : 0; let cx = rx;
+      rangee.forEach(i => { const ww = hauteur ? i.poids * echelle / hauteur : 0; res.push({ item: i, x: cx, y: ry, w: ww, h: hauteur }); cx += ww; });
+      ry += hauteur; rh -= hauteur;
+    }
+  }
+  return res;
+}
+// Disposition des n cartes dans un rectangle w × h : nombre de colonnes choisi pour approcher le ratio cible ; la dernière
+// rangée s'étire pour remplir la largeur.
+function cartoGrille(n, w, h) {
+  const cible = CARTO_LARGEUR_CARTE / CARTO_HAUTEUR_CARTE;
+  let meilleur = null;
+  for (let c = 1; c <= n; c++) {
+    const lignes = Math.ceil(n / c), cw = w / c, ch = h / lignes;
+    let score = Math.abs(Math.log((cw / ch) / cible));
+    if (ch < 30) score += (30 - ch) * 0.2;
+    if (cw < 70) score += (70 - cw) * 0.1;
+    if (!meilleur || score < meilleur.score) meilleur = { c, lignes, score };
+  }
+  return meilleur;
+}
+function afficherCartographie() {
+  const zone = document.getElementById("carto-zone");
+  if (!zone) return;
+  const groupe = CARTO_GROUPES[cartoGroupe] || CARTO_GROUPES.statut;
+  const lignes = cartoLignesFiltrees();
+  const boites = new Map();
+  lignes.forEach(l => groupe.cles(l).forEach(k => { if (!boites.has(k)) boites.set(k, []); boites.get(k).push(l); }));
+  const ordreStatut = new Map(STATUTS.map((s, i) => [s.nom, i]));
+  const liste = [...boites.entries()].map(([cle, ls]) => {
+    ls.sort((a, b) => ((ordreStatut.get(a.Statut) ?? 99) - (ordreStatut.get(b.Statut) ?? 99)) || a.id - b.id);
+    return { cle, lignes: ls, poids: ls.length + 1.2 };
+  }).sort((a, b) => b.lignes.length - a.lignes.length || String(a.cle).localeCompare(String(b.cle), "fr"));
+  const info = document.getElementById("carto-info");
+  const nbCartes = liste.reduce((s, b) => s + b.lignes.length, 0);
+  if (info) info.textContent = lignes.length + " demande" + (lignes.length > 1 ? "s" : "") + " · " + liste.length + " boîte" + (liste.length > 1 ? "s" : "") +
+    (groupe.multiple && nbCartes !== lignes.length ? " · une demande apparaît dans chacune de ses boîtes (" + nbCartes + " cartes)" : "");
+  if (!liste.length) { zone.style.height = "auto"; zone.innerHTML = "<div style='color:#777;padding:12px;'>Aucune demande avec ces filtres.</div>"; return; }
+  const W = Math.max(zone.clientWidth, 320);
+  const totalPoids = liste.reduce((s, b) => s + b.poids, 0);
+  const H = Math.max(260, Math.ceil(totalPoids * (CARTO_LARGEUR_CARTE + CARTO_ECART) * (CARTO_HAUTEUR_CARTE + CARTO_ECART) / W));
+  zone.style.height = H + "px";
+  const rects = treemapSquarifie(liste, 0, 0, W, H);
+  let html = "";
+  rects.forEach(r => {
+    const b = r.item, x = r.x + CARTO_MARGE / 2, y = r.y + CARTO_MARGE / 2, w = r.w - CARTO_MARGE, h = r.h - CARTO_MARGE;
+    const couleur = cartoGroupe === "statut" ? (COULEURS_STATUT[b.cle] || { fond: "#eef0f4", texte: "#374151" }) : { fond: "#eef0f4", texte: "#374151" };
+    html += "<div class='carto-boite' style='left:" + x.toFixed(1) + "px;top:" + y.toFixed(1) + "px;width:" + w.toFixed(1) + "px;height:" + h.toFixed(1) + "px;background:" + couleur.fond + ";border-color:" + couleur.texte + "55;'>" +
+      "<div class='carto-boite-titre' style='color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(b.cle)) + "\"><span class='carto-boite-nom'>" + escapeHtml(String(b.cle)) + "</span><span class='carto-boite-nb'>" + b.lignes.length + "</span></div>";
+    const aw = w - 2 * CARTO_ECART, ah = h - CARTO_ENTETE - CARTO_ECART;
+    const g = cartoGrille(b.lignes.length, aw, ah);
+    const nbDerniere = b.lignes.length - (g.lignes - 1) * g.c;
+    const ch = ah / g.lignes;
+    b.lignes.forEach((l, i) => {
+      const rang = Math.floor(i / g.c), derniere = rang === g.lignes - 1, nbRang = derniere ? nbDerniere : g.c;
+      const pos = i - rang * g.c, cw = aw / nbRang;
+      const cx = CARTO_ECART + pos * cw, cy = CARTO_ENTETE + rang * ch;
+      const st = normaliserStatut(l.Statut), c = COULEURS_STATUT[st] || { fond: "#f3f4f6", texte: "#374151" };
+      const nbLignesTitre = Math.max(1, Math.floor((ch - CARTO_ECART - 16) / 12));
+      const infoBulle = refDemande(l.id) + " — " + (l.Titre || "") + "\nStatut : " + st + (l.Organisation ? "\nOrganisation : " + l.Organisation : "") + (l.Porteurs ? "\nPorteur : " + l.Porteurs : "") + (l.Priorite ? "\nPriorité : " + l.Priorite : "");
+      html += "<div class='carto-carte' data-id='" + l.id + "' title=\"" + escapeHtml(infoBulle) + "\" style='left:" + cx.toFixed(1) + "px;top:" + cy.toFixed(1) + "px;width:" + (cw - CARTO_ECART).toFixed(1) + "px;height:" + (ch - CARTO_ECART).toFixed(1) + "px;border-left-color:" + c.texte + ";background:" + (cartoGroupe === "statut" ? "#fff" : c.fond) + ";'>" +
+        "<div class='carto-carte-ref' style='color:" + c.texte + ";'>" + escapeHtml(refDemande(l.id)) + (l.Priorite ? " · " + escapeHtml(String(l.Priorite).substring(0, 2)) : "") + "</div>" +
+        "<div class='carto-carte-titre' style='-webkit-line-clamp:" + nbLignesTitre + ";'>" + escapeHtml(l.Titre || "Sans titre") + "</div></div>";
+    });
+    html += "</div>";
+  });
+  zone.innerHTML = html;
+}
+function initialiserCartographie() {
+  const sel = document.getElementById("carto-groupe");
+  if (!sel || sel.options.length) return;
+  sel.innerHTML = Object.entries(CARTO_GROUPES).map(([k, g]) => "<option value='" + k + "'>" + escapeHtml(g.libelle) + "</option>").join("");
+  sel.value = cartoGroupe;
+  sel.addEventListener("change", () => { cartoGroupe = sel.value; afficherCartographie(); });
+  const rech = document.getElementById("carto-recherche");
+  rech.addEventListener("input", () => { cartoTexte = rech.value; afficherCartographie(); });
+  const zone = document.getElementById("carto-zone");
+  zone.addEventListener("click", (e) => {
+    const c = e.target.closest(".carto-carte");
+    if (c) { basculerVue("demandes"); selectionnerLigne(Number(c.getAttribute("data-id"))); }
+  });
+  document.getElementById("carto-statuts-liste").addEventListener("change", (e) => {
+    const cb = e.target; if (!cb.classList.contains("carto-statut-cb")) return;
+    if (cb.checked) cartoStatutsAffiches().add(cb.value); else cartoStatutsAffiches().delete(cb.value);
+    afficherCartographie();
+  });
+  let t = null;
+  window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => { if (sousOngletReporting === "cartographie") afficherCartographie(); }, 150); });
+}
+function rendreStatutsCartographie() {
+  const el = document.getElementById("carto-statuts-liste");
+  if (!el) return;
+  const sel = cartoStatutsAffiches();
+  el.innerHTML = STATUTS.map(s => "<label class='dr-statut'><input type='checkbox' class='carto-statut-cb' value=\"" + escapeHtml(s.nom) + "\"" + (sel.has(s.nom) ? " checked" : "") + "> " + badgeStatut(s.nom) + "</label>").join(" ");
+}
 
 // --- Graphiques de synthèse (sous-onglets Aujourd'hui et Évolution) ---
 
