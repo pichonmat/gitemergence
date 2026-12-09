@@ -1,6 +1,6 @@
-// Widget Emergence — v0.194
-// Numéro de release : <majeure>.<build> (0.194 = release majeure 0, build 194).
-const VERSION_WIDGET = "0.194";
+// Widget Emergence — v0.195
+// Numéro de release : <majeure>.<build> (0.195 = release majeure 0, build 195).
+const VERSION_WIDGET = "0.195";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -499,6 +499,7 @@ const STATUTS = [
   { nom: "Duplicate", fond: "#fce7f3", texte: "#9d174d", actif: false,
     description: "La demande est un doublon d'une autre demande (voir « Duplicate de » dans la fiche). Masquée par défaut." }
 ];
+const STATUTS_DEFAUT = STATUTS.map(s => Object.assign({}, s)); // valeurs d'origine (la liste STATUTS est ensuite pilotée par le paramètre « statuts »)
 const COULEURS_STATUT = {};
 STATUTS.forEach(st => { COULEURS_STATUT[st.nom] = { fond: st.fond, texte: st.texte }; });
 const DESCRIPTIONS_STATUT = {};
@@ -6179,7 +6180,7 @@ function construireGraphiqueBarresEmpileesSemaines(categories, semaines, faites,
 // Parcours d'une demande (v0.192) : plan de métro « reporting ». Entrants → process Émergence (Nouveau, Contacter, Comité, Qualifier)
 // → sorties a à e (adoption, produit sur étagère, transfert SDID, hors SDID, développement) ou f (Clôturer, retour au BRM).
 // Les nombres affichés sont ceux des statuts : Nouveau, Contacter, Qualifier, Accompagnement (total du bloc « Accompagnement et adoption »),
-// En cours de transfert et Clôturer. Coordonnées en pixels de la maquette (viewBox 1040 x 470).
+// En cours de transfert et Clôturer. Coordonnées en pixels de la maquette (viewBox 1040 x 470, marge de 16 en haut pour le terminus de la ligne BRM).
 // Sous-titre de la branche « Transfert » : nombre de demandes en transfert par offre/service, ex. « N8N (2), MirAI (1) ».
 function sousTitreTransferts(defaut) {
   try {
@@ -6214,7 +6215,7 @@ function construireParcoursStatuts(statuts, comptages) {
   const ligne = (x1, y1, x2, y2, c, w, dash) => "<line x1='" + x1 + "' y1='" + y1 + "' x2='" + x2 + "' y2='" + y2 + "' stroke='" + c + "' stroke-width='" + w + "'" + (dash ? " stroke-dasharray='" + dash + "'" : "") + "/>";
   const rond = (x, y, r, c, w, fill) => "<circle cx='" + x + "' cy='" + y + "' r='" + r + "' fill='" + (fill || "#fff") + "' stroke='" + c + "' stroke-width='" + w + "'/>";
   const chemin = (d, c, w, dash) => "<path d='" + d + "' fill='none' stroke='" + c + "' stroke-width='" + w + "' stroke-linejoin='round' stroke-linecap='round'" + (dash ? " stroke-dasharray='" + dash + "'" : "") + "/>";
-  let g = "<svg viewBox='0 0 1040 470' width='100%' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' role='img' aria-label='Parcours d’une demande : entrants, process Émergence, sorties a à f, ligne BRM'>";
+  let g = "<svg viewBox='0 -16 1040 486' width='100%' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' role='img' aria-label='Parcours d’une demande : entrants, process Émergence, sorties a à f, ligne BRM'>";
   // ligne BRM (haut)
   g += chemin("M103 98 L103 36 Q103 9 130 9 L930 9", SLATE, 6);
   for (let i = 0; i < 14; i++) g += rond(Math.round(207 + i * 49.5), 9, 4.5, AMB, 2, "#fff");
@@ -8027,8 +8028,9 @@ function ouvrirParametres() {
   initialiserEditeurPhrases();
   initialiserEditeurQuestionsIa();
   initialiserAnalyseDouleurs();
+  initialiserEditeurStatuts();
   chargerMetaTypologie().then(initialiserGestionnairesListes);
-  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurFlags(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); initialiserAnalyseDouleurs(); majDroitsUI(); });
+  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurFlags(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); initialiserAnalyseDouleurs(); initialiserEditeurStatuts(); majDroitsUI(); });
   fond.style.display = "flex";
 }
 
@@ -9359,6 +9361,7 @@ async function chargerParametres() {
     parametres = {};
     (t.id || []).forEach((id, i) => { if (t[cC][i]) parametres[String(t[cC][i])] = { id, valeur: t[cV][i] == null ? "" : String(t[cV][i]), description: cD ? t[cD][i] : "" }; });
     parametresDisponibles = true;
+    appliquerStatutsParametres();
   } catch (e) {
     parametres = {}; parametresDisponibles = false;
     console.error("Table " + TABLE_PARAMETRES + " illisible (lancer la migration de structure) :", e);
@@ -9848,6 +9851,117 @@ document.addEventListener("change", (e) => {
   if (!a || !t || !t.classList) return;
   if (t.classList.contains("dl-val-ck")) { const v = t.getAttribute("data-v"); t.checked ? a.retenues.add(v) : a.retenues.delete(v); }
   else if (t.classList.contains("dl-val-nom")) { a.noms.set(t.getAttribute("data-v"), t.value.trim() || t.getAttribute("data-v")); rendreRevueDouleurs(); }
+});
+
+
+// ===================== Statuts gérables depuis les Paramètres (v0.195) =====================
+// Liste des statuts stockée dans Emergence_Parametres (clé « statuts » : [{nom, fond, texte, actif, description}]).
+// Les statuts « système » (utilisés par le code : parcours, clôture, doublons, transfert…) gardent leur nom mais
+// peuvent être réordonnés, recolorés, décrits ou (dé)cochés « actif par défaut ». Les autres peuvent être créés, renommés, supprimés.
+const PARAM_STATUTS = "statuts";
+const STATUTS_SYSTEME = ["Nouveau", "Contacter", "Qualifier", "Accompagnement", "Support", "En cours de transfert", "Clôturer", "Duplicate"];
+function hexSur6(c, defaut) {
+  c = String(c || "").trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(c)) return c.toLowerCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
+  return defaut;
+}
+function appliquerStatutsParametres() {
+  const brut = lireParametreJson(PARAM_STATUTS, null);
+  let liste = Array.isArray(brut) ? brut.filter(s => s && typeof s.nom === "string" && s.nom.trim()).map(s => ({
+    nom: s.nom.trim(), fond: hexSur6(s.fond, "#f3f4f6"), texte: hexSur6(s.texte, "#374151"), actif: !!s.actif, description: String(s.description || "") })) : [];
+  const vus = new Set(); liste = liste.filter(s => !vus.has(s.nom) && vus.add(s.nom));
+  STATUTS_DEFAUT.forEach(d => { if (!liste.some(s => s.nom === d.nom)) liste.push(Object.assign({}, d)); }); // un statut système ne peut pas disparaître
+  if (!Array.isArray(brut)) liste = STATUTS_DEFAUT.map(d => Object.assign({}, d));
+  const avant = STATUTS_ACTIFS_PAR_DEFAUT.join("|");
+  STATUTS.splice(0, STATUTS.length, ...liste);
+  Object.keys(COULEURS_STATUT).forEach(k => delete COULEURS_STATUT[k]);
+  Object.keys(DESCRIPTIONS_STATUT).forEach(k => delete DESCRIPTIONS_STATUT[k]);
+  STATUTS.forEach(st => { COULEURS_STATUT[st.nom] = { fond: st.fond, texte: st.texte }; DESCRIPTIONS_STATUT[st.nom] = st.description; });
+  STATUTS_ACTIFS_PAR_DEFAUT.splice(0, STATUTS_ACTIFS_PAR_DEFAUT.length, ...STATUTS.filter(st => st.actif).map(st => st.nom));
+  if (STATUTS_ACTIFS_PAR_DEFAUT.join("|") !== avant) { // la définition des statuts actifs a changé : on repart des défauts
+    filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
+    filtreActionStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
+  }
+}
+
+let stEdition = [];
+function msgStatuts(t, erreur) { const m = document.getElementById("param-st-msg"); if (m) { m.textContent = t || ""; m.style.color = erreur ? "#b00020" : ""; } }
+function nbDemandesStatut(nom) { return lignesEmergence.filter(l => normaliserStatut(l.Statut) === nom).length; }
+function initialiserEditeurStatuts() {
+  stEdition = STATUTS.map(s => ({ orig: s.nom, nom: s.nom, fond: hexSur6(s.fond, "#f3f4f6"), texte: hexSur6(s.texte, "#374151"), actif: !!s.actif, description: s.description || "" }));
+  rendreEditeurStatuts();
+}
+function rendreEditeurStatuts() {
+  const zone = document.getElementById("param-st-liste");
+  if (!zone) return;
+  zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Nom</th><th title='Couleur de fond'>Fond</th><th title='Couleur du texte'>Texte</th><th title='Coché par défaut dans les filtres'>Actif</th><th>Description</th><th>Dem.</th><th></th></tr></thead><tbody>" +
+    stEdition.map((s, i) => {
+      const sys = STATUTS_SYSTEME.includes(s.orig), nb = s.orig ? nbDemandesStatut(s.orig) : 0;
+      const peutSupprimer = !sys && nb === 0;
+      return "<tr data-i='" + i + "'><td style='white-space:nowrap;'><button type='button' class='st-haut' title='Monter'>▲</button><button type='button' class='st-bas' title='Descendre'>▼</button></td>" +
+        "<td><input type='text' class='st-nom' value=\"" + escapeHtml(s.nom) + "\"" + (sys ? " disabled title='Statut utilisé par le widget : nom non modifiable'" : "") + " style='width:150px;font-weight:700;color:" + escapeHtml(s.texte) + ";background:" + escapeHtml(s.fond) + ";'></td>" +
+        "<td><input type='color' class='st-fond' value='" + s.fond + "'></td><td><input type='color' class='st-texte' value='" + s.texte + "'></td>" +
+        "<td style='text-align:center;'><input type='checkbox' class='st-actif'" + (s.actif ? " checked" : "") + "></td>" +
+        "<td><input type='text' class='st-desc' value=\"" + escapeHtml(s.description) + "\" style='width:100%;min-width:180px;'></td>" +
+        "<td style='text-align:right;'>" + nb + "</td>" +
+        "<td><button type='button' class='st-suppr' title=\"" + (sys ? "Statut système : non supprimable" : nb ? "Utilisé par " + nb + " demande(s) : réaffectez-les d'abord" : "Supprimer") + "\"" + (peutSupprimer ? "" : " disabled") + ">🗑</button></td></tr>";
+    }).join("") + "</tbody></table>";
+}
+function lireChampsEditeurStatuts() {
+  document.querySelectorAll("#param-st-liste tbody tr").forEach(tr => {
+    const s = stEdition[Number(tr.getAttribute("data-i"))]; if (!s) return;
+    const nom = tr.querySelector(".st-nom");
+    if (nom && !nom.disabled) s.nom = nom.value;
+    s.fond = tr.querySelector(".st-fond").value; s.texte = tr.querySelector(".st-texte").value;
+    s.actif = tr.querySelector(".st-actif").checked; s.description = tr.querySelector(".st-desc").value;
+  });
+}
+async function enregistrerStatuts() {
+  if (!estAdmin()) return;
+  lireChampsEditeurStatuts();
+  const noms = stEdition.map(s => s.nom.trim());
+  if (noms.some(n => !n)) { msgStatuts("Un statut n'a pas de nom.", true); return; }
+  if (new Set(noms.map(n => n.toLowerCase())).size !== noms.length) { msgStatuts("Deux statuts portent le même nom.", true); return; }
+  const renommes = stEdition.filter(s => s.orig && s.orig !== s.nom.trim());
+  const nbRenommees = renommes.reduce((n, s) => n + nbDemandesStatut(s.orig), 0);
+  if (renommes.length && !confirm(renommes.length + " statut(s) renommé(s) : " + nbRenommees + " demande(s) seront mises à jour. Continuer ?")) return;
+  const liste = stEdition.map(s => ({ nom: s.nom.trim(), fond: s.fond, texte: s.texte, actif: s.actif, description: s.description.trim() }));
+  try {
+    await ecrireParametreJson(PARAM_STATUTS, liste, "Liste des statuts des demandes (nom, couleurs, actif par défaut, description) (JSON)");
+    const actions = [];
+    renommes.forEach(s => lignesEmergence.filter(l => normaliserStatut(l.Statut) === s.orig).forEach(l => actions.push(["UpdateRecord", TABLE_PRINCIPALE, l.id, { Statut: s.nom.trim() }])));
+    if (actions.length) await appliquerActions(actions);
+    appliquerStatutsParametres();
+    await rechargerEmergenceEtRafraichir(typeof ligneSelectionneeId !== "undefined" ? ligneSelectionneeId : null);
+    try { afficherActivite(); } catch (e) { /* onglet absent */ }
+    initialiserEditeurStatuts();
+    msgStatuts("Statuts enregistrés" + (actions.length ? " (" + actions.length + " demande(s) mise(s) à jour)" : "") + ".");
+  } catch (err) { msgStatuts("Erreur : " + err.message, true); }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("#param-statuts-section button");
+  if (!b) return;
+  if (b.id === "param-st-ajouter") {
+    lireChampsEditeurStatuts();
+    stEdition.push({ orig: "", nom: "Nouveau statut", fond: "#f3f4f6", texte: "#374151", actif: true, description: "" }); rendreEditeurStatuts();
+  } else if (b.id === "param-st-enregistrer") enregistrerStatuts();
+  else if (b.id === "param-st-defaut") {
+    if (!confirm("Rétablir les statuts d'origine (noms système, couleurs, descriptions) ? Les statuts ajoutés seront retirés de la liste s'ils ne sont plus utilisés.")) return;
+    lireChampsEditeurStatuts();
+    const extras = stEdition.filter(s => !STATUTS_SYSTEME.includes(s.orig));
+    stEdition = STATUTS_DEFAUT.map(d => ({ orig: d.nom, nom: d.nom, fond: hexSur6(d.fond, "#f3f4f6"), texte: hexSur6(d.texte, "#374151"), actif: !!d.actif, description: d.description || "" }))
+      .concat(extras.filter(s => nbDemandesStatut(s.orig || s.nom) > 0)); // un statut utilisé est conservé
+    rendreEditeurStatuts(); msgStatuts("Valeurs d'origine rétablies (non enregistré).");
+  } else {
+    const tr = b.closest("tr"); if (!tr) return;
+    lireChampsEditeurStatuts();
+    const i = Number(tr.getAttribute("data-i"));
+    if (b.classList.contains("st-haut") && i > 0) [stEdition[i - 1], stEdition[i]] = [stEdition[i], stEdition[i - 1]];
+    else if (b.classList.contains("st-bas") && i < stEdition.length - 1) [stEdition[i + 1], stEdition[i]] = [stEdition[i], stEdition[i + 1]];
+    else if (b.classList.contains("st-suppr") && !b.disabled) stEdition.splice(i, 1);
+    rendreEditeurStatuts();
+  }
 });
 
 // --- Paramètres : onglets (v0.118) ---
