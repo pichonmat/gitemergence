@@ -1,6 +1,6 @@
-// Widget Emergence — v0.199
-// Numéro de release : <majeure>.<build> (0.199 = release majeure 0, build 199).
-const VERSION_WIDGET = "0.199";
+// Widget Emergence — v0.200
+// Numéro de release : <majeure>.<build> (0.200 = release majeure 0, build 200).
+const VERSION_WIDGET = "0.200";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -9777,10 +9777,16 @@ function actionsNotesDouleursPourGestion(renoms, suppressions) {
 }
 
 // Reporting : taux de résolution des irritants (points de douleurs des demandes, hors doublons).
+// Statuts pris en compte dans le décompte : par défaut tous sauf Nouveau, Clôturé et Duplicate (modifiable dans la carte).
+let filtreStatutsDouleurs = null;
+function statutsDouleursRetenus() {
+  if (!filtreStatutsDouleurs) filtreStatutsDouleurs = new Set(STATUTS.map(s => s.nom).filter(n => ![NOM_STATUT.nouveau, NOM_STATUT.cloture, NOM_STATUT.duplicate].includes(n)));
+  return filtreStatutsDouleurs;
+}
 function calculerResolutionDouleurs() {
-  const items = [];
+  const items = [], retenus = statutsDouleursRetenus();
   lignesEmergence.forEach(l => {
-    if (normaliserStatut(l.Statut) === NOM_STATUT.duplicate) return;
+    if (!retenus.has(normaliserStatut(l.Statut))) return;
     typologiesDeLigne(l).forEach(p => { const n = noteDouleur(l.id, p); items.push({ ligne: l, point: p, etat: etatDouleur(l.id, p), note: n && n.Note || "" }); });
   });
   return items;
@@ -9793,10 +9799,14 @@ function afficherResolutionDouleurs() {
   const ok = nb("Résolu"), part = nb("Partiellement résolu"), non = nb("Non résolu");
   const pct = (n) => total ? Math.round(100 * n / total) : 0;
   const tot = document.getElementById("douleurs-resolution-total");
-  if (tot) tot.textContent = total ? "· " + total + " irritant" + (total > 1 ? "s" : "") + " (points de douleurs × demandes)" : "";
-  if (!total) { zone.innerHTML = "<div style='color:#777;'>Aucun point de douleur renseigné sur les demandes.</div>"; return; }
+  if (tot) tot.textContent = total ? "· " + total + " irritant" + (total > 1 ? "s" : "") + " sur " + new Set(items.map(i => i.ligne.id)).size + " demande(s)" : "";
+  const retenus = statutsDouleursRetenus();
+  const barreStatuts = "<div class='dr-statuts'><span style='color:#555;'>Statuts pris en compte :</span> " + STATUTS.map(s =>
+    "<label class='dr-statut'><input type='checkbox' class='dr-statut-cb' value=\"" + escapeHtml(s.nom) + "\"" + (retenus.has(s.nom) ? " checked" : "") + "> " + badgeStatut(s.nom) + "</label>").join(" ") +
+    " <button type='button' class='btn-secondaire dr-statuts-defaut' title='Tous sauf Nouveau, Clôturé et Duplicate'>Par défaut</button></div>";
+  if (!total) { zone.innerHTML = barreStatuts + "<div style='color:#777;'>Aucun point de douleur dans les demandes des statuts sélectionnés.</div>"; return; }
   const seg = (n, cls) => n ? "<div class='dr-seg " + cls + "' style='flex:" + n + ";' title='" + n + "'>" + (pct(n) >= 8 ? pct(n) + " %" : "") + "</div>" : "";
-  let h = "<div class='dr-global'><div class='dr-taux'>" + pct(ok) + " %</div><div><b>résolus</b> (" + ok + " / " + total + ")" +
+  let h = barreStatuts + "<div class='dr-global'><div class='dr-taux'>" + pct(ok) + " %</div><div><b>résolus</b> (" + ok + " / " + total + ")" +
     "<br><span style='color:#555;'>dont partiellement : " + part + " (" + pct(part) + " %) · non résolus : " + non + " (" + pct(non) + " %)</span></div></div>" +
     "<div class='dr-barre'>" + seg(ok, "etat-ok-fond") + seg(part, "etat-part-fond") + seg(non, "etat-non-fond") + "</div>";
   const parPoint = new Map();
@@ -9809,7 +9819,15 @@ function afficherResolutionDouleurs() {
       "</td><td><span class='" + CLASSE_ETAT_DOULEUR[i.etat] + "'>" + ICONE_ETAT_DOULEUR[i.etat] + "</span> " + escapeHtml(i.etat) + "</td><td>" + escapeHtml(i.note) + "</td></tr>").join("") + "</tbody></table></div></details>";
   zone.innerHTML = h;
 }
+document.addEventListener("change", (e) => {
+  const cb = e.target;
+  if (!cb || !cb.classList || !cb.classList.contains("dr-statut-cb")) return;
+  const s = statutsDouleursRetenus();
+  if (cb.checked) s.add(cb.value); else s.delete(cb.value);
+  afficherResolutionDouleurs();
+});
 document.addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest(".dr-statuts-defaut")) { filtreStatutsDouleurs = null; afficherResolutionDouleurs(); return; }
   const a = e.target.closest && e.target.closest("[data-aller-demande-dr]");
   if (!a) return;
   e.preventDefault();
