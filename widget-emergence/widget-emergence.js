@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 186).
-const VERSION_WIDGET = "0.186";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 187).
+const VERSION_WIDGET = "0.187";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3826,7 +3826,7 @@ function afficherFicheComplete(ligne) {
   sponsorInput.addEventListener("change", () => {
     const texteTape = sponsorInput.value.trim();
     if (!texteTape) return;
-    const candidat = acteursTriesParNom.find(a => normaliserTexteRecherche(a.label) === normaliserTexteRecherche(texteTape));
+    const candidat = acteursTriesParNom.find(a => normaliserTexteRecherche(a.label) === normaliserTexteRecherche(texteTape)) || acteurExistantParMail(mailDeSaisie(texteTape), []);
     if (!candidat) {
       if (analyserTexteActeurColle(texteTape)) {
         // Texte au format "NOM Prénom - Organisation <mail>" : on ouvre directement la
@@ -3968,7 +3968,7 @@ function afficherFicheComplete(ligne) {
       const idsActuels = nettoyerIdsActeurs(refListVersIds(ligne.Parties_prenantes_concernees).map(Number));
       const candidat = acteursTriesParNom.find(a =>
         !idsActuels.includes(a.id) && normaliserTexteRecherche(a.label) === normaliserTexteRecherche(texteTape)
-      );
+      ) || acteurExistantParMail(mailDeSaisie(texteTape), idsActuels);
       if (!candidat) {
         if (analyserTexteActeurColle(texteTape)) {
           // Texte au format "NOM Prénom - Organisation <mail>" : on ouvre directement la
@@ -4577,7 +4577,35 @@ function motEstMajuscule(mot) {
 // - En l'absence de tiret séparateur isolé, on se fie à la casse : le(s) premier(s) mot(s) en
 //   MAJUSCULES forment le Nom, le(s) mot(s) suivant(s) qui ne sont PAS entièrement en majuscules
 //   forment le Prénom, et tout ce qui reste (à nouveau en MAJUSCULES) forme l'Organisation.
+// v0.187 : formats avec adresse seule acceptés : « a.b@x.fr <a.b@x.fr> », « (a.b@x.fr <a.b@x.fr>) », « (a.b@x.fr) », « a.b@x.fr »,
+// ou « Prénom Nom <a.b@x.fr> ». Le nom est déduit de l'adresse (prenom.nom@ → « NOM Prénom ») ; l'organisation reste à compléter.
+const REGEX_MAIL_SIMPLE = /[^\s<>()",;]+@[^\s<>()",;]+\.[^\s<>()",;]+/;
+function mailDeSaisie(texte) { const m = REGEX_MAIL_SIMPLE.exec(String(texte || "")); return m ? m[0].toLowerCase() : ""; }
+function nomDepuisMail(mail) {
+  const local = String(mail).split("@")[0].replace(/\+.*$/, "");
+  const parts = local.split(/[._-]+/).filter(Boolean).map(x => x.replace(/\d+/g, "")).filter(Boolean);
+  if (!parts.length) return "";
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+  if (parts.length === 1) return cap(parts[0]);
+  return parts.slice(1).join(" ").toUpperCase() + " " + cap(parts[0]);
+}
+function analyserMailSeul(texte) {
+  const t = String(texte || "").trim();
+  const mail = mailDeSaisie(t);
+  if (!mail) return null;
+  const avant = t.replace(/^[\s(]+|[\s)]+$/g, "").replace(/<[^>]*>/g, " ").replace(/[()]/g, " ").replace(mail, "").replace(/\s+/g, " ").trim();
+  const nom = avant && !/@/.test(avant) ? avant : nomDepuisMail(mail);
+  return nom ? { nom, organisation: "", mail } : null;
+}
+function acteurExistantParMail(mail, exclusIds) {
+  const cible = String(mail || "").trim().toLowerCase();
+  if (!cible) return null;
+  return acteursTriesParNom.find(a => !(exclusIds || []).includes(a.id) && String((acteursParId[a.id] || {}).mail || "").trim().toLowerCase() === cible) || null;
+}
 function analyserTexteActeurColle(texte) {
+  return analyserTexteActeurCollePrincipal(texte) || analyserMailSeul(texte);
+}
+function analyserTexteActeurCollePrincipal(texte) {
   const matchMail = /^(.*?)\s*<\s*([^<>\s]+@[^<>\s]+)\s*>\s*$/.exec((texte || "").trim());
   if (!matchMail) return null;
   const avantMail = matchMail[1].trim();
