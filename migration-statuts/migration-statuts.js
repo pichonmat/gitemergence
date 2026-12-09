@@ -11,20 +11,20 @@ const COLONNE = "Statut";
 // « 4 - En cours » et « 6 - En attente » fusionnent dans « Accompagnement ».
 const MAPPING_PAR_DEFAUT = [
   ["0-Nouveau", "Nouveau"],
-  ["1 - Collecter", "Contacter"],
-  ["2 - Qualifier", "Qualifier"],
+  ["1 - Collecter", "Contacté"],
+  ["2 - Qualifier", "Qualifié"],
   ["3 - Approfondir", "Recherche cause racine"],
   ["4 - En cours", "Accompagnement"],
   ["5 - Transférer", "En cours de transfert"],
   ["6 - En attente", "Accompagnement"],
-  ["7 - Clôturer", "Clôturer"],
+  ["7 - Clôturer", "Clôturé"],
   // anciens libellés qui pourraient encore traîner dans la base :
   ["1- En cours", "Accompagnement"],
   ["2- En attente", "Accompagnement"],
-  ["3- Clôturé", "Clôturer"],
+  ["3- Clôturé", "Clôturé"],
   ["4- Transféré", "En cours de transfert"],
-  ["5- A qualifier", "Qualifier"],
-  ["9 - A qualifier", "Qualifier"]
+  ["5- A qualifier", "Qualifié"],
+  ["9 - A qualifier", "Qualifié"]
 ];
 // Nouveaux statuts sans ancien équivalent (à ajouter dans la liste Grist) :
 const NOUVEAUX_SANS_ANCIEN = ["Roadmap produit", "Initialisation projet", "Support"];
@@ -33,15 +33,15 @@ const INCHANGES = [];
 // Liste finale des choix, dans l'ordre du flux, avec les couleurs utilisées par le widget.
 const STATUTS_FINAUX = [
   { nom: "Nouveau", fond: "#FFF8DC", texte: "#8A6D00" },
-  { nom: "Contacter", fond: "#E0F2FE", texte: "#075985" },
-  { nom: "Qualifier", fond: "#FEE2E2", texte: "#991B1B" },
+  { nom: "Contacté", fond: "#E0F2FE", texte: "#075985" },
+  { nom: "Qualifié", fond: "#FEE2E2", texte: "#991B1B" },
   { nom: "Roadmap produit", fond: "#CCFBF1", texte: "#115E59" },
   { nom: "Initialisation projet", fond: "#FCE7F3", texte: "#9D174D" },
   { nom: "Recherche cause racine", fond: "#EDE9FE", texte: "#5B21B6" },
   { nom: "Accompagnement", fond: "#DBEAFE", texte: "#1E40AF" },
   { nom: "Support", fond: "#DCFCE7", texte: "#166534" },
   { nom: "En cours de transfert", fond: "#F3E8FF", texte: "#6B21A8" },
-  { nom: "Clôturer", fond: "#E5E7EB", texte: "#374151" }
+  { nom: "Clôturé", fond: "#E5E7EB", texte: "#374151" }
 ];
 function optionsCouleur(nom) {
   const st = STATUTS_FINAUX.find(x => x.nom === nom);

@@ -1,6 +1,6 @@
-// Widget Emergence — v0.195
-// Numéro de release : <majeure>.<build> (0.195 = release majeure 0, build 195).
-const VERSION_WIDGET = "0.195";
+// Widget Emergence — v0.196
+// Numéro de release : <majeure>.<build> (0.196 = release majeure 0, build 196).
+const VERSION_WIDGET = "0.196";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -484,9 +484,9 @@ async function appliquerActionsBrut(actions) {
 const STATUTS = [
   { nom: "Nouveau", fond: "#fff8dc", texte: "#8a6d00", actif: true,
     description: "La fiche est créée (c'est tout)." },
-  { nom: "Contacter", fond: "#e0f2fe", texte: "#075985", actif: true,
+  { nom: "Contacté", fond: "#e0f2fe", texte: "#075985", actif: true,
     description: "On entre en contact pour avoir un minimum d'info et valider qu'il y a bien une demande." },
-  { nom: "Qualifier", fond: "#fee2e2", texte: "#991b1b", actif: true,
+  { nom: "Qualifié", fond: "#fee2e2", texte: "#991b1b", actif: true,
     description: "On prend le temps de comprendre la demande et de mettre en place un plan d'action court terme." },
   { nom: "Accompagnement", fond: "#dbeafe", texte: "#1e40af", actif: true,
     description: "On met à disposition les outils sur étagère et on aide à la résolution. Quand la demande est en attente, on agit seulement si on est contacté." },
@@ -494,7 +494,7 @@ const STATUTS = [
     description: "Pour les clients ayant souscrit une offre MIRAI ou RPA." },
   { nom: "En cours de transfert", fond: "#f3e8ff", texte: "#6b21a8", actif: false,
     description: "On accompagne le transfert de la demande vers un autre service du MI." },
-  { nom: "Clôturer", fond: "#e5e7eb", texte: "#374151", actif: false,
+  { nom: "Clôturé", fond: "#e5e7eb", texte: "#374151", actif: false,
     description: "La demande est clôturée." },
   { nom: "Duplicate", fond: "#fce7f3", texte: "#9d174d", actif: false,
     description: "La demande est un doublon d'une autre demande (voir « Duplicate de » dans la fiche). Masquée par défaut." }
@@ -512,13 +512,15 @@ const STATUT_EN_COURS = "Accompagnement";
 // Anciens libellés (avant la migration de v85) : lus comme les nouveaux, pour que le widget
 // fonctionne avant, pendant et après la migration de la table.
 const ANCIENS_LIBELLES_STATUT = {
-  "0-Nouveau": "Nouveau", "1 - Collecter": "Contacter", "2 - Qualifier": "Qualifier",
-  "3 - Approfondir": "Qualifier", "4 - En cours": "Accompagnement",
-  "5 - Transférer": "En cours de transfert", "6 - En attente": "Accompagnement", "7 - Clôturer": "Clôturer",
-  "1- En cours": "Accompagnement", "2- En attente": "Accompagnement", "3- Clôturé": "Clôturer",
-  "4- Transféré": "En cours de transfert", "5- A qualifier": "Qualifier", "9 - A qualifier": "Qualifier",
+  "0-Nouveau": "Nouveau", "1 - Collecter": "Contacté", "2 - Qualifier": "Qualifié",
+  "3 - Approfondir": "Qualifié", "4 - En cours": "Accompagnement",
+  "5 - Transférer": "En cours de transfert", "6 - En attente": "Accompagnement", "7 - Clôturer": "Clôturé",
+  "1- En cours": "Accompagnement", "2- En attente": "Accompagnement", "3- Clôturé": "Clôturé",
+  "4- Transféré": "En cours de transfert", "5- A qualifier": "Qualifié", "9 - A qualifier": "Qualifié",
   // v0.166 : statuts supprimés (relus comme les nouveaux jusqu'à la migration des données)
-  "Roadmap produit": "Nouveau", "Initialisation projet": "Nouveau", "Recherche cause racine": "Qualifier"
+  // v0.196 : Contacter → Contacté, Qualifier → Qualifié, Clôturer → Clôturé
+  "Contacter": "Contacté", "Qualifier": "Qualifié", "Clôturer": "Clôturé",
+  "Roadmap produit": "Nouveau", "Initialisation projet": "Nouveau", "Recherche cause racine": "Qualifié"
 };
 function normaliserStatut(statut) {
   return Object.prototype.hasOwnProperty.call(ANCIENS_LIBELLES_STATUT, statut) ? ANCIENS_LIBELLES_STATUT[statut] : statut;
@@ -2113,6 +2115,7 @@ function infobulleObjetDemande(ligne) {
 
 let activiteRidaCache = new Map();
 function afficherListe() {
+  setTimeout(() => { try { migrerAnciensStatutsSiAdmin(); } catch (e) { /* non bloquant */ } }, 0);
   clearTimeout(timerEditionListe);
   const corps = document.getElementById("corps-tableau");
   const lignesFiltrees = appliquerFiltres(lignesEmergence);
@@ -6177,10 +6180,10 @@ function construireGraphiqueBarresEmpileesSemaines(categories, semaines, faites,
   return { svg, xAujourdhui, largeurTotale: largeur };
 }
 
-// Parcours d'une demande (v0.192) : plan de métro « reporting ». Entrants → process Émergence (Nouveau, Contacter, Comité, Qualifier)
-// → sorties a à e (adoption, produit sur étagère, transfert SDID, hors SDID, développement) ou f (Clôturer, retour au BRM).
-// Les nombres affichés sont ceux des statuts : Nouveau, Contacter, Qualifier, Accompagnement (total du bloc « Accompagnement et adoption »),
-// En cours de transfert et Clôturer. Coordonnées en pixels de la maquette (viewBox 1040 x 470, marge de 16 en haut pour le terminus de la ligne BRM).
+// Parcours d'une demande (v0.192) : plan de métro « reporting ». Entrants → process Émergence (Nouveau, Contacté, Comité, Qualifié)
+// → sorties a à e (adoption, produit sur étagère, transfert SDID, hors SDID, développement) ou f (Clôturé, retour au BRM).
+// Les nombres affichés sont ceux des statuts : Nouveau, Contacté, Qualifié, Accompagnement (total du bloc « Accompagnement et adoption »),
+// En cours de transfert et Clôturé. Coordonnées en pixels de la maquette (viewBox 1040 x 470, marge de 16 en haut pour le terminus de la ligne BRM).
 // Sous-titre de la branche « Transfert » : nombre de demandes en transfert par offre/service, ex. « N8N (2), MirAI (1) ».
 function sousTitreTransferts(defaut) {
   try {
@@ -6233,11 +6236,11 @@ function construireParcoursStatuts(statuts, comptages) {
   // process
   g += "<rect x='194' y='38' width='366' height='338' rx='14' fill='#f6f7ff' stroke='" + INDIGO + "' stroke-width='1.2' stroke-dasharray='5 4'/>" + t(207, 54, "Process Émergence · qualification", { a: "start", fs: 12, b: 1, i: 1, c: INDIGO });
   const XN = 247, XC = 358, XG = 436, XQ = 511, Y = 180, YE = 334;
-  // sortie vers Clôturer
+  // sortie vers Clôturé
   [XN, XC, XG, XQ].forEach(x => { g += ligne(x, 240, x, YE, GRY, 1.8, "6 4"); });
   g += ligne(XN, YE, 590, YE, "#b4b4c4", 4) + ligne(619, YE, 654, YE, "#b4b4c4", 4);
   [XN, XC, XG, XQ].forEach(x => { g += rond(x, YE, 4.5, "#b4b4c4", 2); });
-  g += rond(605, YE, 7, "#b4b4c4", 0, "#b4b4c4") + t(605, YE, "f", { fs: 8.5, b: 1, c: "#fff" }) + t(592, 308, "sorties de", { fs: 8, i: 1, c: "#666b78" }) + t(592, 318, "« Qualifier »", { fs: 8, i: 1, c: "#666b78" });
+  g += rond(605, YE, 7, "#b4b4c4", 0, "#b4b4c4") + t(605, YE, "f", { fs: 8.5, b: 1, c: "#fff" }) + t(592, 308, "sorties de", { fs: 8, i: 1, c: "#666b78" }) + t(592, 318, "« Qualifié »", { fs: 8, i: 1, c: "#666b78" });
   g += t(368, 356, "Sortie possible à chaque étape", { fs: 9.5, i: 1, c: "#666b78" });
   // ligne principale
   g += ligne(275, Y, XQ, Y, OR, 7);
@@ -6259,11 +6262,11 @@ function construireParcoursStatuts(statuts, comptages) {
       t(x, 98, titre, { fs: 10, b: 1, c: INDIGO }) + t(x, 86, sous, { fs: 8.5, i: 1, c: "#555a66" });
   });
   // étapes
-  const cN = coul("Nouveau"), cC = coul("Contacter"), cQ = coul("Qualifier");
+  const cN = coul("Nouveau"), cC = coul("Contacté"), cQ = coul("Qualifié");
   g += "<rect x='209' y='164' width='76' height='32' rx='16' fill='#fff' stroke='" + cN.texte + "' stroke-width='4'/>" + t(247, Y, "Nouveau", { fs: 12, b: 1, c: cN.texte }) + pill(XN, 227, n["Nouveau"] || 0, cN.fond);
-  g += rond(XC, Y, 11, cC.texte, 4) + t(XC, 205, "Contacter", { fs: 10.5, b: 1, c: cC.texte }) + pill(XC, 227, n["Contacter"] || 0, cC.fond);
+  g += rond(XC, Y, 11, cC.texte, 4) + t(XC, 205, "Contacté", { fs: 10.5, b: 1, c: cC.texte }) + pill(XC, 227, n["Contacté"] || 0, cC.fond);
   g += "<circle cx='" + XG + "' cy='" + Y + "' r='6.5' fill='" + INDIGO + "'/>" + t(XG, 205, "Comité", { fs: 10.5, b: 1, c: INDIGO }) + t(XG, 218, "Émergence", { fs: 10.5, b: 1, c: INDIGO });
-  g += rond(XQ, Y, 11, cQ.texte, 4) + t(XQ - 14, 205, "Qualifier", { fs: 10.5, b: 1, c: cQ.texte }) + pill(XQ, 227, n["Qualifier"] || 0, cQ.fond);
+  g += rond(XQ, Y, 11, cQ.texte, 4) + t(XQ - 14, 205, "Qualifié", { fs: 10.5, b: 1, c: cQ.texte }) + pill(XQ, 227, n["Qualifié"] || 0, cQ.fond);
   sorties.forEach(s => {
     g += rond(605, s.y, 7, s.c, 0, s.c) + t(605, s.y, s.l, { fs: 8.5, b: 1, c: "#fff" });
     g += rond(722, s.y, 11, s.c, 4) + "<circle cx='722' cy='" + s.y + "' r='" + (s.l === "e" || s.l === "d" ? 4.5 : 0) + "' fill='" + s.c + "'/>";
@@ -6271,12 +6274,12 @@ function construireParcoursStatuts(statuts, comptages) {
   });
   g += rond(659, 285, 7, BLEU, 3.5) + t(659, 268, "MVP", { fs: 8.5, b: 1, c: BLEU });
   g += pill(1012, 177, n["En cours de transfert"] || 0, coul("En cours de transfert").fond);
-  // Clôturer
-  g += rond(672, YE, 11, "#444", 4) + "<circle cx='672' cy='" + YE + "' r='4.5' fill='#444'/>" + t(690, 329, "Clôturer", { a: "start", fs: 11, b: 1, c: "#444" }) + t(690, 343, "renvoi au BRM", { a: "start", fs: 8.5, c: "#666b78" }) +
-    pill(758, 329, n["Clôturer"] || 0, "#e5e5e5");
+  // Clôturé
+  g += rond(672, YE, 11, "#444", 4) + "<circle cx='672' cy='" + YE + "' r='4.5' fill='#444'/>" + t(690, 329, "Clôturé", { a: "start", fs: 11, b: 1, c: "#444" }) + t(690, 343, "renvoi au BRM", { a: "start", fs: 8.5, c: "#666b78" }) +
+    pill(758, 329, n["Clôturé"] || 0, "#e5e5e5");
   // légende
   const ly = 450;
-  g += ligne(22, ly, 52, ly, OR, 6) + t(59, ly, "Parcours Émergence", { a: "start", fs: 9.5 }) + ligne(173, ly, 203, ly, "#b4b4c4", 4) + t(210, ly, "Sortie vers Clôturer", { a: "start", fs: 9.5 }) +
+  g += ligne(22, ly, 52, ly, OR, 6) + t(59, ly, "Parcours Émergence", { a: "start", fs: 9.5 }) + ligne(173, ly, 203, ly, "#b4b4c4", 4) + t(210, ly, "Sortie vers Clôturé", { a: "start", fs: 9.5 }) +
     ligne(333, ly, 360, ly, GRY, 1.8, "6 4") + t(367, ly, "Retour au BRM", { a: "start", fs: 9.5 }) +
     "<rect x='468' y='" + (ly - 8.5) + "' width='26' height='17' rx='8.5' fill='#e5e5e5'/>" + t(481, ly, "n", { fs: 9.5, b: 1, c: "#2b2b2b" }) + t(500, ly, "Nb de demandes par statut", { a: "start", fs: 9.5 });
   return g + "</svg>";
@@ -9312,6 +9315,7 @@ function ajouterAdminSaisi() {
 function majDroitsUI() {
   const b = document.getElementById("btn-supprimer-demande");
   if (b) b.style.display = estAdmin() ? "" : "none";
+  setTimeout(() => { try { migrerAnciensStatutsSiAdmin(); } catch (e) { /* non bloquant */ } }, 0);
   const bp = document.getElementById("btn-parametres"); // v0.188 : page Paramètres réservée aux administrateurs
   if (bp) bp.style.display = estAdmin() ? "" : "none";
   if (!estAdmin()) { const fp = document.getElementById("modale-parametres-fond"); if (fp) fp.style.display = "none"; }
@@ -9859,7 +9863,7 @@ document.addEventListener("change", (e) => {
 // Les statuts « système » (utilisés par le code : parcours, clôture, doublons, transfert…) gardent leur nom mais
 // peuvent être réordonnés, recolorés, décrits ou (dé)cochés « actif par défaut ». Les autres peuvent être créés, renommés, supprimés.
 const PARAM_STATUTS = "statuts";
-const STATUTS_SYSTEME = ["Nouveau", "Contacter", "Qualifier", "Accompagnement", "Support", "En cours de transfert", "Clôturer", "Duplicate"];
+const STATUTS_SYSTEME = ["Nouveau", "Contacté", "Qualifié", "Accompagnement", "Support", "En cours de transfert", "Clôturé", "Duplicate"];
 function hexSur6(c, defaut) {
   c = String(c || "").trim();
   if (/^#[0-9a-fA-F]{6}$/.test(c)) return c.toLowerCase();
@@ -9869,7 +9873,7 @@ function hexSur6(c, defaut) {
 function appliquerStatutsParametres() {
   const brut = lireParametreJson(PARAM_STATUTS, null);
   let liste = Array.isArray(brut) ? brut.filter(s => s && typeof s.nom === "string" && s.nom.trim()).map(s => ({
-    nom: s.nom.trim(), fond: hexSur6(s.fond, "#f3f4f6"), texte: hexSur6(s.texte, "#374151"), actif: !!s.actif, description: String(s.description || "") })) : [];
+    nom: normaliserStatut(s.nom.trim()), fond: hexSur6(s.fond, "#f3f4f6"), texte: hexSur6(s.texte, "#374151"), actif: !!s.actif, description: String(s.description || "") })) : [];
   const vus = new Set(); liste = liste.filter(s => !vus.has(s.nom) && vus.add(s.nom));
   STATUTS_DEFAUT.forEach(d => { if (!liste.some(s => s.nom === d.nom)) liste.push(Object.assign({}, d)); }); // un statut système ne peut pas disparaître
   if (!Array.isArray(brut)) liste = STATUTS_DEFAUT.map(d => Object.assign({}, d));
@@ -9885,6 +9889,21 @@ function appliquerStatutsParametres() {
   }
 }
 
+// v0.196 : renomme dans les données les anciens statuts (Contacter, Qualifier, Clôturer) ; fait une fois par session, par un admin.
+let migrationAnciensStatutsLancee = false;
+async function migrerAnciensStatutsSiAdmin() {
+  if (migrationAnciensStatutsLancee || !estAdmin() || !lignesEmergence.length) return;
+  const actions = lignesEmergence.filter(l => typeof l.Statut === "string" && normaliserStatut(l.Statut) !== l.Statut && Object.prototype.hasOwnProperty.call({ "Contacter": 1, "Qualifier": 1, "Clôturer": 1 }, l.Statut))
+    .map(l => ["UpdateRecord", TABLE_PRINCIPALE, l.id, { Statut: normaliserStatut(l.Statut) }]);
+  migrationAnciensStatutsLancee = true;
+  if (!actions.length) return;
+  try {
+    await appliquerActions(actions);
+    console.log("Statuts renommés dans les données (Contacté / Qualifié / Clôturé) :", actions.length, "demande(s)");
+    await rechargerEmergenceEtRafraichir(typeof ligneSelectionneeId !== "undefined" ? ligneSelectionneeId : null);
+    try { afficherActivite(); } catch (e) { /* onglet absent */ }
+  } catch (err) { console.error("Renommage des statuts impossible :", err); migrationAnciensStatutsLancee = false; }
+}
 let stEdition = [];
 function msgStatuts(t, erreur) { const m = document.getElementById("param-st-msg"); if (m) { m.textContent = t || ""; m.style.color = erreur ? "#b00020" : ""; } }
 function nbDemandesStatut(nom) { return lignesEmergence.filter(l => normaliserStatut(l.Statut) === nom).length; }
@@ -10967,7 +10986,7 @@ function messageTexteVersHtml(t) {
   }).join("");
 }
 // v0.184 : les demandes non clôturées passent avant les clôturées (propositions de lien et suggestions automatiques).
-function estDemandeFermee(l) { return !!l && ["Clôturer", "Duplicate"].includes(normaliserStatut(l.Statut)); }
+function estDemandeFermee(l) { return !!l && ["Clôturé", "Duplicate"].includes(normaliserStatut(l.Statut)); }
 function preferesOuvertes(liste) { const o = liste.filter(x => !estDemandeFermee(x)); return o.length ? o : liste; }
 function optionsDemandesDatalist() {
   return lignesEmergence.slice().sort((a, b) => (estDemandeFermee(a) - estDemandeFermee(b)) || String(a.Titre || "").localeCompare(String(b.Titre || ""), "fr"))
