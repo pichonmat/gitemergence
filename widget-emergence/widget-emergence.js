@@ -1,6 +1,6 @@
-// Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 193).
-const VERSION_WIDGET = "0.193";
+// Widget Emergence — v0.194
+// Numéro de release : <majeure>.<build> (0.194 = release majeure 0, build 194).
+const VERSION_WIDGET = "0.194";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
