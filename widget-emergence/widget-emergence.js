@@ -1,6 +1,6 @@
-// Widget Emergence — v0.200
-// Numéro de release : <majeure>.<build> (0.200 = release majeure 0, build 200).
-const VERSION_WIDGET = "0.200";
+// Widget Emergence — v0.201
+// Numéro de release : <majeure>.<build> (0.201 = release majeure 0, build 201).
+const VERSION_WIDGET = "0.201";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -2367,6 +2367,74 @@ function fermerPopupTypologie() {
   if (p) p.remove();
 }
 
+// --- Recherche au clavier dans les popups de listes + assistance IA pour les points de douleurs (v0.201) ---
+// Ajoute en tête du popup un champ de recherche : on tape quelques lettres, les choix se filtrent, Entrée coche le premier choix visible.
+function ajouterRecherchePopup(popup, conteneurChoix, placeholder) {
+  const champ = document.createElement("input");
+  champ.type = "text"; champ.className = "popup-recherche"; champ.autocomplete = "off";
+  champ.placeholder = placeholder || "Taper quelques lettres… (Entrée = choisir)";
+  popup.insertBefore(champ, popup.firstChild);
+  const libelles = () => [...conteneurChoix.querySelectorAll("label")];
+  const filtrer = () => {
+    const q = normaliserTexteRecherche(champ.value);
+    libelles().forEach(l => { l.style.display = !q || normaliserTexteRecherche(l.textContent).includes(q) ? "" : "none"; });
+  };
+  champ.addEventListener("input", filtrer);
+  champ.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const premier = libelles().find(l => l.style.display !== "none");
+    const cb = premier && premier.querySelector("input");
+    if (cb && !cb.checked) cb.click();
+    champ.value = ""; filtrer(); champ.focus();
+  });
+  setTimeout(() => champ.focus(), 0);
+  return champ;
+}
+function ajouterLibelleChoixPopup(popup, valeur, coche) {
+  const cont = popup.querySelector(".popup-choix");
+  const existant = [...cont.querySelectorAll("input")].find(i => i.value === valeur);
+  if (existant) { existant.checked = coche; return; }
+  const l = document.createElement("label");
+  l.innerHTML = "<input type='checkbox' name='typologie-popup' value=\"" + escapeHtml(valeur) + "\"" + (coche ? " checked" : "") + ">" + escapeHtml(valeur);
+  cont.appendChild(l);
+}
+async function suggererDouleursPourDemande(ligne, popup) {
+  const zone = popup.querySelector(".popup-ia-zone");
+  const btn = popup.querySelector(".popup-ia-btn");
+  if (!llmEstConfigure()) { zone.innerHTML = "<div class='popup-typologie-note'>Assistant IA non configuré (Paramètres → Assistant IA : URL et modèle).</div>"; return; }
+  btn.disabled = true;
+  zone.innerHTML = "<div class='popup-typologie-note'>🤖 Analyse de la demande…</div>";
+  try {
+    const existants = listeDefinie(LISTES_CONFIGURABLES.typo), courant = typologiesDeLigne(ligne);
+    const systeme = promptDouleursCourant() + "\n\nPOINTS DE DOULEUR EXISTANTS : " + (existants.length ? existants.map(v => "« " + v + " »").join(", ") : "(aucun)") + FORMAT_REPONSE_DOULEURS;
+    const utilisateur = texteDemandePourDouleurs(ligne) + (courant.length ? "\n\nPoints de douleur déjà retenus : " + courant.join(", ") + " (ne propose que des points complémentaires)." : "");
+    const rep = await appelerLlm([{ role: "system", content: systeme }, { role: "user", content: utilisateur }]);
+    const points = [...new Set(extraireJsonTableau(rep).flatMap(e => e && Array.isArray(e.points) ? e.points : []).map(p => String(p).trim()).filter(Boolean))].filter(p => !courant.includes(p));
+    zone.innerHTML = points.length
+      ? "<div style='font-size:0.85em;color:#777;margin-bottom:3px;'>🤖 Suggestions (cliquer pour retenir) :</div>" + points.map(p => {
+          const nouveau = !existants.includes(p);
+          return "<button type='button' class='popup-sugg" + (nouveau ? " popup-sugg-nouveau" : "") + "' data-p=\"" + escapeHtml(p) + "\" title=\"" + (nouveau ? (estAdmin() ? "Nouvelle valeur : sera ajoutée à la liste" : "Nouvelle valeur : seul un admin peut l'ajouter à la liste") : "Valeur existante") + "\">＋ " + escapeHtml(p) + (nouveau ? " <i>(nouveau)</i>" : "") + "</button>";
+        }).join(" ")
+      : "<div class='popup-typologie-note'>Aucune suggestion complémentaire.</div>";
+    zone.querySelectorAll(".popup-sugg").forEach(b => b.addEventListener("click", async () => {
+      const p = b.getAttribute("data-p");
+      try {
+        if (!existants.includes(p)) {
+          if (!estAdmin()) { alert("Seul un administrateur peut ajouter une nouvelle valeur à la liste des points de douleurs."); return; }
+          await ecrireParametreJson(PARAM_TYPOLOGIES, listeDefinie(LISTES_CONFIGURABLES.typo).concat([p]), LISTES_CONFIGURABLES.typo.descParam);
+        }
+        const actuelle = lignesEmergence.find(l => l.id === ligne.id) || ligne;
+        ajouterLibelleChoixPopup(popup, p, true);
+        b.remove();
+        await enregistrerTypologie(ligne.id, typologiesDeLigne(actuelle).concat([p]));
+      } catch (err) { alert("Erreur : " + err.message); }
+    }));
+  } catch (err) {
+    zone.innerHTML = "<div class='popup-typologie-note' style='color:#b00020;'>Assistance IA indisponible : " + escapeHtml(err.message) + "</div>";
+  } finally { btn.disabled = false; }
+}
+
 // Popup de choix de la typologie (cases à cocher si la colonne est une Choice List, sinon choix unique).
 function ouvrirPopupTypologie(ancre, ligneId) {
   fermerPopupTypologie();
@@ -2379,18 +2447,25 @@ function ouvrirPopupTypologie(ancre, ligneId) {
   const popup = document.createElement("div");
   popup.id = "popup-typologie";
   popup.className = "popup-typologie";
-  popup.innerHTML = choix.map(v =>
+  popup.innerHTML = "<div class='popup-choix'>" + choix.map(v =>
     "<label><input type='" + (multiple ? "checkbox" : "radio") + "' name='typologie-popup' value=\"" + escapeHtml(v) + "\"" +
     (selection.includes(v) ? " checked" : "") + ">" + escapeHtml(v) + "</label>").join("") +
     (multiple ? "" : "<label><input type='radio' name='typologie-popup' value=''>—</label>" +
-      "<div class='popup-typologie-note'>Colonne à valeur unique : passez-la en « Choice List » dans Grist pour cumuler plusieurs typologies.</div>");
+      "<div class='popup-typologie-note'>Colonne à valeur unique : passez-la en « Choice List » dans Grist pour cumuler plusieurs typologies.</div>") + "</div>" +
+    "<div class='popup-ia-zone'></div>";
+  ajouterRecherchePopup(popup, popup.querySelector(".popup-choix"), "Rechercher un point de douleur…");
+  const btnIa = document.createElement("button");
+  btnIa.type = "button"; btnIa.className = "popup-ia-btn btn-secondaire"; btnIa.textContent = "🤖 Suggérer"; btnIa.title = "Demander à l'assistant IA des points de douleurs pour cette demande";
+  btnIa.addEventListener("click", () => suggererDouleursPourDemande(lignesEmergence.find(l => l.id === ligneId) || ligne, popup));
+  popup.querySelector(".popup-recherche").insertAdjacentElement("afterend", btnIa);
   document.body.appendChild(popup);
   const r = ancre.getBoundingClientRect();
   const largeur = popup.offsetWidth, hauteur = popup.offsetHeight;
   popup.style.left = Math.max(4, Math.min(r.left, window.innerWidth - largeur - 8)) + "px";
   const dessous = r.bottom + 4;
   popup.style.top = (dessous + hauteur > window.innerHeight - 8 ? Math.max(4, r.top - hauteur - 4) : dessous) + "px";
-  popup.addEventListener("change", async () => {
+  popup.addEventListener("change", async (ev) => {
+    if (ev.target.classList && ev.target.classList.contains("popup-recherche")) return;
     const cochees = [...popup.querySelectorAll("input:checked")].map(i => i.value).filter(Boolean);
     selection = cochees;
     if (!multiple) fermerPopupTypologie();
@@ -9459,12 +9534,14 @@ function ouvrirPopupListe(def, ancre, ligneId) {
   popup.innerHTML = choix.length
     ? choix.map(v => "<label><input type='checkbox' value=\"" + escapeHtml(v) + "\"" + (selection.includes(v) ? " checked" : "") + ">" + escapeHtml(v) + "</label>").join("")
     : "<div class='popup-typologie-note'>Aucune valeur définie : ajoutez-en dans ⚙ Paramètres généraux → Listes.</div>";
+  { const cont = document.createElement("div"); cont.className = "popup-choix"; while (popup.firstChild) cont.appendChild(popup.firstChild); popup.appendChild(cont); ajouterRecherchePopup(popup, cont, "Rechercher " + def.article + " " + def.nom + "…"); }
   document.body.appendChild(popup);
   const r = ancre.getBoundingClientRect(), largeur = popup.offsetWidth, hauteur = popup.offsetHeight;
   popup.style.left = Math.max(4, Math.min(r.left, window.innerWidth - largeur - 8)) + "px";
   const dessous = r.bottom + 4;
   popup.style.top = (dessous + hauteur > window.innerHeight - 8 ? Math.max(4, r.top - hauteur - 4) : dessous) + "px";
-  popup.addEventListener("change", async () => {
+  popup.addEventListener("change", async (ev) => {
+    if (ev.target.classList && ev.target.classList.contains("popup-recherche")) return;
     selection = [...popup.querySelectorAll("input:checked")].map(i => i.value);
     await enregistrerValeursListe(def, ligneId, selection);
   });
