@@ -1,6 +1,6 @@
-// Widget Emergence — v0.206
-// Numéro de release : <majeure>.<build> (0.206 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.206";
+// Widget Emergence — v0.207
+// Numéro de release : <majeure>.<build> (0.207 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.207";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -6015,7 +6015,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.206) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.207) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
