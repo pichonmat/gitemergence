@@ -1,6 +1,6 @@
-// Widget Emergence — v0.207
-// Numéro de release : <majeure>.<build> (0.207 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.207";
+// Widget Emergence — v0.208
+// Numéro de release : <majeure>.<build> (0.208 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.208";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3754,13 +3754,13 @@ function afficherFicheComplete(ligne) {
           <span class="champ-label">Tag</span>
           ${tagChampHtml}
         </div>
-        <div class="champ-editable-inline champ-tag champ-os">
-          <span class="champ-label">Offres &amp; Services</span>
-          ${osChampHtml}
-        </div>
         <div class="champ-editable-inline champ-typologie">
           <span class="champ-label">Points de douleurs</span>
           ${typologieChampHtml}
+        </div>
+        <div class="champ-editable-inline champ-tag champ-os">
+          <span class="champ-label">Offres &amp; Services</span>
+          ${osChampHtml}
         </div>
       </div>
       <div class="bandeau-ligne bandeau-ligne-pp">
@@ -6015,7 +6015,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.207) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.208) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
