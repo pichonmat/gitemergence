@@ -1,6 +1,6 @@
-// Widget Emergence — v0.198
-// Numéro de release : <majeure>.<build> (0.198 = release majeure 0, build 198).
-const VERSION_WIDGET = "0.198";
+// Widget Emergence — v0.199
+// Numéro de release : <majeure>.<build> (0.199 = release majeure 0, build 199).
+const VERSION_WIDGET = "0.199";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -938,6 +938,7 @@ async function chargerTablesAnnexes() {
 
   await chargerMetaTypologie();
   await chargerParametres();
+  await chargerDouleurs();
 
   try {
     let rida = await grist.docApi.fetchTable(TABLE_RIDA);
@@ -1485,6 +1486,7 @@ function appliquerFiltres(lignes) {
     if (filtreStatutSelection.size > 0 && !filtreStatutSelection.has(l.Statut)) return false;
     if (filtrePrioriteSelection.size > 0 && !filtrePrioriteSelection.has(l.Priorite || "")) return false;
     if (filtreTypologieSelection.size > 0 && !typologiesDeLigne(l).some(t => filtreTypologieSelection.has(t))) return false;
+    if (filtreEtatDouleurSelection.size > 0 && !typologiesDeLigne(l).some(t => filtreEtatDouleurSelection.has(etatDouleur(l.id, t)))) return false;
     if (filtreTagSelection.size > 0 && !tagsDeLigne(l).some(t => filtreTagSelection.has(t))) return false;
     if (filtreOsSelection.size > 0 && !osDeLigne(l).some(t => filtreOsSelection.has(t))) return false;
     if (filtreOrganisationSelection.size > 0 && !filtreOrganisationSelection.has(l.Organisation)) return false;
@@ -1586,7 +1588,7 @@ function fermerPopupFiltreListeColonne() {
 function filtreListeColonneEstActif(champ) {
   if (champ === "statut") return filtreStatutSelection.size > 0;
   if (champ === "priorite") return filtrePrioriteSelection.size > 0;
-  if (champ === "typologie") return filtreTypologieSelection.size > 0;
+  if (champ === "typologie") return filtreTypologieSelection.size > 0 || filtreEtatDouleurSelection.size > 0;
   if (champ === "tag") return filtreTagSelection.size > 0;
   if (champ === "os") return filtreOsSelection.size > 0;
   if (champ === "organisation") return filtreOrganisationSelection.size > 0;
@@ -1610,7 +1612,7 @@ function mettreAJourIconesFiltreListe() {
 function effacerFiltreListeColonne(champ) {
   if (champ === "statut") filtreStatutSelection.clear();
   else if (champ === "priorite") filtrePrioriteSelection.clear();
-  else if (champ === "typologie") filtreTypologieSelection.clear();
+  else if (champ === "typologie") { filtreTypologieSelection.clear(); filtreEtatDouleurSelection.clear(); }
   else if (champ === "tag") filtreTagSelection.clear();
   else if (champ === "os") filtreOsSelection.clear();
   else if (champ === "organisation") filtreOrganisationSelection.clear();
@@ -1708,7 +1710,8 @@ function construireContenuPopupFiltreListeColonne(champ) {
     return valeurs.map(v =>
       "<label><input type='checkbox' class='case-filtre-liste-typologie' value=\"" + escapeHtml(v) + "\"" +
       (filtreTypologieSelection.has(v) ? " checked" : "") + ">" + escapeHtml(v) + "</label>"
-    ).join("");
+    ).join("") + "<div style='font-weight:700;margin:6px 0 2px;font-size:12px;'>Résolution</div>" + ETATS_DOULEUR.map(e =>
+      "<label><input type='checkbox' class='case-filtre-liste-etat-douleur' value=\"" + escapeHtml(e) + "\"" + (filtreEtatDouleurSelection.has(e) ? " checked" : "") + ">" + ICONE_ETAT_DOULEUR[e] + " " + escapeHtml(e) + "</label>").join("");
   }
   if (champ === "tag") {
     const valeurs = [...new Set([...listeTagsDefinis(), ...lignesEmergence.flatMap(l => tagsDeLigne(l))])].sort((a, b) => a.localeCompare(b));
@@ -1840,6 +1843,13 @@ function ouvrirPopupFiltreListeColonne(th, icone) {
       mettreAJourIconesFiltreListe();
     });
   });
+  popup.querySelectorAll(".case-filtre-liste-etat-douleur").forEach(cb => {
+    cb.addEventListener("change", () => {
+      if (cb.checked) filtreEtatDouleurSelection.add(cb.value); else filtreEtatDouleurSelection.delete(cb.value);
+      afficherListe();
+      mettreAJourIconesFiltreListe();
+    });
+  });
   popup.querySelectorAll(".case-filtre-liste-typologie").forEach(cb => {
     cb.addEventListener("change", () => {
       if (cb.checked) filtreTypologieSelection.add(cb.value);
@@ -1911,6 +1921,7 @@ document.getElementById("btn-reset-filtres").addEventListener("click", () => {
   filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
   filtrePrioriteSelection = new Set();
   filtreTypologieSelection = new Set();
+  filtreEtatDouleurSelection = new Set();
   filtreTagSelection = new Set();
   filtreOsSelection = new Set();
   filtreOrganisationSelection = new Set();
@@ -3569,15 +3580,15 @@ function afficherFicheComplete(ligne) {
   const typologiesLigne = typologiesDeLigne(ligne);
   const douleursIa = douleursIaDeLigne(ligne);
   let typologieChampHtml = "<span class='chips-conteneur chips-typologie'>" +
-    typologiesLigne.slice(0, MAX_PUCES_TYPOLOGIE).map(t => douleursIa.includes(t)
-      ? "<span class='chip chip-typologie chip-ia' title=\"Proposé par l'IA, à valider : " + escapeHtml(t) + "\"><span class='chip-texte'>🤖 " + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
+    (douleursDeplieesLigne.has(ligne.id) ? typologiesLigne : typologiesLigne.slice(0, MAX_PUCES_TYPOLOGIE)).map(t => douleursIa.includes(t)
+      ? "<span class='chip chip-typologie chip-ia' title=\"Proposé par l'IA, à valider : " + escapeHtml(t) + "\">" + pastilleEtatDouleur(ligne.id, t) + "<span class='chip-texte'>🤖 " + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
         "<button class='chip-valider-ia' type='button' data-typologie=\"" + escapeHtml(t) + "\" title='Valider ce point de douleur'>✓</button>" +
         "<button class='chip-retirer' type='button' data-typologie=\"" + escapeHtml(t) + "\" title='Refuser (retirer)'>×</button></span>"
-      : "<span class='chip chip-typologie' title=\"" + escapeHtml(t) + "\"><span class='chip-texte'>" + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
+      : "<span class='chip chip-typologie' title=\"" + escapeHtml(t) + "\">" + pastilleEtatDouleur(ligne.id, t) + "<span class='chip-texte'>" + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
       "<button class='chip-retirer' type='button' data-typologie=\"" + escapeHtml(t) + "\" title='Retirer'>×</button></span>").join("");
   if (typologiesLigne.length > MAX_PUCES_TYPOLOGIE) {
-    typologieChampHtml += "<span class='chip chip-typologie' title=\"" + escapeHtml(typologiesLigne.slice(MAX_PUCES_TYPOLOGIE).join(", ")) + "\"><span class='chip-texte'>+" +
-      (typologiesLigne.length - MAX_PUCES_TYPOLOGIE) + "</span></span>";
+    typologieChampHtml += "<span class='chip chip-typologie chip-plus-douleurs' style='cursor:pointer;' title=\"" + (douleursDeplieesLigne.has(ligne.id) ? "Replier" : escapeHtml(typologiesLigne.slice(MAX_PUCES_TYPOLOGIE).join(", ")) + " (cliquer pour déplier)") + "\"><span class='chip-texte'>" +
+      (douleursDeplieesLigne.has(ligne.id) ? "◂" : "+" + (typologiesLigne.length - MAX_PUCES_TYPOLOGIE)) + "</span></span>";
   }
   typologieChampHtml += "</span><button type='button' id='btn-typologie' class='btn-ajout-replie" + (typologiesLigne.length ? "" : " champ-vide") + "' title='Choisir les typologies'>" +
     (typologiesLigne.length ? "+" : "+ Point de douleur") + "</button><span class='msg-sauvegarde' id='msg-typologie'></span>";
@@ -3924,6 +3935,9 @@ function afficherFicheComplete(ligne) {
     enregistrerTypologie(ligne.id, typologiesDeLigne(ligne).filter(x => x !== t));
   }));
 
+  conteneur.querySelectorAll(".chip-etat-douleur").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); ouvrirPopupEtatDouleur(b, ligne, b.getAttribute("data-typologie")); }));
+  const plusDouleurs = conteneur.querySelector(".chip-plus-douleurs");
+  if (plusDouleurs) plusDouleurs.addEventListener("click", () => { if (douleursDeplieesLigne.has(ligne.id)) douleursDeplieesLigne.delete(ligne.id); else douleursDeplieesLigne.add(ligne.id); afficherFiche(ligne); });
   conteneur.querySelectorAll(".chip-valider-ia").forEach(b => b.addEventListener("click", () => validerDouleurIa(ligne, b.getAttribute("data-typologie"))));
 
   // --- Édition des Tags (liste gérée dans les paramètres, retrait par ×) ---
@@ -6326,6 +6340,7 @@ function afficherActivite() {
 
   rafraichirKanban();
   afficherDelaisActivite();
+  afficherResolutionDouleurs();
 }
 
 // Kanban des demandes : une colonne par statut (dans l'ordre de COULEURS_STATUT), une carte par
@@ -9499,6 +9514,10 @@ async function executerGestionListe(def, renoms, suppressions, ajouts) {
   const plan = planifierGestionListe(def, renoms, suppressions, ajouts);
   await ecrireParametreJson(def.param, plan.nouvelle, def.descParam);
   if (plan.actions.length) await grist.docApi.applyUserActions(plan.actions);
+  if (def.cle === "typo") {
+    const notes = actionsNotesDouleursPourGestion(renoms, suppressions);
+    if (notes.length) { await grist.docApi.applyUserActions(notes); await chargerDouleurs(); }
+  }
   if (def.cle === "typo" && typologieMeta) {
     // meilleur effort : garder aussi les choix de la colonne Grist alignés (sans bloquer si droits insuffisants)
     try {
@@ -9661,6 +9680,141 @@ function initialiserGestionnairesListes() {
   Object.values(LISTES_CONFIGURABLES).forEach(def => { brancherGestionnaireListe(def); gestionnaireListeAfficher(def); });
 }
 
+
+// ===================== Notes et état de résolution des points de douleurs (v0.199) =====================
+// Table Emergence_Douleurs (créée au premier enregistrement) : une ligne par couple demande + point de douleur.
+const TABLE_DOULEURS = "Emergence_Douleurs";
+const ETATS_DOULEUR = ["Non résolu", "Partiellement résolu", "Résolu"];
+const ICONE_ETAT_DOULEUR = { "Non résolu": "○", "Partiellement résolu": "◐", "Résolu": "✓" };
+const CLASSE_ETAT_DOULEUR = { "Non résolu": "etat-non", "Partiellement résolu": "etat-part", "Résolu": "etat-ok" };
+let douleursNotes = [];            // lignes de Emergence_Douleurs
+let tableDouleursDispo = false;
+const douleursDeplieesLigne = new Set(); // fiches dont la puce « +N » a été dépliée
+let filtreEtatDouleurSelection = new Set(); // filtre de la liste : états de résolution (vide = tous)
+
+async function chargerDouleurs() {
+  try {
+    douleursNotes = tableVersLignes(await grist.docApi.fetchTable(TABLE_DOULEURS));
+    tableDouleursDispo = true;
+  } catch (e) { douleursNotes = []; tableDouleursDispo = false; }
+}
+function noteDouleur(ligneId, point) { return douleursNotes.find(n => idDepuisRef(n.Demande) === ligneId && n.Point === point) || null; }
+function etatDouleur(ligneId, point) { const n = noteDouleur(ligneId, point); return n && ETATS_DOULEUR.includes(n.Etat) ? n.Etat : "Non résolu"; }
+function formaterDateNoteDouleur(n) { return n && typeof n.Modifie_le === "number" ? formaterDate(n.Modifie_le) : ""; }
+function pastilleEtatDouleur(ligneId, point) {
+  const e = etatDouleur(ligneId, point), n = noteDouleur(ligneId, point);
+  const titre = e + (n && n.Note ? " — " + n.Note : "") + (n && n.Modifie_par ? " (" + n.Modifie_par + (formaterDateNoteDouleur(n) ? ", " + formaterDateNoteDouleur(n) : "") + ")" : "") + " · cliquer pour modifier";
+  return "<button type='button' class='chip-etat-douleur " + CLASSE_ETAT_DOULEUR[e] + "' data-typologie=\"" + escapeHtml(point) + "\" title=\"" + escapeHtml(titre) + "\">" + ICONE_ETAT_DOULEUR[e] + (n && n.Note ? "✎" : "") + "</button>";
+}
+function fermerPopupEtatDouleur() { document.querySelectorAll(".popup-etat-douleur").forEach(p => p.remove()); }
+function ouvrirPopupEtatDouleur(ancre, ligne, point) {
+  fermerPopupEtatDouleur(); fermerPopupListe(); fermerPopupTypologie();
+  const n = noteDouleur(ligne.id, point), etat = etatDouleur(ligne.id, point);
+  const popup = document.createElement("div");
+  popup.className = "popup-typologie popup-etat-douleur";
+  popup.innerHTML = "<div style='font-weight:700;margin-bottom:4px;'>" + escapeHtml(point) + "</div>" +
+    ETATS_DOULEUR.map(e => "<label style='display:block;'><input type='radio' name='etat-douleur' value=\"" + escapeHtml(e) + "\"" + (e === etat ? " checked" : "") + "> <span class='" + CLASSE_ETAT_DOULEUR[e] + "'>" + ICONE_ETAT_DOULEUR[e] + "</span> " + escapeHtml(e) + "</label>").join("") +
+    "<textarea class='note-douleur' rows='4' placeholder='Note (ex. résolu via l’offre N8N le 12/11…)' style='width:100%;box-sizing:border-box;margin-top:6px;'>" + escapeHtml(n && n.Note || "") + "</textarea>" +
+    (n && n.Modifie_par ? "<div style='font-size:0.8em;color:#777;'>Dernière modification : " + escapeHtml(n.Modifie_par) + (formaterDateNoteDouleur(n) ? ", " + escapeHtml(formaterDateNoteDouleur(n)) : "") + "</div>" : "") +
+    "<div style='margin-top:6px;text-align:right;'><button type='button' class='btn-secondaire annuler-douleur'>Annuler</button> <button type='button' class='btn-secondaire enregistrer-douleur'>💾 Enregistrer</button></div>" +
+    "<div class='msg-douleur' style='font-size:0.85em;color:#b00020;'></div>";
+  popup.style.width = "300px";
+  document.body.appendChild(popup);
+  const r = ancre.getBoundingClientRect(), hauteur = popup.offsetHeight;
+  popup.style.left = Math.max(4, Math.min(r.left, window.innerWidth - 310)) + "px";
+  const dessous = r.bottom + 4;
+  popup.style.top = (dessous + hauteur > window.innerHeight - 8 ? Math.max(4, r.top - hauteur - 4) : dessous) + "px";
+  popup.querySelector(".annuler-douleur").addEventListener("click", fermerPopupEtatDouleur);
+  popup.querySelector(".enregistrer-douleur").addEventListener("click", async () => {
+    const e = (popup.querySelector("input[name='etat-douleur']:checked") || {}).value || "Non résolu";
+    try { await enregistrerEtatDouleur(ligne, point, e, popup.querySelector(".note-douleur").value); fermerPopupEtatDouleur(); }
+    catch (err) { popup.querySelector(".msg-douleur").textContent = "Erreur : " + err.message; }
+  });
+  const fermer = (ev) => {
+    if (ev.type === "keydown" ? ev.key === "Escape" : !popup.contains(ev.target) && !ancre.contains(ev.target)) {
+      fermerPopupEtatDouleur();
+      document.removeEventListener("mousedown", fermer, true); document.removeEventListener("keydown", fermer, true);
+    }
+  };
+  setTimeout(() => { document.addEventListener("mousedown", fermer, true); document.addEventListener("keydown", fermer, true); }, 0);
+}
+async function enregistrerEtatDouleur(ligne, point, etat, note) {
+  note = String(note || "").trim();
+  const existant = noteDouleur(ligne.id, point);
+  const vide = etat === "Non résolu" && !note;
+  const actions = [];
+  if (!tableDouleursDispo) {
+    if (vide) return;
+    actions.push(["AddTable", TABLE_DOULEURS, [
+      { id: "Demande", type: "Ref:" + TABLE_PRINCIPALE, label: "Demande" }, { id: "Point", type: "Text", label: "Point de douleur" },
+      { id: "Etat", type: "Choice", label: "État", widgetOptions: JSON.stringify({ choices: ETATS_DOULEUR }) }, { id: "Note", type: "Text", label: "Note" },
+      { id: "Modifie_par", type: "Text", label: "Modifié par" }, { id: "Modifie_le", type: "Date", label: "Modifié le" }]]);
+  }
+  const valeurs = { Demande: ligne.id, Point: point, Etat: etat, Note: note, Modifie_par: emailUtilisateurConnecte || "", Modifie_le: Math.floor(Date.now() / 86400000) * 86400 };
+  if (existant) actions.push(vide ? ["RemoveRecord", TABLE_DOULEURS, existant.id] : ["UpdateRecord", TABLE_DOULEURS, existant.id, valeurs]);
+  else if (!vide) actions.push(["AddRecord", TABLE_DOULEURS, null, valeurs]);
+  if (!actions.length) return;
+  await grist.docApi.applyUserActions(actions);
+  await chargerDouleurs();
+  afficherFiche(ligne);
+  afficherListe();
+  try { afficherActivite(); } catch (e) { /* onglet absent */ }
+}
+// Gestion des listes : les notes suivent un renommage / une fusion, et disparaissent avec une valeur supprimée.
+function actionsNotesDouleursPourGestion(renoms, suppressions) {
+  if (!tableDouleursDispo) return [];
+  const actions = [], existe = new Set(douleursNotes.map(n => idDepuisRef(n.Demande) + "|" + n.Point));
+  douleursNotes.forEach(n => {
+    const d = idDepuisRef(n.Demande);
+    if (suppressions && suppressions.has(n.Point)) { actions.push(["RemoveRecord", TABLE_DOULEURS, n.id]); return; }
+    if (renoms && renoms.has(n.Point)) {
+      const cible = renoms.get(n.Point), cle = d + "|" + cible;
+      if (existe.has(cle)) actions.push(["RemoveRecord", TABLE_DOULEURS, n.id]); // fusion : la note de la valeur cible est conservée
+      else { actions.push(["UpdateRecord", TABLE_DOULEURS, n.id, { Point: cible }]); existe.add(cle); }
+    }
+  });
+  return actions;
+}
+
+// Reporting : taux de résolution des irritants (points de douleurs des demandes, hors doublons).
+function calculerResolutionDouleurs() {
+  const items = [];
+  lignesEmergence.forEach(l => {
+    if (normaliserStatut(l.Statut) === NOM_STATUT.duplicate) return;
+    typologiesDeLigne(l).forEach(p => { const n = noteDouleur(l.id, p); items.push({ ligne: l, point: p, etat: etatDouleur(l.id, p), note: n && n.Note || "" }); });
+  });
+  return items;
+}
+function afficherResolutionDouleurs() {
+  const zone = document.getElementById("douleurs-resolution");
+  if (!zone) return;
+  const items = calculerResolutionDouleurs(), total = items.length;
+  const nb = e => items.filter(i => i.etat === e).length;
+  const ok = nb("Résolu"), part = nb("Partiellement résolu"), non = nb("Non résolu");
+  const pct = (n) => total ? Math.round(100 * n / total) : 0;
+  const tot = document.getElementById("douleurs-resolution-total");
+  if (tot) tot.textContent = total ? "· " + total + " irritant" + (total > 1 ? "s" : "") + " (points de douleurs × demandes)" : "";
+  if (!total) { zone.innerHTML = "<div style='color:#777;'>Aucun point de douleur renseigné sur les demandes.</div>"; return; }
+  const seg = (n, cls) => n ? "<div class='dr-seg " + cls + "' style='flex:" + n + ";' title='" + n + "'>" + (pct(n) >= 8 ? pct(n) + " %" : "") + "</div>" : "";
+  let h = "<div class='dr-global'><div class='dr-taux'>" + pct(ok) + " %</div><div><b>résolus</b> (" + ok + " / " + total + ")" +
+    "<br><span style='color:#555;'>dont partiellement : " + part + " (" + pct(part) + " %) · non résolus : " + non + " (" + pct(non) + " %)</span></div></div>" +
+    "<div class='dr-barre'>" + seg(ok, "etat-ok-fond") + seg(part, "etat-part-fond") + seg(non, "etat-non-fond") + "</div>";
+  const parPoint = new Map();
+  items.forEach(i => { const o = parPoint.get(i.point) || { t: 0, ok: 0, part: 0, non: 0 }; o.t++; if (i.etat === "Résolu") o.ok++; else if (i.etat === "Partiellement résolu") o.part++; else o.non++; parPoint.set(i.point, o); });
+  h += "<details style='margin:8px 0;'><summary><b>Détail par point de douleur</b> (" + parPoint.size + ")</summary><table class='dl-table'><thead><tr><th>Point de douleur</th><th>Total</th><th>Résolus</th><th>Partiels</th><th>Non résolus</th><th>Taux</th></tr></thead><tbody>" +
+    [...parPoint.entries()].sort((a, b) => b[1].t - a[1].t).map(([p, o]) => "<tr><td>" + escapeHtml(p) + "</td><td>" + o.t + "</td><td>" + o.ok + "</td><td>" + o.part + "</td><td>" + o.non + "</td><td>" + Math.round(100 * o.ok / o.t) + " %</td></tr>").join("") + "</tbody></table></details>";
+  const ouverts = items.filter(i => i.etat !== "Résolu").sort((a, b) => (a.etat === b.etat ? a.ligne.id - b.ligne.id : a.etat === "Non résolu" ? -1 : 1));
+  h += "<details open><summary><b>Irritants non ou partiellement résolus</b> (" + ouverts.length + ")</summary><div class='param-liste-scroll' style='max-height:320px;'><table class='dl-table'><thead><tr><th>Demande</th><th>Statut</th><th>Point de douleur</th><th>État</th><th>Note</th></tr></thead><tbody>" +
+    ouverts.map(i => "<tr><td><a href='#' data-aller-demande-dr='" + i.ligne.id + "'>" + escapeHtml(refDemande(i.ligne.id) + " — " + tronquerTexte(i.ligne.Titre || "", 50)) + "</a></td><td>" + badgeStatut(i.ligne.Statut) + "</td><td>" + escapeHtml(i.point) +
+      "</td><td><span class='" + CLASSE_ETAT_DOULEUR[i.etat] + "'>" + ICONE_ETAT_DOULEUR[i.etat] + "</span> " + escapeHtml(i.etat) + "</td><td>" + escapeHtml(i.note) + "</td></tr>").join("") + "</tbody></table></div></details>";
+  zone.innerHTML = h;
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest("[data-aller-demande-dr]");
+  if (!a) return;
+  e.preventDefault();
+  basculerVue("demandes"); selectionnerLigne(Number(a.getAttribute("data-aller-demande-dr")));
+});
 
 // ===================== Analyse IA des points de douleurs (v0.189) =====================
 // Paramètres → « Analyse IA » : le LLM lit les demandes et propose des points de douleurs. Le prompt est un paramètre

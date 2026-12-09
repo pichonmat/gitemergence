@@ -175,3 +175,8 @@ Aucune colonne ajoutée. Le widget lit en option `Gains_esperes`, `Moyens_engage
 
 
 v0.186 : statut `Duplicate` (masqué par défaut) et colonne optionnelle `Duplicate_de` (`Ref:Emergence`, créée par le widget au premier marquage) sur `Emergence` : demande d'origine d'un duplicate.
+
+
+## Table `Emergence_Douleurs` (v0.199)
+
+Créée par le widget au premier enregistrement d'une note. Une ligne par couple demande + point de douleur : `Demande` (Ref:Emergence), `Point` (Text, valeur de `Typologie_de_la_demande`), `Etat` (Choice : Non résolu, Partiellement résolu, Résolu), `Note` (Text), `Modifie_par` (Text), `Modifie_le` (Date). Absence de ligne = non résolu. Renommer / fusionner / supprimer un point dans Paramètres → Listes met à jour ces lignes. La colonne `Emergence.Points_douleurs_IA` (ChoiceList, v0.190) liste les points ajoutés par l'IA et pas encore validés.
