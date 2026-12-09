@@ -1,6 +1,6 @@
-// Widget Emergence — v0.201
-// Numéro de release : <majeure>.<build> (0.201 = release majeure 0, build 201).
-const VERSION_WIDGET = "0.201";
+// Widget Emergence — v0.202
+// Numéro de release : <majeure>.<build> (0.202 = release majeure 0, build 202).
+const VERSION_WIDGET = "0.202";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -386,14 +386,17 @@ function appliquerPorteurParDefaut(actions) {
 
 // --- Journal des changements d'état (v0.166) ---
 // Chaque changement de Statut d'une demande ajoute une ligne RIDA « Changement d'état : XXX → YYY » (type I, datée
-// d'aujourd'hui, non modifiable mais supprimable depuis le widget). Toujours actif, quel que soit le réglage du
-// journal des modifications. Le Reporting « Cette semaine » s'appuie sur ces lignes pour afficher les mouvements.
+// d'aujourd'hui, non modifiable mais supprimable depuis le widget). v0.202 : uniquement si l'option « journal automatique »
+// est cochée dans les Paramètres (comme la ligne « Création » et le journal des modifications). Le Reporting « Cette semaine »
+// s'appuie sur ces lignes pour afficher les mouvements.
+let journalEtatSuspendu = false; // renommages en lot de statuts (Paramètres) : jamais journalisés
 const REGEX_CHANGEMENT_ETAT = /^Changement d'état : (.+) → (.+)$/;
 function estLigneChangementEtat(r) {
   return !!r && REGEX_CHANGEMENT_ETAT.test(String(r.Description || ""));
 }
 function actionsChangementEtat(actions) {
   const extras = [];
+  if (!journalModificationsActif || journalEtatSuspendu) return extras;
   const aujourdhui = aujourdHuiEpoch();
   const dernierStatut = new Map(); // plusieurs écritures sur la même demande dans un même lot
   actions.forEach(a => {
@@ -5005,8 +5008,8 @@ document.getElementById("btn-creer-demande").addEventListener("click", async () 
     if (Array.isArray(nouvelId)) nouvelId = nouvelId[0];
     if (typeof nouvelId !== "number") nouvelId = null;
 
-    // Ligne RIDA "Information" automatique à la création de la demande, datée d'aujourd'hui.
-    if (nouvelId) {
+    // Ligne RIDA "Information" automatique à la création de la demande, datée d'aujourd'hui (seulement si le journal automatique est coché dans les Paramètres).
+    if (nouvelId && journalModificationsActif) {
       await appliquerActions([
         ["AddRecord", TABLE_RIDA, null, {
           ID2: nouvelId,
@@ -6350,7 +6353,8 @@ function construireParcoursStatuts(statuts, comptages) {
   ];
   // bloc « Accompagnement et adoption » (derrière les traits : dessiné avant)
   g += "<rect x='622' y='26' width='296' height='79' rx='10' fill='#f0fbf3' stroke='#4ab36a' stroke-width='1' stroke-dasharray='4 3'/>" +
-    t(631, 40, "Accompagnement et adoption", { a: "start", fs: 11, b: 1, i: 1, c: VERT }) + pill(806, 40, n[NOM_STATUT.accompagnement] || 0, "#d4f0dc");
+    t(631, 40, "Accompagnement et adoption", { a: "start", fs: 11, b: 1, i: 1, c: VERT }) + pill(806, 40, n[NOM_STATUT.accompagnement] || 0, "#d4f0dc") +
+    t(848, 40, "dont " + NOM_STATUT.support, { a: "start", fs: 9.5, i: 1, c: coul(NOM_STATUT.support).texte }) + pill(905, 40, n[NOM_STATUT.support] || 0, coul(NOM_STATUT.support).fond);
   sorties.forEach(s => { g += chemin(s.d, s.c, 5); });
   // jalons (losanges)
   [[XN, "Entrée", "soumission"], [XG, "Go/NoGo", "Go/NoGo SDID"], [XQ, "1er atelier", "atelier RIDA"]].forEach(([x, titre, sous]) => {
@@ -9875,12 +9879,14 @@ function afficherResolutionDouleurs() {
   const nb = e => items.filter(i => i.etat === e).length;
   const ok = nb("Résolu"), part = nb("Partiellement résolu"), non = nb("Non résolu");
   const pct = (n) => total ? Math.round(100 * n / total) : 0;
-  const tot = document.getElementById("douleurs-resolution-total");
-  if (tot) tot.textContent = total ? "· " + total + " irritant" + (total > 1 ? "s" : "") + " sur " + new Set(items.map(i => i.ligne.id)).size + " demande(s)" : "";
   const retenus = statutsDouleursRetenus();
+  const nbParStatut = new Map(); lignesEmergence.forEach(l => { const s = normaliserStatut(l.Statut); nbParStatut.set(s, (nbParStatut.get(s) || 0) + 1); });
+  const nbDemandesStatuts = lignesEmergence.filter(l => retenus.has(normaliserStatut(l.Statut))).length;
   const barreStatuts = "<div class='dr-statuts'><span style='color:#555;'>Statuts pris en compte :</span> " + STATUTS.map(s =>
-    "<label class='dr-statut'><input type='checkbox' class='dr-statut-cb' value=\"" + escapeHtml(s.nom) + "\"" + (retenus.has(s.nom) ? " checked" : "") + "> " + badgeStatut(s.nom) + "</label>").join(" ") +
+    "<label class='dr-statut'><input type='checkbox' class='dr-statut-cb' value=\"" + escapeHtml(s.nom) + "\"" + (retenus.has(s.nom) ? " checked" : "") + "> " + badgeStatut(s.nom) + " <span class='dr-nb' title='Demandes dans ce statut (même chiffre que le plan de métro)'>" + (nbParStatut.get(s.nom) || 0) + "</span></label>").join(" ") +
     " <button type='button' class='btn-secondaire dr-statuts-defaut' title='Tous sauf Nouveau, Clôturé et Duplicate'>Par défaut</button></div>";
+  const tot = document.getElementById("douleurs-resolution-total");
+  if (tot) tot.textContent = "· " + total + " irritant" + (total > 1 ? "s" : "") + " sur " + new Set(items.map(i => i.ligne.id)).size + " demande(s) ayant des points de douleurs, parmi " + nbDemandesStatuts + " demande(s) dans les statuts cochés";
   if (!total) { zone.innerHTML = barreStatuts + "<div style='color:#777;'>Aucun point de douleur dans les demandes des statuts sélectionnés.</div>"; return; }
   const seg = (n, cls) => n ? "<div class='dr-seg " + cls + "' style='flex:" + n + ";' title='" + n + "'>" + (pct(n) >= 8 ? pct(n) + " %" : "") + "</div>" : "";
   let h = barreStatuts + "<div class='dr-global'><div class='dr-taux'>" + pct(ok) + " %</div><div><b>résolus</b> (" + ok + " / " + total + ")" +
@@ -10184,7 +10190,8 @@ async function migrerAnciensStatutsSiAdmin() {
   migrationAnciensStatutsLancee = true;
   if (!actions.length) return;
   try {
-    await appliquerActions(actions);
+    journalEtatSuspendu = true;
+    try { await appliquerActions(actions); } finally { journalEtatSuspendu = false; }
     console.log("Statuts renommés dans les données (Contacté / Qualifié / Clôturé) :", actions.length, "demande(s)");
     try { console.log(await synchroniserChoixStatutGrist()); } catch (e) { console.warn("Choix de la colonne Statut non synchronisés :", e); }
     await rechargerEmergenceEtRafraichir(typeof ligneSelectionneeId !== "undefined" ? ligneSelectionneeId : null);
@@ -10237,7 +10244,7 @@ async function enregistrerStatuts() {
     await ecrireParametreJson(PARAM_STATUTS, liste, "Liste des statuts des demandes (nom, couleurs, actif par défaut, description) (JSON)");
     const actions = [];
     renommes.forEach(s => lignesEmergence.filter(l => normaliserStatut(l.Statut) === s.orig).forEach(l => actions.push(["UpdateRecord", TABLE_PRINCIPALE, l.id, { Statut: s.nom.trim() }])));
-    if (actions.length) await appliquerActions(actions);
+    if (actions.length) { journalEtatSuspendu = true; try { await appliquerActions(actions); } finally { journalEtatSuspendu = false; } }
     appliquerStatutsParametres();
     await rechargerEmergenceEtRafraichir(typeof ligneSelectionneeId !== "undefined" ? ligneSelectionneeId : null);
     try { afficherActivite(); } catch (e) { /* onglet absent */ }
