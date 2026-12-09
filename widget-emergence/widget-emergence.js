@@ -1,6 +1,6 @@
-// Widget Emergence — v0.204
-// Numéro de release : <majeure>.<build> (0.204 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.204";
+// Widget Emergence — v0.205
+// Numéro de release : <majeure>.<build> (0.205 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.205";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -6012,7 +6012,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.204) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.205) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -6020,6 +6020,7 @@ document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forE
 const CARTO_LARGEUR_CARTE = 168, CARTO_HAUTEUR_CARTE = 56, CARTO_ENTETE = 22, CARTO_PAD = 4, CARTO_ECART = 4, CARTO_GOUTTIERE = 6;
 let cartoGroupe = "statut";
 let cartoTexte = "";
+let cartoModifDebut = "", cartoModifFin = ""; // filtre sur la date de dernière modification (AAAA-MM-JJ)
 let cartoStatuts = null; // Set des statuts affichés (défaut : statuts actifs par défaut)
 const CARTO_SANS = new Set(["Sans porteur", "Sans organisation", "Sans demandeur", "Sans priorité", "Sans point de douleur", "Sans offre", "Sans tag", "—"]);
 const CARTO_GROUPES = {
@@ -6040,7 +6041,15 @@ function cartoLignesFiltrees() {
   const statuts = cartoStatutsAffiches();
   const mots = normaliserTexteRecherche(cartoTexte).split(/\s+/).filter(Boolean);
   const textes = mots.length ? indexRechercheGlobaleAJour() : null;
-  return lignesEmergence.filter(l => statuts.has(normaliserStatut(l.Statut)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
+  const t0 = cartoModifDebut ? Date.parse(cartoModifDebut + "T00:00:00Z") / 1000 : null;
+  const t1 = cartoModifFin ? Date.parse(cartoModifFin + "T00:00:00Z") / 1000 + 86400 : null; // fin incluse
+  const dansIntervalle = (l) => {
+    if (t0 === null && t1 === null) return true;
+    const t = l[COLONNE_DATE_MODIF_EMERGENCE];
+    if (typeof t !== "number" || !t) return false;
+    return (t0 === null || t >= t0) && (t1 === null || t < t1);
+  };
+  return lignesEmergence.filter(l => statuts.has(normaliserStatut(l.Statut)) && dansIntervalle(l) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
 // Formes possibles d'une boîte de n cartes : c colonnes × r rangées (tailles extérieures en pixels, gouttière comprise).
 function cartoFormes(n, W) {
@@ -6190,6 +6199,10 @@ function initialiserCartographie() {
   sel.addEventListener("change", () => { cartoGroupe = sel.value; afficherCartographie(); });
   const rech = document.getElementById("carto-recherche");
   rech.addEventListener("input", () => { cartoTexte = rech.value; afficherCartographie(); });
+  const dDeb = document.getElementById("carto-modif-debut"), dFin = document.getElementById("carto-modif-fin");
+  const majDates = () => { cartoModifDebut = dDeb.value; cartoModifFin = dFin.value; afficherCartographie(); };
+  dDeb.addEventListener("change", majDates); dFin.addEventListener("change", majDates);
+  document.getElementById("carto-modif-raz").addEventListener("click", () => { dDeb.value = ""; dFin.value = ""; majDates(); });
   const zone = document.getElementById("carto-zone");
   const nettoyer = () => zone.querySelectorAll(".carto-glisse, .carto-cible").forEach(x => x.classList.remove("carto-glisse", "carto-cible"));
   zone.addEventListener("dragstart", (e) => {
