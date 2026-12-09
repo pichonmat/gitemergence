@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 192).
-const VERSION_WIDGET = "0.192";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 193).
+const VERSION_WIDGET = "0.193";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -6180,6 +6180,28 @@ function construireGraphiqueBarresEmpileesSemaines(categories, semaines, faites,
 // → sorties a à e (adoption, produit sur étagère, transfert SDID, hors SDID, développement) ou f (Clôturer, retour au BRM).
 // Les nombres affichés sont ceux des statuts : Nouveau, Contacter, Qualifier, Accompagnement (total du bloc « Accompagnement et adoption »),
 // En cours de transfert et Clôturer. Coordonnées en pixels de la maquette (viewBox 1040 x 470).
+// Sous-titre de la branche « Transfert » : nombre de demandes en transfert par offre/service, ex. « N8N (2), MirAI (1) ».
+function sousTitreTransferts(defaut) {
+  try {
+    const def = LISTES_CONFIGURABLES.os, m = new Map();
+    let sans = 0;
+    lignesEmergence.filter(l => normaliserStatut(l.Statut) === "En cours de transfert").forEach(l => {
+      const v = valeursListeLigne(def, l);
+      if (!v.length) sans++; else v.forEach(x => m.set(x, (m.get(x) || 0) + 1));
+    });
+    const items = [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr")).map(([v, k]) => v + " (" + k + ")");
+    if (sans) items.push("non précisé (" + sans + ")");
+    return items.length ? items.join(", ") : defaut;
+  } catch (e) { return defaut; }
+}
+function decouperSousTitre(txt, max) {
+  const lignes = []; let cur = "";
+  String(txt).split(", ").forEach(p => {
+    if (cur && (cur + ", " + p).length > max) { lignes.push(cur + ","); cur = p; } else cur = cur ? cur + ", " + p : p;
+  });
+  if (cur) lignes.push(cur);
+  return lignes;
+}
 function construireParcoursStatuts(statuts, comptages) {
   const n = {}; statuts.forEach((st, i) => { n[st] = comptages[i] || 0; });
   const coul = st => COULEURS_STATUT[st] || { fond: "#eee", texte: "#444" };
@@ -6218,6 +6240,18 @@ function construireParcoursStatuts(statuts, comptages) {
   g += t(368, 356, "Sortie possible à chaque étape", { fs: 9.5, i: 1, c: "#666b78" });
   // ligne principale
   g += ligne(275, Y, XQ, Y, OR, 7);
+  // sorties a à e
+  const sorties = [
+    { l: "a", y: 77, c: VERT, d: "M517 176 C 560 150, 560 77, 605 77 L 711 77", titre: "Adoption des produits IA", sous: "portail MirAI : iAssistant, chat, RAG…" },
+    { l: "b", y: 128, c: TEAL, d: "M518 178 C 560 160, 565 128, 605 128 L 711 128", titre: "Accompagnement produit sur étagère", sous: "N8N, Grist, plugin, MirAI API…" },
+    { l: "c", y: 180, c: VIO, d: "M522 180 L 711 180", titre: "Transfert vers une offre ou un service SDID", sous: sousTitreTransferts("N8N, MirAI, MirAI API, RAG…") },
+    { l: "d", y: 231, c: NOIR, d: "M524 184 C 565 200, 565 231, 605 231 L 711 231", titre: "Services hors SDID", sous: "iAssistant, Albert…" },
+    { l: "e", y: 285, c: BLEU, d: "M524 187 C 560 220, 560 285, 605 285 L 711 285", titre: "Développement", sous: "solution sur mesure ou évolution d'un produit" }
+  ];
+  // bloc « Accompagnement et adoption » (derrière les traits : dessiné avant)
+  g += "<rect x='622' y='26' width='296' height='79' rx='10' fill='#f0fbf3' stroke='#4ab36a' stroke-width='1' stroke-dasharray='4 3'/>" +
+    t(631, 40, "Accompagnement et adoption", { a: "start", fs: 11, b: 1, i: 1, c: VERT }) + pill(806, 40, n["Accompagnement"] || 0, "#d4f0dc");
+  sorties.forEach(s => { g += chemin(s.d, s.c, 5); });
   // jalons (losanges)
   [[XN, "Entrée", "soumission"], [XG, "Go/NoGo", "Go/NoGo SDID"], [XQ, "1er atelier", "atelier RIDA"]].forEach(([x, titre, sous]) => {
     g += ligne(x, 130, x, 166, GRY, 1.2) + "<rect x='" + (x - 8) + "' y='109' width='16' height='16' fill='" + INDIGO + "' transform='rotate(45 " + x + " 117)'/>" +
@@ -6229,21 +6263,10 @@ function construireParcoursStatuts(statuts, comptages) {
   g += rond(XC, Y, 11, cC.texte, 4) + t(XC, 205, "Contacter", { fs: 10.5, b: 1, c: cC.texte }) + pill(XC, 227, n["Contacter"] || 0, cC.fond);
   g += "<circle cx='" + XG + "' cy='" + Y + "' r='6.5' fill='" + INDIGO + "'/>" + t(XG, 205, "Comité", { fs: 10.5, b: 1, c: INDIGO }) + t(XG, 218, "Émergence", { fs: 10.5, b: 1, c: INDIGO });
   g += rond(XQ, Y, 11, cQ.texte, 4) + t(XQ - 14, 205, "Qualifier", { fs: 10.5, b: 1, c: cQ.texte }) + pill(XQ, 227, n["Qualifier"] || 0, cQ.fond);
-  // sorties a à e
-  const sorties = [
-    { l: "a", y: 77, c: VERT, d: "M517 176 C 560 150, 560 77, 605 77 L 711 77", titre: "Adoption des produits IA", sous: "portail MirAI : iAssistant, chat, RAG…" },
-    { l: "b", y: 128, c: TEAL, d: "M518 178 C 560 160, 565 128, 605 128 L 711 128", titre: "Accompagnement produit sur étagère", sous: "N8N, Grist, plugin, MirAI API…" },
-    { l: "c", y: 180, c: VIO, d: "M522 180 L 711 180", titre: "Transfert vers une offre ou un service SDID", sous: "N8N, MirAI, MirAI API, RAG…" },
-    { l: "d", y: 231, c: NOIR, d: "M524 184 C 565 200, 565 231, 605 231 L 711 231", titre: "Services hors SDID", sous: "iAssistant, Albert…" },
-    { l: "e", y: 285, c: BLEU, d: "M524 187 C 560 220, 560 285, 605 285 L 711 285", titre: "Développement", sous: "solution sur mesure ou évolution d'un produit" }
-  ];
-  // bloc « Accompagnement et adoption »
-  g += "<rect x='622' y='26' width='296' height='79' rx='10' fill='#f0fbf3' stroke='#4ab36a' stroke-width='1' stroke-dasharray='4 3'/>" +
-    t(631, 40, "Accompagnement et adoption", { a: "start", fs: 11, b: 1, i: 1, c: VERT }) + pill(806, 40, n["Accompagnement"] || 0, "#d4f0dc");
   sorties.forEach(s => {
-    g += chemin(s.d, s.c, 5) + rond(605, s.y, 7, s.c, 0, s.c) + t(605, s.y, s.l, { fs: 8.5, b: 1, c: "#fff" });
+    g += rond(605, s.y, 7, s.c, 0, s.c) + t(605, s.y, s.l, { fs: 8.5, b: 1, c: "#fff" });
     g += rond(722, s.y, 11, s.c, 4) + "<circle cx='722' cy='" + s.y + "' r='" + (s.l === "e" || s.l === "d" ? 4.5 : 0) + "' fill='" + s.c + "'/>";
-    g += t(741, s.y - 6, s.titre, { a: "start", fs: 11, b: 1, c: s.c }) + t(741, s.y + 8, s.sous, { a: "start", fs: 8.5, c: "#666b78" });
+    g += t(741, s.y - 6, s.titre, { a: "start", fs: 11, b: 1, c: s.c }) + decouperSousTitre(s.sous, 58).slice(0, 3).map((ln, k) => t(741, s.y + 8 + k * 11, ln, { a: "start", fs: 8.5, c: "#666b78" })).join("");
   });
   g += rond(659, 285, 7, BLEU, 3.5) + t(659, 268, "MVP", { fs: 8.5, b: 1, c: BLEU });
   g += pill(1012, 177, n["En cours de transfert"] || 0, coul("En cours de transfert").fond);
