@@ -3,12 +3,18 @@
   <h1>Points de douleurs → Offres &amp; Services <span id="version" class="version"></span></h1>
   <p class="intro">
     Déplace certaines valeurs du champ « Points de douleurs » (colonne <b>Typologie_de_la_demande</b>) vers le champ « Offres &amp; Services »
-    (colonne <b>Offres_Services</b>) sur toutes les demandes. Coche les valeurs à migrer et indique l'offre cible (une liste d'offres existantes est proposée,
-    tu peux aussi saisir une nouvelle offre). Rien n'est écrit tant que tu n'as pas cliqué sur « Migrer » ; tout est écrit en <b>une seule action</b> (tout réussit ou tout échoue)
+    (colonne <b>Offres_Services</b>) sur toutes les demandes. <b>Rien n'est coché par défaut</b> : coche uniquement les valeurs qui sont réellement des offres, et indique l'offre cible (offres existantes proposées ; tu peux saisir directement un nouveau nom dans la colonne cible, ou créer une offre avec « + Créer »). Les valeurs non cochées ne sont pas touchées. Rien n'est écrit tant que tu n'as pas cliqué sur « Migrer » ; tout est écrit en <b>une seule action</b> (tout réussit ou tout échoue)
     après téléchargement d'une sauvegarde CSV. <b>Fais une copie du document avant.</b>
   </p>
   <div id="statut-chargement" class="statut">Lecture des données...</div>
   <div id="zone" style="display:none;">
+    <div class="options" style="flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px;">
+      <b>Créer une offre :</b>
+      <input type="text" id="nouvelle-offre" list="liste-offres" placeholder="Nom de la nouvelle offre ou du nouveau service" style="min-width:300px;">
+      <button id="btn-creer-offre" type="button" class="btn-secondaire">+ Créer</button>
+      <button id="btn-tout-decocher" type="button" class="btn-secondaire" style="margin-left:auto;">Tout décocher</button>
+      <span id="liste-creees" class="info-ok"></span>
+    </div>
     <table class="tableau">
       <thead><tr><th>Migrer</th><th>Valeur actuelle (Points de douleurs)</th><th>Demandes</th><th>Offre cible (Offres &amp; Services)</th><th>Info</th></tr></thead>
       <tbody id="corps"></tbody>

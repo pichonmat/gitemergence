@@ -13,6 +13,7 @@ el("version").textContent = "v" + VERSION;
 
 let lignes = [], params = {}, valeursDouleur = [], offresExistantes = [];
 let douleurEnListe = false, osEnListe = false;
+let offresCreees = []; // offres créées dans cet outil (ajoutées à la liste proposée au moment de la migration)
 
 function valeurs(v) { // Choice / ChoiceList / vide -> tableau de textes
   if (v === null || v === undefined || v === "") return [];
@@ -34,12 +35,23 @@ function paramListe(cle) {
 function suggestion(v) {
   const n = norm(v);
   const egale = offresExistantes.find(o => norm(o) === n);
-  if (egale) return { cible: egale, coche: true, info: "= offre existante" };
+  if (egale) return { cible: egale, coche: false, info: "= offre existante (à cocher si c'est bien une offre)" };
   const contenues = offresExistantes.filter(o => contientMots(n, norm(o))).sort((a, b) => norm(b).length - norm(a).length);
   if (contenues.length) return { cible: contenues[0], coche: false, info: "contient « " + contenues[0] + " » (à confirmer)" };
   return { cible: v, coche: false, info: "" };
 }
 
+function toutesOffres() { return unique(offresExistantes.concat(offresCreees)); }
+function majDatalist() { el("liste-offres").innerHTML = toutesOffres().map(o => "<option value=\"" + esc(o) + "\"></option>").join(""); }
+function majInfosCibles() { // « nouvelle offre » quand la cible n'existe pas encore
+  const connues = new Set(toutesOffres().map(norm));
+  document.querySelectorAll("#corps tr").forEach(tr => {
+    const c = tr.querySelector(".cible").value.trim(), info = tr.querySelector(".info");
+    if (c && !connues.has(norm(c))) { info.className = "info info-ok"; info.textContent = "nouvelle offre « " + c + " » (sera créée)"; }
+    else if (c) { info.className = "info info-ok"; info.textContent = "offre existante"; }
+    else { info.className = "info"; info.textContent = ""; }
+  });
+}
 function compter(v) { return lignes.filter(l => valeurs(l[COL_DOULEUR]).includes(v)).length; }
 
 function mappingActuel() { // [{ valeur, cible }] des lignes cochées
@@ -69,10 +81,12 @@ function dessinerSimulation() {
   const { map, modifs } = calculer();
   const nbMap = map.size;
   el("simulation").className = "statut";
-  el("simulation").textContent = nbMap ? nbMap + " valeur(s) à migrer → " + modifs.length + " demande(s) modifiée(s)." : "Aucune valeur cochée.";
+  majInfosCibles();
+  el("simulation").textContent = nbMap ? nbMap + " valeur(s) à migrer → " + modifs.length + " demande(s) modifiée(s)." : "Aucune valeur cochée : rien ne sera migré.";
+  el("liste-creees").textContent = offresCreees.length ? "Offres à créer : " + offresCreees.join(", ") : "";
   el("corps-detail").innerHTML = modifs.map(m => "<tr><td>" + m.id + "</td><td>" + esc(m.titre) + "</td><td>" + esc(m.douAvant.join(", ")) + " → <b>" + esc(m.douApres.join(", ")) + "</b></td><td>" + esc(m.osAvant.join(", ")) + " → <b>" + esc(m.osApres.join(", ")) + "</b></td></tr>").join("");
   el("detail").style.display = modifs.length ? "" : "none";
-  el("btn-migrer").disabled = !modifs.length;
+  el("btn-migrer").disabled = !modifs.length && !offresCreees.length;
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
@@ -118,11 +132,12 @@ async function charger() {
   offresExistantes = unique((listeOs || []).concat(usageOs));
   const usageDou = unique([].concat(...lignes.map(l => valeurs(l[COL_DOULEUR]))));
   valeursDouleur = unique((listeDou || []).concat(usageDou));
-  el("liste-offres").innerHTML = offresExistantes.map(o => "<option value=\"" + esc(o) + "\"></option>").join("");
+  offresCreees = [];
+  majDatalist();
   el("corps").innerHTML = valeursDouleur.map(v => {
     const s = suggestion(v);
     return "<tr data-valeur=\"" + esc(v) + "\"><td><input type='checkbox' class='case'" + (s.coche ? " checked" : "") + "></td><td>" + esc(v) + "</td><td>" + compter(v) +
-      "</td><td><input type='text' class='cible' list='liste-offres' value=\"" + esc(s.cible) + "\"></td><td class='" + (s.coche ? "info-ok" : "info-sug") + "'>" + esc(s.info) + "</td></tr>";
+      "</td><td><input type='text' class='cible' list='liste-offres' value=\"" + esc(s.cible) + "\"></td><td class='info " + (s.coche ? "info-ok" : "info-sug") + "'>" + esc(s.info) + "</td></tr>";
   }).join("");
   el("corps").querySelectorAll("input").forEach(i => i.addEventListener("input", dessinerSimulation));
   el("opt-retirer-liste").disabled = !douleurEnListe;
@@ -136,32 +151,41 @@ el("btn-actualiser").addEventListener("click", () => charger().catch(e => { el("
 el("btn-sauvegarde").addEventListener("click", () => telecharger(calculer().modifs));
 el("btn-afficher-copie").addEventListener("click", () => afficherPourCopie(calculer().modifs));
 el("btn-copier").addEventListener("click", copierTexte);
+function creerOffre() {
+  const champ = el("nouvelle-offre"), v = champ.value.trim();
+  if (!v) return;
+  if (!toutesOffres().some(o => norm(o) === norm(v))) offresCreees.push(v);
+  champ.value = ""; majDatalist(); dessinerSimulation();
+}
+el("btn-creer-offre").addEventListener("click", creerOffre);
+el("nouvelle-offre").addEventListener("keydown", (e) => { if (e.key === "Enter") creerOffre(); });
+el("btn-tout-decocher").addEventListener("click", () => { document.querySelectorAll("#corps .case").forEach(c => { c.checked = false; }); dessinerSimulation(); });
 
 el("btn-migrer").addEventListener("click", async () => {
   const { map, modifs } = calculer();
   const res = el("resultat"); res.className = "statut";
-  if (!modifs.length) { res.textContent = "Rien à migrer."; return; }
+  if (!modifs.length && !offresCreees.length) { res.textContent = "Rien à migrer."; return; }
   const resume = [...map.entries()].map(([v, c]) => "• " + v + " → " + c + " : " + compter(v)).join("\n");
-  if (!confirm("Migrer " + modifs.length + " demande(s) ?\n\n" + resume + "\n\nUne sauvegarde CSV va être téléchargée d'abord.")) return;
+  if (!confirm((modifs.length ? "Migrer " + modifs.length + " demande(s) ?\n\n" + resume : "Créer " + offresCreees.length + " offre(s) dans la liste ?") + (offresCreees.length ? "\n\nOffres créées : " + offresCreees.join(", ") : "") + (modifs.length ? "\n\nUne sauvegarde CSV va être téléchargée d'abord." : ""))) return;
   el("btn-migrer").disabled = true;
   try {
-    telecharger(modifs); afficherPourCopie(modifs);
+    if (modifs.length) { telecharger(modifs); afficherPourCopie(modifs); }
     const retirerDemandes = el("opt-retirer-demandes").checked;
     const ouListe = (l) => (l.length ? ["L"].concat(l) : null);
-    const actions = [["BulkUpdateRecord", TABLE, modifs.map(m => m.id), {
+    const actions = modifs.length ? [["BulkUpdateRecord", TABLE, modifs.map(m => m.id), {
       [COL_OS]: modifs.map(m => ouListe(m.osApres)),
       ...(retirerDemandes ? { [COL_DOULEUR]: modifs.map(m => ouListe(m.douApres)) } : {})
-    }]];
+    }]] : [];
     const ecrireParam = (cle, valeur, desc) => {
       const texte = JSON.stringify(valeur), p = params[cle];
       actions.push(p ? ["UpdateRecord", TABLE_PARAM, p.id, { Valeur: texte }] : ["AddRecord", TABLE_PARAM, null, { Cle: cle, Valeur: texte, Description: desc }]);
     };
     if (el("opt-retirer-liste").checked && douleurEnListe) ecrireParam(PARAM_DOULEURS, paramListe(PARAM_DOULEURS).filter(v => !map.has(v)), "Liste des typologies de demande proposées (JSON)");
-    if (el("opt-ajouter-liste").checked) ecrireParam(PARAM_OS, unique((paramListe(PARAM_OS) || []).concat([...map.values()])), "Liste des offres et services proposés pour les demandes (JSON)");
+    if (el("opt-ajouter-liste").checked) ecrireParam(PARAM_OS, unique((paramListe(PARAM_OS) || []).concat(offresCreees, [...map.values()])), "Liste des offres et services proposés pour les demandes (JSON)");
     await grist.docApi.applyUserActions(actions);
     await charger();
     res.className = "statut ok";
-    res.textContent = "Migration terminée : " + modifs.length + " demande(s) mises à jour. Recharge le widget Émergence ; tu peux retirer cet outil.";
+    res.textContent = "Terminé : " + modifs.length + " demande(s) mises à jour. Recharge le widget Émergence ; tu peux retirer cet outil.";
   } catch (e) {
     res.className = "statut erreur";
     res.textContent = "Erreur, rien n'a été modifié : " + e.message;
