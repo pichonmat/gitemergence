@@ -1,6 +1,6 @@
 // Widget Emergence — v0.177
-// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 191).
-const VERSION_WIDGET = "0.191";
+// Numéro de release : <majeure>.<build> (0.177 = release majeure 0, build 192).
+const VERSION_WIDGET = "0.192";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -6176,65 +6176,85 @@ function construireGraphiqueBarresEmpileesSemaines(categories, semaines, faites,
   return { svg, xAujourdhui, largeurTotale: largeur };
 }
 
-// Parcours d'une demande (v0.166) : plan de métro. Ligne Émergence (statuts + jalons datés, nombre de demandes par statut),
-// ligne BRM (entrants → Arbitrage → suivi hebdo en Compil, avec un point par semaine) et ligne Autres offres DTNUM.
-// Coordonnées : 1 unité = 1/100 de pouce de la maquette (viewBox 1333 x 740).
+// Parcours d'une demande (v0.192) : plan de métro « reporting ». Entrants → process Émergence (Nouveau, Contacter, Comité, Qualifier)
+// → sorties a à e (adoption, produit sur étagère, transfert SDID, hors SDID, développement) ou f (Clôturer, retour au BRM).
+// Les nombres affichés sont ceux des statuts : Nouveau, Contacter, Qualifier, Accompagnement (total du bloc « Accompagnement et adoption »),
+// En cours de transfert et Clôturer. Coordonnées en pixels de la maquette (viewBox 1040 x 470).
 function construireParcoursStatuts(statuts, comptages) {
   const n = {}; statuts.forEach((st, i) => { n[st] = comptages[i] || 0; });
   const coul = st => COULEURS_STATUT[st] || { fond: "#eee", texte: "#444" };
-  const SC = 1.08, OX = 430, OY = 152;
-  const X = x => OX + x * SC, Y = y => OY + (y + 30) * SC;
-  const Yl = 153, YR = 277, XC = 735, XS = 530, XG = 240, XQ = 335, XA = 440, XE = 620;
-  const INDIGO = "#1a1a9c", SLATE = "#1f2a44", AMB = "#b45309", GRY = "#6b7280";
-  const Y0 = Math.round(Y(Yl));
-  const etapes = [["Nouveau", 51], ["Contacter", 150], ["Qualifier", XQ], ["Accompagnement", XA], ["En cours de transfert", XE]];
-  const libelle = st => st === "En cours de transfert" ? "Transfert" : st;
+  const INDIGO = "#1a1a9c", SLATE = "#1f2a44", AMB = "#c2570c", GRY = "#8b8fa0", OR = "#e6b000";
+  const VERT = "#2e9e48", TEAL = "#14908a", VIO = "#7b2fbf", NOIR = "#1b1b1b", BLEU = "#1a3fa8";
   const t = (x, y, txt, o) => { o = o || {};
-    return "<text x='" + Math.round(x) + "' y='" + Math.round(y) + "' text-anchor='" + (o.a || "middle") + "' dominant-baseline='central' font-size='" + (o.fs || 18) + "'" +
+    return "<text x='" + x + "' y='" + y + "' text-anchor='" + (o.a || "middle") + "' dominant-baseline='central' font-size='" + (o.fs || 11) + "'" +
       (o.b ? " font-weight='700'" : "") + (o.i ? " font-style='italic'" : "") + " fill='" + (o.c || "#333") + "'" + (o.ls ? " letter-spacing='" + o.ls + "'" : "") + ">" + escapeHtml(txt) + "</text>"; };
-  const pill = (cx, cy, v, fond) => "<rect x='" + Math.round(cx - 25) + "' y='" + Math.round(cy - 13.5) + "' width='50' height='27' rx='13.5' fill='" + fond + "'/>" + t(cx, cy, String(v), { fs: 17, b: 1, c: "#2b2b2b" });
-  const ligne = (x1, y1, x2, y2, c, w, dash) => "<line x1='" + Math.round(x1) + "' y1='" + Math.round(y1) + "' x2='" + Math.round(x2) + "' y2='" + Math.round(y2) + "' stroke='" + c + "' stroke-width='" + w + "'" + (dash ? " stroke-dasharray='" + dash + "'" : "") + "/>";
-  const rond = (x, y, r, c, w, fill) => "<circle cx='" + Math.round(x) + "' cy='" + Math.round(y) + "' r='" + r + "' fill='" + (fill || "#fff") + "' stroke='" + c + "' stroke-width='" + w + "'/>";
-  let g = "<svg viewBox='40 5 1275 665' width='100%' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' role='img' aria-label='Parcours d’une demande : ligne Émergence, ligne BRM, ligne Autres offres'>";
-  g += "<rect x='430' y='140' width='875' height='445' rx='25' fill='#f6f7ff' stroke='" + INDIGO + "' stroke-width='2.8' stroke-dasharray='10 7'/>" + t(455, 163, "Process Émergence · projets et accompagnement", { a: "start", fs: 19, b: 1, i: 1, c: INDIGO });
-  g += t(160, 214, "ENTRANTS", { a: "end", fs: 14, b: 1, c: GRY, ls: 2 });
-  [["DN", 250], ["Mail Inno", 305], ["SDID", 395], ["MI & ATE", 450]].forEach(([nom, y]) => {
-    g += "<path d='M160 " + y + " L200 " + y + " L265 " + Y0 + "' fill='none' stroke='" + SLATE + "' stroke-width='7' stroke-linejoin='round'/>" + rond(160, y, 11, SLATE, 4.5) + t(143, y, nom, { a: "end", fs: 18, b: 1, c: SLATE }); });
-  g += "<path d='M335 " + (Y0 - 28) + " L335 115 Q335 85 365 85 L1235 85' fill='none' stroke='" + SLATE + "' stroke-width='9' stroke-linejoin='round'/>";
-  for (let i = 0; i < 14; i++) g += rond(560 + i * 45, 85, 7, AMB, 3);
-  g += "<rect x='420' y='70' width='105' height='30' rx='8' fill='" + SLATE + "'/>" + t(472, 85, "LIGNE BRM", { fs: 14, b: 1, c: "#fff" });
-  g += rond(1235, 85, 20, AMB, 6.5) + "<path d='M1223 85 A12 12 0 1 1 1235 97' fill='none' stroke='" + AMB + "' stroke-width='4'/><path d='M1226 76 L1222 87 L1232 84 Z' fill='" + AMB + "'/>";
-  g += t(1235, 30, "Suivi hebdo de l’avancement", { a: "end", fs: 19, b: 1, c: "#78350f" }) + t(1235, 54, "chaque semaine, en Compil", { a: "end", fs: 15, i: 1, c: "#78350f" });
-  g += ligne(1235, 140, 1235, 118, AMB, 3, "6 4") + "<path d='M1235 108 L1228 120 L1242 120 Z' fill='" + AMB + "'/>";
-  g += "<path d='M335 " + (Y0 + 28) + " L335 600 Q335 625 360 625 L460 625' fill='none' stroke='" + GRY + "' stroke-width='9' stroke-linejoin='round'/>" + rond(460, 625, 20, GRY, 6.5);
-  g += t(500, 614, "Autres offres DTNUM", { a: "start", fs: 20, b: 1, c: "#374151" }) + t(500, 640, "N8N ; MIRAI API, Assistant IA, …", { a: "start", fs: 17, c: "#4b5563" });
-  g += ligne(400, Y0, X(51), Y0, INDIGO, 11);
-  g += "<rect x='265' y='" + (Y0 - 28) + "' width='140' height='56' rx='28' fill='#fff' stroke='" + SLATE + "' stroke-width='5.5'/>" + t(335, Y0, "Arbitrage BRM", { fs: 17, b: 1, c: SLATE });
-  const xs = etapes.map(e => e[1]).concat([XG, XS]).sort((a, b) => a - b);
-  xs.forEach(x => { g += ligne(X(x), Y(x === XS ? 94 : 228), X(x), Y(YR), "#b0b0bc", 2.7, "5 5"); });
-  g += "<path d='M" + Math.round(X(51)) + " " + Math.round(Y(YR)) + " H" + Math.round(X(XC - 34)) + " Q" + Math.round(X(XC)) + " " + Math.round(Y(YR)) + " " + Math.round(X(XC)) + " " + Math.round(Y(243)) + " V" + Math.round(Y(173)) + "' fill='none' stroke='#b9b6cc' stroke-width='7.6' stroke-linecap='round'/>";
-  xs.forEach(x => { g += rond(X(x), Y(YR), 7, "#b0b0bc", 3); });
-  g += ligne(X(51), Y(Yl), X(XC), Y(Yl), INDIGO, 11);
-  g += "<path d='M" + Math.round(X(XA + 13)) + " " + Math.round(Y(148)) + " C" + Math.round(X(XA + 58)) + " " + Math.round(Y(132)) + " " + Math.round(X(XS - 37)) + " " + Math.round(Y(78)) + " " + Math.round(X(XS)) + " " + Math.round(Y(78)) +
-       " C" + Math.round(X(XS + 38)) + " " + Math.round(Y(78)) + " " + Math.round(X(XE - 53)) + " " + Math.round(Y(132)) + " " + Math.round(X(XE - 12)) + " " + Math.round(Y(148)) + "' fill='none' stroke='#1e7e34' stroke-width='7.6' stroke-dasharray='9 7' stroke-linecap='round'/>";
-  // ligne vers Industrialisation (depuis Transfert)
-  const VIO = "#6b21a8", xt = Math.round(X(XE));
-  g += "<path d='M" + xt + " " + (Y0 - 18) + " Q" + xt + " 245 " + (xt + 40) + " 245 L1252 245' fill='none' stroke='" + VIO + "' stroke-width='9' stroke-linejoin='round'/>" + rond(1268, 245, 14, VIO, 5) + t(1292, 218, "Industrialisation", { a: "end", fs: 17, b: 1, c: VIO });
-  [[51, "Entrée", "soumission"], [XG, "Go/NoGo", "Go/NoGo SDID"], [XQ, "1er atelier", "atelier RIDA"], [XA, "MVP", "MVP réalisée"]].forEach(([x, titre, sous]) => {
-    const yd = Y(Yl - 60);
-    g += ligne(X(x), Y(Yl - 15), X(x), Y(Yl - 52), "#6b7280", 1.8) + "<rect x='" + Math.round(X(x) - 12) + "' y='" + Math.round(yd - 12) + "' width='24' height='24' fill='" + INDIGO + "' transform='rotate(45 " + Math.round(X(x)) + " " + Math.round(yd) + ")'/>" +
-      t(X(x), yd - 36, titre, { fs: 15, b: 1, c: INDIGO }) + t(X(x), yd - 55, sous, { fs: 13, i: 1, c: "#555a66" }); });
-  etapes.forEach(([st, x]) => { const c = coul(st);
-    g += rond(X(x), Y(Yl), 17, c.texte, 5.5) + t(X(x), Y(Yl) + 39, libelle(st), { fs: 16, b: 1, c: c.texte }) + pill(X(x), Y(Yl) + 73, n[st] || 0, c.fond); });
-  g += "<circle cx='" + Math.round(X(XG)) + "' cy='" + Y0 + "' r='14' fill='" + INDIGO + "' stroke='#fff' stroke-width='3'/>" + t(X(XG), Y(Yl) + 36, "Comité", { fs: 18, b: 1, c: INDIGO }) + t(X(XG), Y(Yl) + 56, "émergence", { fs: 18, b: 1, c: INDIGO });
-  const cs = coul("Support");
-  g += rond(X(XS), Y(78), 17, cs.texte, 5.5) + t(X(XS), Y(78) - 50, "Support", { fs: 18, b: 1, c: cs.texte }) + t(X(XS), Y(78) - 30, "optionnel", { fs: 15, i: 1, c: cs.texte }) + pill(X(XS), Y(Yl) + 73, n["Support"] || 0, cs.fond);
-  g += rond(X(XC), Y(Yl), 16, "#444", 8) + "<circle cx='" + Math.round(X(XC)) + "' cy='" + Y0 + "' r='8' fill='#444'/>" + t(X(XC), Y(Yl) - 41, "Clôturer", { fs: 18, b: 1, c: "#444" }) + pill(X(XC) + 50, Y(Yl), n["Clôturer"] || 0, "#e5e5e5");
-  g += t(X(390), Y(YR) + 26, "Sortie possible à chaque étape vers Clôturer", { fs: 15, i: 1, c: "#666b78" });
-  const ly = Math.round(Y(YR) + 62);
-  g += ligne(460, ly, 505, ly, INDIGO, 8) + t(515, ly, "Parcours principal", { a: "start", fs: 15 }) + ligne(655, ly, 700, ly, "#1e7e34", 6.5, "9 7") + t(710, ly, "Étape optionnelle", { a: "start", fs: 15 }) +
-       ligne(850, ly, 895, ly, "#b0b0bc", 2.7, "5 5") + t(905, ly, "Sortie vers Clôturer", { a: "start", fs: 15 }) +
-       "<rect x='1045' y='" + (ly - 13) + "' width='40' height='26' rx='13' fill='#e5e5e5'/>" + t(1065, ly, "n", { fs: 15, b: 1, c: "#2b2b2b" }) + t(1095, ly, "Nb de demandes par statut", { a: "start", fs: 15 });
+  const pill = (cx, cy, v, fond) => "<rect x='" + (cx - 14) + "' y='" + (cy - 8.5) + "' width='28' height='17' rx='8.5' fill='" + fond + "'/>" + t(cx, cy, String(v), { fs: 10.5, b: 1, c: "#2b2b2b" });
+  const ligne = (x1, y1, x2, y2, c, w, dash) => "<line x1='" + x1 + "' y1='" + y1 + "' x2='" + x2 + "' y2='" + y2 + "' stroke='" + c + "' stroke-width='" + w + "'" + (dash ? " stroke-dasharray='" + dash + "'" : "") + "/>";
+  const rond = (x, y, r, c, w, fill) => "<circle cx='" + x + "' cy='" + y + "' r='" + r + "' fill='" + (fill || "#fff") + "' stroke='" + c + "' stroke-width='" + w + "'/>";
+  const chemin = (d, c, w, dash) => "<path d='" + d + "' fill='none' stroke='" + c + "' stroke-width='" + w + "' stroke-linejoin='round' stroke-linecap='round'" + (dash ? " stroke-dasharray='" + dash + "'" : "") + "/>";
+  let g = "<svg viewBox='0 0 1040 470' width='100%' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' role='img' aria-label='Parcours d’une demande : entrants, process Émergence, sorties a à f, ligne BRM'>";
+  // ligne BRM (haut)
+  g += chemin("M103 98 L103 36 Q103 9 130 9 L930 9", SLATE, 6);
+  for (let i = 0; i < 14; i++) g += rond(Math.round(207 + i * 49.5), 9, 4.5, AMB, 2, "#fff");
+  g += "<rect x='129' y='0' width='70' height='18' rx='4' fill='" + SLATE + "'/>" + t(164, 9, "LIGNE BRM", { fs: 9.5, b: 1, c: "#fff" });
+  g += rond(943, 9, 12, AMB, 5, "#fff") + "<circle cx='943' cy='9' r='5' fill='" + AMB + "'/>";
+  // entrants
+  g += t(53, 76, "ENTRANTS", { a: "middle", fs: 8.5, b: 1, c: GRY, ls: 1.5 });
+  const entrants = [["BRM", 98], ["DN", 136], ["Mail Inno", 172], ["SDID", 208], ["MI & ATE", 244], ["Immersion", 281]];
+  entrants.forEach(([nom, y]) => {
+    g += chemin("M104 " + y + " C 150 " + y + ", 165 180, 207 180", SLATE, 5) + rond(104, y, 6, SLATE, 3) + t(92, y, nom, { a: "end", fs: 11, b: 1, c: SLATE });
+  });
+  // retour au BRM (pointillés)
+  g += chemin("M672 348 L672 398 L7 398 L7 98 L48 98", GRY, 1.8, "6 4") + "<path d='M52 98 L44 93.5 L44 102.5 Z' fill='" + GRY + "'/>";
+  g += t(340, 408, "retour au BRM, qui peut proposer une autre réponse", { fs: 9.5, i: 1, c: "#666b78" });
+  // process
+  g += "<rect x='194' y='38' width='366' height='338' rx='14' fill='#f6f7ff' stroke='" + INDIGO + "' stroke-width='1.2' stroke-dasharray='5 4'/>" + t(207, 54, "Process Émergence · qualification", { a: "start", fs: 12, b: 1, i: 1, c: INDIGO });
+  const XN = 247, XC = 358, XG = 436, XQ = 511, Y = 180, YE = 334;
+  // sortie vers Clôturer
+  [XN, XC, XG, XQ].forEach(x => { g += ligne(x, 240, x, YE, GRY, 1.8, "6 4"); });
+  g += ligne(XN, YE, 590, YE, "#b4b4c4", 4) + ligne(619, YE, 654, YE, "#b4b4c4", 4);
+  [XN, XC, XG, XQ].forEach(x => { g += rond(x, YE, 4.5, "#b4b4c4", 2); });
+  g += rond(605, YE, 7, "#b4b4c4", 0, "#b4b4c4") + t(605, YE, "f", { fs: 8.5, b: 1, c: "#fff" }) + t(592, 308, "sorties de", { fs: 8, i: 1, c: "#666b78" }) + t(592, 318, "« Qualifier »", { fs: 8, i: 1, c: "#666b78" });
+  g += t(368, 356, "Sortie possible à chaque étape", { fs: 9.5, i: 1, c: "#666b78" });
+  // ligne principale
+  g += ligne(275, Y, XQ, Y, OR, 7);
+  // jalons (losanges)
+  [[XN, "Entrée", "soumission"], [XG, "Go/NoGo", "Go/NoGo SDID"], [XQ, "1er atelier", "atelier RIDA"]].forEach(([x, titre, sous]) => {
+    g += ligne(x, 130, x, 166, GRY, 1.2) + "<rect x='" + (x - 8) + "' y='109' width='16' height='16' fill='" + INDIGO + "' transform='rotate(45 " + x + " 117)'/>" +
+      t(x, 98, titre, { fs: 10, b: 1, c: INDIGO }) + t(x, 86, sous, { fs: 8.5, i: 1, c: "#555a66" });
+  });
+  // étapes
+  const cN = coul("Nouveau"), cC = coul("Contacter"), cQ = coul("Qualifier");
+  g += "<rect x='209' y='164' width='76' height='32' rx='16' fill='#fff' stroke='" + cN.texte + "' stroke-width='4'/>" + t(247, Y, "Nouveau", { fs: 12, b: 1, c: cN.texte }) + pill(XN, 227, n["Nouveau"] || 0, cN.fond);
+  g += rond(XC, Y, 11, cC.texte, 4) + t(XC, 205, "Contacter", { fs: 10.5, b: 1, c: cC.texte }) + pill(XC, 227, n["Contacter"] || 0, cC.fond);
+  g += "<circle cx='" + XG + "' cy='" + Y + "' r='6.5' fill='" + INDIGO + "'/>" + t(XG, 205, "Comité", { fs: 10.5, b: 1, c: INDIGO }) + t(XG, 218, "Émergence", { fs: 10.5, b: 1, c: INDIGO });
+  g += rond(XQ, Y, 11, cQ.texte, 4) + t(XQ - 14, 205, "Qualifier", { fs: 10.5, b: 1, c: cQ.texte }) + pill(XQ, 227, n["Qualifier"] || 0, cQ.fond);
+  // sorties a à e
+  const sorties = [
+    { l: "a", y: 77, c: VERT, d: "M517 176 C 560 150, 560 77, 605 77 L 711 77", titre: "Adoption des produits IA", sous: "portail MirAI : iAssistant, chat, RAG…" },
+    { l: "b", y: 128, c: TEAL, d: "M518 178 C 560 160, 565 128, 605 128 L 711 128", titre: "Accompagnement produit sur étagère", sous: "N8N, Grist, plugin, MirAI API…" },
+    { l: "c", y: 180, c: VIO, d: "M522 180 L 711 180", titre: "Transfert vers une offre ou un service SDID", sous: "N8N, MirAI, MirAI API, RAG…" },
+    { l: "d", y: 231, c: NOIR, d: "M524 184 C 565 200, 565 231, 605 231 L 711 231", titre: "Services hors SDID", sous: "iAssistant, Albert…" },
+    { l: "e", y: 285, c: BLEU, d: "M524 187 C 560 220, 560 285, 605 285 L 711 285", titre: "Développement", sous: "solution sur mesure ou évolution d'un produit" }
+  ];
+  // bloc « Accompagnement et adoption »
+  g += "<rect x='622' y='26' width='296' height='79' rx='10' fill='#f0fbf3' stroke='#4ab36a' stroke-width='1' stroke-dasharray='4 3'/>" +
+    t(631, 40, "Accompagnement et adoption", { a: "start", fs: 11, b: 1, i: 1, c: VERT }) + pill(806, 40, n["Accompagnement"] || 0, "#d4f0dc");
+  sorties.forEach(s => {
+    g += chemin(s.d, s.c, 5) + rond(605, s.y, 7, s.c, 0, s.c) + t(605, s.y, s.l, { fs: 8.5, b: 1, c: "#fff" });
+    g += rond(722, s.y, 11, s.c, 4) + "<circle cx='722' cy='" + s.y + "' r='" + (s.l === "e" || s.l === "d" ? 4.5 : 0) + "' fill='" + s.c + "'/>";
+    g += t(741, s.y - 6, s.titre, { a: "start", fs: 11, b: 1, c: s.c }) + t(741, s.y + 8, s.sous, { a: "start", fs: 8.5, c: "#666b78" });
+  });
+  g += rond(659, 285, 7, BLEU, 3.5) + t(659, 268, "MVP", { fs: 8.5, b: 1, c: BLEU });
+  g += pill(1012, 177, n["En cours de transfert"] || 0, coul("En cours de transfert").fond);
+  // Clôturer
+  g += rond(672, YE, 11, "#444", 4) + "<circle cx='672' cy='" + YE + "' r='4.5' fill='#444'/>" + t(690, 329, "Clôturer", { a: "start", fs: 11, b: 1, c: "#444" }) + t(690, 343, "renvoi au BRM", { a: "start", fs: 8.5, c: "#666b78" }) +
+    pill(758, 329, n["Clôturer"] || 0, "#e5e5e5");
+  // légende
+  const ly = 450;
+  g += ligne(22, ly, 52, ly, OR, 6) + t(59, ly, "Parcours Émergence", { a: "start", fs: 9.5 }) + ligne(173, ly, 203, ly, "#b4b4c4", 4) + t(210, ly, "Sortie vers Clôturer", { a: "start", fs: 9.5 }) +
+    ligne(333, ly, 360, ly, GRY, 1.8, "6 4") + t(367, ly, "Retour au BRM", { a: "start", fs: 9.5 }) +
+    "<rect x='468' y='" + (ly - 8.5) + "' width='26' height='17' rx='8.5' fill='#e5e5e5'/>" + t(481, ly, "n", { fs: 9.5, b: 1, c: "#2b2b2b" }) + t(500, ly, "Nb de demandes par statut", { a: "start", fs: 9.5 });
   return g + "</svg>";
 }
 
