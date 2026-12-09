@@ -1,0 +1,59 @@
+<!-- Migration Points de douleurs → Offres & Services — outil à usage unique (à ajouter temporairement dans Grist, accès complet, puis à retirer) -->
+<div class="conteneur">
+  <h1>Points de douleurs → Offres &amp; Services <span id="version" class="version"></span></h1>
+  <p class="intro">
+    Déplace certaines valeurs du champ « Points de douleurs » (colonne <b>Typologie_de_la_demande</b>) vers le champ « Offres &amp; Services »
+    (colonne <b>Offres_Services</b>) sur toutes les demandes. Coche les valeurs à migrer et indique l'offre cible (une liste d'offres existantes est proposée,
+    tu peux aussi saisir une nouvelle offre). Rien n'est écrit tant que tu n'as pas cliqué sur « Migrer » ; tout est écrit en <b>une seule action</b> (tout réussit ou tout échoue)
+    après téléchargement d'une sauvegarde CSV. <b>Fais une copie du document avant.</b>
+  </p>
+  <div id="statut-chargement" class="statut">Lecture des données...</div>
+  <div id="zone" style="display:none;">
+    <table class="tableau">
+      <thead><tr><th>Migrer</th><th>Valeur actuelle (Points de douleurs)</th><th>Demandes</th><th>Offre cible (Offres &amp; Services)</th><th>Info</th></tr></thead>
+      <tbody id="corps"></tbody>
+    </table>
+    <div class="options">
+      <label><input type="checkbox" id="opt-retirer-demandes" checked> Retirer ces valeurs de « Points de douleurs » sur les demandes</label>
+      <label><input type="checkbox" id="opt-retirer-liste" checked> Retirer ces valeurs de la liste proposée des points de douleurs (⚙ Paramètres → Listes)</label>
+      <label><input type="checkbox" id="opt-ajouter-liste" checked> Ajouter les nouvelles offres à la liste proposée des Offres &amp; Services</label>
+    </div>
+    <div id="simulation" class="statut"></div>
+    <details id="detail" style="display:none;"><summary>Détail des demandes modifiées</summary>
+      <table class="tableau"><thead><tr><th>#</th><th>Titre</th><th>Points de douleurs</th><th>Offres &amp; Services</th></tr></thead><tbody id="corps-detail"></tbody></table>
+    </details>
+    <div class="actions">
+      <button id="btn-actualiser" type="button" class="btn-secondaire">↻ Actualiser</button>
+      <button id="btn-sauvegarde" type="button" class="btn-secondaire">💾 Sauvegarde (CSV)</button>
+      <button id="btn-afficher-copie" type="button" class="btn-secondaire">📋 Afficher la sauvegarde (copiable)</button>
+      <button id="btn-migrer" type="button" class="btn-principal">Migrer</button>
+    </div>
+    <div id="bloc-copie" style="display:none;">
+      <textarea id="zone-copie" readonly></textarea>
+      <button id="btn-copier" type="button" class="btn-secondaire">Copier</button> <span id="msg-copie"></span>
+    </div>
+  </div>
+  <div id="resultat" class="statut"></div>
+  <datalist id="liste-offres"></datalist>
+</div>
+<style>
+  body { font-family: Arial, sans-serif; font-size: 13px; color: #222; margin: 0; }
+  .conteneur { padding: 12px 16px; max-width: 1000px; }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  .version { font-weight: 400; color: #888; font-size: 12px; }
+  .intro { color: #555; margin: 0 0 12px; }
+  .statut { margin: 8px 0; color: #444; }
+  .statut.erreur { color: #b91c1c; font-weight: bold; }
+  .statut.ok { color: #15803d; font-weight: bold; }
+  .tableau { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  .tableau th, .tableau td { border: 1px solid #ddd; padding: 4px 8px; text-align: left; vertical-align: top; }
+  .tableau th { background: #f3f4f6; }
+  .tableau input[type=text] { width: 100%; box-sizing: border-box; }
+  .info-ok { color: #15803d; } .info-sug { color: #b45309; }
+  .options { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+  .actions { margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn-principal { padding: 6px 14px; background: #2563eb; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+  .btn-principal:disabled { background: #9ca3af; cursor: default; }
+  .btn-secondaire { padding: 6px 12px; background: #fff; border: 1px solid #9ca3af; border-radius: 4px; cursor: pointer; }
+  #zone-copie { width: 100%; height: 160px; box-sizing: border-box; font-family: monospace; font-size: 12px; }
+</style>
