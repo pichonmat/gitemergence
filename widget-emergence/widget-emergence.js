@@ -1,6 +1,6 @@
-// Widget Emergence — v0.209
-// Numéro de release : <majeure>.<build> (0.209 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.209";
+// Widget Emergence — v0.210
+// Numéro de release : <majeure>.<build> (0.210 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.210";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -496,9 +496,7 @@ const STATUTS = [
   { cle: "support", nom: "Support", fond: "#dcfce7", texte: "#166534", actif: true,
     description: "Pour les clients ayant souscrit une offre MIRAI ou RPA." },
   { cle: "transfert", nom: "En cours de transfert", fond: "#f3e8ff", texte: "#6b21a8", actif: false,
-    description: "On accompagne le transfert de la demande vers un autre service du MI." },
-  { cle: "duplicate", nom: "Duplicate", fond: "#fce7f3", texte: "#9d174d", actif: false,
-    description: "La demande est un doublon d'une autre demande (voir « Duplicate de » dans la fiche). Masquée par défaut." }
+    description: "On accompagne le transfert de la demande vers un autre service du MI." }
 ];
 const STATUTS_DEFAUT = STATUTS.map(s => Object.assign({}, s)); // valeurs d'origine (la liste STATUTS est ensuite pilotée par le paramètre « statuts »)
 const COULEURS_STATUT = {};
@@ -3160,59 +3158,11 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.186) =====================
-// Statut « Duplicate » (masqué par défaut) + colonne Duplicate_de (Ref:Emergence, créée au premier usage) pointant vers la demande d'origine.
+// ===================== Duplicates (v0.210) =====================
+// « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
+// La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
 function idDuplicateDe(l) { const v = l && l[COLONNE_DUPLICATE]; return typeof v === "number" && v > 0 ? v : null; }
-function duplicatesDe(id) { return lignesEmergence.filter(l => idDuplicateDe(l) === id); }
-function doublonHtml(ligne) {
-  const origine = idDuplicateDe(ligne), dups = duplicatesDe(ligne.id);
-  const lien = (id) => "<span class='chip chip-doublon'><span class='chip-texte' data-aller-demande='" + id + "' style='cursor:pointer;' title='Ouvrir la demande'>" + escapeHtml(refDemande(id) + " — " + titreDemande(id)) + (() => { const x = lignesEmergence.find(l => l.id === id); return normaliserStatut(x && x.Statut) === NOM_STATUT.duplicate ? " (duplicate)" : estDemandeFermee(x) ? " (clôturée)" : ""; })() + "</span></span>";
-  const estDup = normaliserStatut(ligne.Statut) === NOM_STATUT.duplicate;
-  let h = "";
-  if (estDup) h += "<span class='doublon-badge'>⧉ Duplicate de</span> " + (origine ? lien(origine) + " <button type='button' class='btn-secondaire' id='doublon-retirer' title='Ce n&#39;est plus un duplicate'>Retirer</button>" : "<span style='color:#9d174d;'>(demande d'origine non renseignée)</span>");
-  else if (origine) h += "<span class='doublon-badge'>⧉ Lié comme duplicate de</span> " + lien(origine) + " <button type='button' class='btn-secondaire' id='doublon-retirer'>Retirer</button>";
-  if (dups.length) h += (h ? " &nbsp; " : "") + "<span class='doublon-badge'>⧉ Duplicates (" + dups.length + ")</span> " + dups.map(d => lien(d.id)).join(" ");
-  h += (h ? " " : "") + "<button type='button' class='btn-ajout-replie' id='doublon-ouvrir'>" + (estDup ? "⧉ Changer la demande d'origine" : "⧉ Marquer comme duplicate…") + "</button>" +
-    "<span id='doublon-saisie-zone' style='display:none;'><input type='text' id='doublon-saisie' list='doublon-datalist' placeholder='Demande d&#39;origine (titre ou n°)…' style='min-width:260px;'>" +
-    "<datalist id='doublon-datalist'>" + optionsDemandesDatalist() + "</datalist> <button type='button' class='btn-secondaire' id='doublon-valider'>Valider</button> <button type='button' class='btn-secondaire' id='doublon-annuler'>Annuler</button></span>";
-  return h;
-}
-async function appliquerDuplicate(ligne, origineId) {
-  const acts = [];
-  if (!lignesEmergence.some(l => COLONNE_DUPLICATE in l)) acts.push(["AddColumn", TABLE_PRINCIPALE, COLONNE_DUPLICATE, { type: "Ref:" + TABLE_PRINCIPALE, label: "Duplicate de", isFormula: false }]);
-  if (acts.length) await grist.docApi.applyUserActions(acts);
-  const maj = [["UpdateRecord", TABLE_PRINCIPALE, ligne.id, origineId ? { Statut: NOM_STATUT.duplicate, [COLONNE_DUPLICATE]: origineId } : { Statut: NOM_STATUT.nouveau, [COLONNE_DUPLICATE]: 0 }]];
-  // les demandes qui étaient des duplicates de celle-ci sont rattachées à la nouvelle origine
-  if (origineId) duplicatesDe(ligne.id).forEach(d => maj.push(["UpdateRecord", TABLE_PRINCIPALE, d.id, { [COLONNE_DUPLICATE]: origineId }]));
-  await appliquerActions(maj);
-  await rechargerEmergenceEtRafraichir(ligne.id);
-}
-function brancherDoublon(conteneur, ligne) {
-  const zone = conteneur.querySelector("#fiche-doublon");
-  if (!zone) return;
-  zone.addEventListener("click", async (e) => {
-    const aller = e.target.closest("[data-aller-demande]");
-    if (aller) { selectionnerLigne(Number(aller.getAttribute("data-aller-demande"))); return; }
-    if (e.target.closest("#doublon-ouvrir")) { zone.querySelector("#doublon-saisie-zone").style.display = "inline"; e.target.closest("#doublon-ouvrir").style.display = "none"; zone.querySelector("#doublon-saisie").focus(); return; }
-    if (e.target.closest("#doublon-annuler")) { zone.innerHTML = doublonHtml(ligne); return; }
-    if (e.target.closest("#doublon-retirer")) {
-      if (!window.confirm("Retirer le lien de duplicate ? Le statut repassera à « Nouveau ».")) return;
-      try { await appliquerDuplicate(ligne, null); } catch (err) { window.alert("Erreur : " + err.message); }
-      return;
-    }
-    if (e.target.closest("#doublon-valider")) {
-      let id = demandeDepuisSaisie(zone.querySelector("#doublon-saisie").value);
-      if (!id) { window.alert("Choisissez une demande dans la liste (titre ou n°)."); return; }
-      if (id === ligne.id) { window.alert("Une demande ne peut pas être un duplicate d'elle-même."); return; }
-      let cible = lignesEmergence.find(l => l.id === id);
-      if (idDuplicateDe(cible)) { id = idDuplicateDe(cible); cible = lignesEmergence.find(l => l.id === id); } // on pointe toujours vers la demande non duplicate
-      if (id === ligne.id) { window.alert("Cette demande est déjà l'origine : impossible."); return; }
-      if (!window.confirm("Marquer cette demande comme duplicate de « " + titreDemande(id) + " » ? Son statut passera à « Duplicate » (masqué par défaut dans la liste).")) return;
-      try { await appliquerDuplicate(ligne, id); } catch (err) { window.alert("Erreur : " + err.message); }
-    }
-  });
-}
 
 // --- Fiche détaillée ---
 // ===================== Aperçu (volet de synthèse) et exports PDF / Markdown (v0.173) =====================
@@ -3694,7 +3644,6 @@ function afficherFicheComplete(ligne) {
           <span class="msg-sauvegarde" id="msg-titre"></span>
         </div>
       </div>
-      <div class="bandeau-ligne bandeau-ligne-doublon" id="fiche-doublon">${doublonHtml(ligne)}</div>
       <div class="bandeau-ligne bandeau-ligne-meta">
         <div class="champ-editable-inline champ-meta" title="Statut"><span class="champ-label">Statut</span>${statutSelectHtml}</div>
         <div class="champ-editable-inline champ-meta" title="Priorité"><span class="champ-label">Priorité</span>${prioriteSelectHtml}</div>
@@ -3816,7 +3765,6 @@ function afficherFicheComplete(ligne) {
     });
   });
 
-  brancherDoublon(conteneur, ligne);
   const btnRetour = document.getElementById("btn-retour-liste");
   if (btnRetour) btnRetour.addEventListener("click", () => afficherZoneListe());
 
@@ -6027,7 +5975,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.209) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.210) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -10015,7 +9963,7 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.209) =====================
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.210) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10024,8 +9972,9 @@ const PARAM_STATUTS_CLOTURE = "statuts_cloture";
 const CATEGORIES_CLOTURE = { resolu: "Résolu", partiel: "Partiellement résolu", non: "Non résolu", ignore: "Ignoré dans les statistiques" };
 const STATUTS_CLOTURE_DEFAUT = [
   { nom: "Résolu", categorie: "resolu" }, { nom: "Partiellement résolu", categorie: "partiel" },
-  { nom: "Non résolu", categorie: "non" }, { nom: "Sans réponse du client", categorie: "ignore" }
+  { nom: "Non résolu", categorie: "non" }, { nom: "Sans réponse du client", categorie: "ignore" }, { nom: "Duplicate", categorie: "ignore" }
 ];
+const STATUT_CLOTURE_DUPLICATE = "Duplicate"; // statut de clôture système : non renommable, non supprimable, toujours ignoré dans les statistiques
 let STATUTS_CLOTURE = STATUTS_CLOTURE_DEFAUT.map(s => Object.assign({}, s));
 const douleursDeplieesLigne = new Set(); // fiches dont la puce « +N » a été dépliée
 function appliquerStatutsClotureParametres() {
@@ -10033,7 +9982,8 @@ function appliquerStatutsClotureParametres() {
   const vus = new Set();
   const liste = Array.isArray(brut) ? brut.filter(s => s && typeof s.nom === "string" && s.nom.trim() && CATEGORIES_CLOTURE[s.categorie])
     .map(s => ({ nom: s.nom.trim(), categorie: s.categorie })).filter(s => !vus.has(s.nom) && vus.add(s.nom)) : [];
-  STATUTS_CLOTURE = (liste.length ? liste : STATUTS_CLOTURE_DEFAUT).map(s => Object.assign({}, s));
+  STATUTS_CLOTURE = (liste.length ? liste : STATUTS_CLOTURE_DEFAUT).map(s => s.nom === STATUT_CLOTURE_DUPLICATE ? { nom: s.nom, categorie: "ignore" } : Object.assign({}, s));
+  if (!STATUTS_CLOTURE.some(s => s.nom === STATUT_CLOTURE_DUPLICATE)) STATUTS_CLOTURE.push({ nom: STATUT_CLOTURE_DUPLICATE, categorie: "ignore" });
 }
 function estArchivee(l) { return !!(l && l[COLONNE_ARCHIVEE]); }
 function categorieCloture(l) { const s = STATUTS_CLOTURE.find(x => x.nom === (l && l[COLONNE_STATUT_CLOTURE])); return s ? s.categorie : ""; }
@@ -10053,12 +10003,12 @@ async function ecrireClotureDemande(ligne, champs, msgEl) {
 }
 function nbDemandesStatutCloture(nom) { return lignesEmergence.filter(l => estArchivee(l) && l[COLONNE_STATUT_CLOTURE] === nom).length; }
 
-// Reporting : taux de réponse aux points de douleurs. Sont comptés les points de douleurs des demandes clôturées (hors doublons) dont le statut de clôture
+// Reporting : taux de réponse aux points de douleurs. Sont comptés les points de douleurs des demandes clôturées dont le statut de clôture
 // n'est pas de catégorie « ignoré » (ex. clôture faute de réponse du client) ; chaque point prend la catégorie du statut de clôture de sa demande.
 function calculerResolutionDouleurs() {
   const items = []; let ignorees = 0, sansStatut = 0, demandes = 0;
   lignesEmergence.forEach(l => {
-    if (!estArchivee(l) || normaliserStatut(l.Statut) === NOM_STATUT.duplicate) return;
+    if (!estArchivee(l)) return;
     const cat = categorieCloture(l);
     if (cat === "ignore") { ignorees++; return; }
     if (!cat) { sansStatut++; return; }
@@ -10111,17 +10061,18 @@ function rendreEditeurStatutsCloture() {
   if (!zone) return;
   zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Statut de clôture</th><th title='Comment ce statut compte dans les statistiques de réponse aux points de douleurs'>Dans les statistiques</th><th>Dem.</th><th></th></tr></thead><tbody>" +
     stcEdition.map((s, i) => {
-      const nb = s.orig ? nbDemandesStatutCloture(s.orig) : 0;
+      const nb = s.orig ? nbDemandesStatutCloture(s.orig) : 0, verrou = s.orig === STATUT_CLOTURE_DUPLICATE;
       return "<tr data-i='" + i + "'><td style='white-space:nowrap;'><button type='button' class='stc-haut' title='Monter'>▲</button><button type='button' class='stc-bas' title='Descendre'>▼</button></td>" +
-        "<td><input type='text' class='stc-nom' value=\"" + escapeHtml(s.nom) + "\" style='width:220px;'></td>" +
-        "<td><select class='stc-cat'>" + Object.keys(CATEGORIES_CLOTURE).map(c => "<option value='" + c + "'" + (c === s.categorie ? " selected" : "") + ">" + escapeHtml(CATEGORIES_CLOTURE[c]) + "</option>").join("") + "</select></td>" +
+        "<td><input type='text' class='stc-nom' value=\"" + escapeHtml(s.nom) + "\" style='width:220px;'" + (verrou ? " readonly title='Statut de clôture système (remplace l&#39;ancien statut Duplicate) : non renommable'" : "") + "></td>" +
+        "<td><select class='stc-cat'" + (verrou ? " disabled" : "") + ">" + Object.keys(CATEGORIES_CLOTURE).map(c => "<option value='" + c + "'" + (c === s.categorie ? " selected" : "") + ">" + escapeHtml(CATEGORIES_CLOTURE[c]) + "</option>").join("") + "</select></td>" +
         "<td style='text-align:right;'>" + nb + "</td>" +
-        "<td><button type='button' class='stc-suppr' title=\"" + (nb ? "Utilisé par " + nb + " demande(s) : réaffectez-les d'abord" : "Supprimer") + "\"" + (nb ? " disabled" : "") + ">🗑</button></td></tr>";
+        "<td><button type='button' class='stc-suppr' title=\"" + (verrou ? "Statut système : non supprimable" : nb ? "Utilisé par " + nb + " demande(s) : réaffectez-les d'abord" : "Supprimer") + "\"" + (nb || verrou ? " disabled" : "") + ">🗑</button></td></tr>";
     }).join("") + "</tbody></table>";
 }
 function lireChampsEditeurStatutsCloture() {
   document.querySelectorAll("#param-stc-liste tbody tr").forEach(tr => {
     const s = stcEdition[Number(tr.getAttribute("data-i"))]; if (!s) return;
+    if (s.orig === STATUT_CLOTURE_DUPLICATE) return;
     s.nom = tr.querySelector(".stc-nom").value; s.categorie = tr.querySelector(".stc-cat").value;
   });
 }
@@ -10381,12 +10332,13 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.209) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.210) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
-  const nom = "Clôturé";
-  if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
-  const st = { cle: "", nom, fond: "#e5e7eb", texte: "#374151", actif: false, description: "Ancien statut, remplacé par l'état « Clôturée » de la fiche : réaffectez ces demandes puis supprimez ce statut (Paramètres → Listes)." };
-  STATUTS.push(st); COULEURS_STATUT[nom] = { fond: st.fond, texte: st.texte }; DESCRIPTIONS_STATUT[nom] = st.description;
+  [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
+    if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
+    const st = { cle: "", nom, fond, texte, actif: false, description: desc + " : réaffectez ces demandes puis supprimez ce statut (Paramètres → Listes)." };
+    STATUTS.push(st); COULEURS_STATUT[nom] = { fond: st.fond, texte: st.texte }; DESCRIPTIONS_STATUT[nom] = st.description;
+  });
 }
 function appliquerStatutsParametres() {
   const brut = lireParametreJson(PARAM_STATUTS, null);
@@ -11541,7 +11493,7 @@ function messageTexteVersHtml(t) {
   }).join("");
 }
 // v0.184 : les demandes non clôturées passent avant les clôturées (propositions de lien et suggestions automatiques).
-function estDemandeFermee(l) { return !!l && (estArchivee(l) || normaliserStatut(l.Statut) === NOM_STATUT.duplicate); }
+function estDemandeFermee(l) { return estArchivee(l); }
 function preferesOuvertes(liste) { const o = liste.filter(x => !estDemandeFermee(x)); return o.length ? o : liste; }
 function optionsDemandesDatalist() {
   return lignesEmergence.slice().sort((a, b) => (estDemandeFermee(a) - estDemandeFermee(b)) || String(a.Titre || "").localeCompare(String(b.Titre || ""), "fr"))
