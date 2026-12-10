@@ -1,0 +1,27 @@
+<!-- Création de la table Emergence_Satisfaction — outil à usage unique (à ajouter temporairement dans Grist, puis à retirer) -->
+<div class="conteneur">
+  <h1>Formulaire de satisfaction : création de la table</h1>
+  <p class="intro">
+    Crée la table <b>Emergence_Satisfaction</b> (Demandeur, Projet, Satisfaction, Irritants non résolus, Date de réponse) qui reçoit les réponses d'un
+    <b>formulaire Grist natif</b>. Rien n'est écrit tant que tu n'as pas cliqué. Les étapes suivantes (colonnes affichées des listes, formulaire, condition
+    d'affichage) sont décrites dans <code>docs/formulaire-satisfaction-grist.md</code>.
+  </p>
+  <div id="etat" class="statut">Lecture du document...</div>
+  <div class="actions"><button id="btn-creer" type="button" class="btn-principal" disabled>Créer la table Emergence_Satisfaction</button></div>
+  <div id="resultat" class="statut"></div>
+</div>
+<style>
+  body { font-family: Arial, sans-serif; font-size: 13px; color: #222; margin: 0; }
+  .conteneur { padding: 12px 16px; max-width: 800px; }
+  h1 { font-size: 17px; margin: 0 0 8px; }
+  .intro { color: #555; margin: 0 0 12px; }
+  .statut { margin: 8px 0; color: #444; }
+  .statut.erreur { color: #b91c1c; font-weight: bold; }
+  .statut.ok { color: #166534; font-weight: bold; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  button { cursor: pointer; padding: 7px 12px; border-radius: 4px; border: 1px solid #bbb; background: #fff; font-size: 13px; }
+  .btn-principal { background: #1e3a8a; color: #fff; border-color: #1e3a8a; font-weight: bold; }
+  button:disabled { opacity: 0.5; cursor: default; }
+</style>
+<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+<script src="migration-satisfaction.js"></script>

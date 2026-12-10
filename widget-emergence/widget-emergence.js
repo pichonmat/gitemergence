@@ -1,6 +1,6 @@
-// Widget Emergence — v0.211
-// Numéro de release : <majeure>.<build> (0.211 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.211";
+// Widget Emergence — v0.212
+// Numéro de release : <majeure>.<build> (0.212 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.212";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -939,6 +939,7 @@ async function chargerTablesAnnexes() {
 
   await chargerMetaTypologie();
   await chargerParametres();
+  await chargerSatisfactions();
 
   try {
     let rida = await grist.docApi.fetchTable(TABLE_RIDA);
@@ -975,6 +976,7 @@ async function rechargerRidaEtRafraichir(ligneId) {
 
 async function rechargerEmergenceEtRafraichir(ligneId) {
   await chargerTablePrincipale();
+  await chargerSatisfactions();
   afficherListe();
   const ligneCourante = lignesEmergence.find(l => l.id === ligneId);
   if (ligneCourante) afficherFiche(ligneCourante);
@@ -3158,7 +3160,7 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.211) =====================
+// ===================== Duplicates (v0.212) =====================
 // « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
 // La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
@@ -3719,6 +3721,7 @@ function afficherFicheComplete(ligne) {
           <button type="button" id="btn-ouvrir-gestion-acteurs" class="btn-icone-gestion" title="Gérer la liste des acteurs">👥</button>
         </div>
       </div>
+      ${satisfactionHtml(ligne)}
       <div class="bandeau-ligne bandeau-ligne-objet">
         <div class="champ-editable">
           <div class="champ-label">Objet de la demande</div>
@@ -5974,7 +5977,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.211) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.212) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -9962,7 +9965,26 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.211) =====================
+// ===================== Réponses au formulaire de satisfaction (v0.212) =====================
+// Table Emergence_Satisfaction alimentée par un formulaire Grist natif (voir docs/formulaire-satisfaction-grist.md) : lecture seule dans la fiche.
+const TABLE_SATISFACTION = "Emergence_Satisfaction";
+let reponsesSatisfaction = [];
+async function chargerSatisfactions() {
+  try { reponsesSatisfaction = tableVersLignes(await grist.docApi.fetchTable(TABLE_SATISFACTION)); }
+  catch (e) { reponsesSatisfaction = []; }
+}
+function satisfactionHtml(ligne) {
+  const reps = reponsesSatisfaction.filter(r => idDepuisRef(r.Projet) === ligne.id);
+  if (!reps.length) return "";
+  const classe = { "Résolu": "etat-ok", "Partiellement résolu": "etat-part", "Non résolu": "etat-non" };
+  return "<div class='bandeau-ligne bandeau-ligne-satisfaction'><span class='champ-label'>Satisfaction (" + reps.length + ")</span>" + reps.map(r => {
+    const id = idDepuisRef(r.Demandeur), qui = id ? ligneActeur(id) : "", d = typeof r.Date_reponse === "number" && r.Date_reponse ? formaterDate(r.Date_reponse) : "";
+    return "<span class='reponse-satisfaction' title=\"" + escapeHtml((qui || "—") + (d ? ", " + d : "")) + "\"><b class='" + (classe[r.Satisfaction] || "") + "'>" + escapeHtml(r.Satisfaction || "—") + "</b>" +
+      (qui ? " · " + escapeHtml(qui) : "") + (d ? " · " + escapeHtml(d) : "") + (r.Irritants_non_resolus ? " — « " + escapeHtml(String(r.Irritants_non_resolus)) + " »" : "") + "</span>";
+  }).join("") + "</div>";
+}
+
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.212) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10331,7 +10353,7 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.211) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.212) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
   [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
     if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
