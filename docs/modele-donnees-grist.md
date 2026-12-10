@@ -177,6 +177,8 @@ Aucune colonne ajoutée. Le widget lit en option `Gains_esperes`, `Moyens_engage
 v0.186 : statut `Duplicate` (masqué par défaut) et colonne optionnelle `Duplicate_de` (`Ref:Emergence`, créée par le widget au premier marquage) sur `Emergence` : demande d'origine d'un duplicate.
 
 
-## Table `Emergence_Douleurs` (v0.199)
+## Clôture des demandes (v0.209)
 
-Créée par le widget au premier enregistrement d'une note. Une ligne par couple demande + point de douleur : `Demande` (Ref:Emergence), `Point` (Text, valeur de `Typologie_de_la_demande`), `Etat` (Choice : Non résolu, Partiellement résolu, Résolu), `Note` (Text), `Modifie_par` (Text), `Modifie_le` (Date). Absence de ligne = non résolu. Renommer / fusionner / supprimer un point dans Paramètres → Listes met à jour ces lignes. La colonne `Emergence.Points_douleurs_IA` (ChoiceList, v0.190) liste les points ajoutés par l'IA et pas encore validés.
+La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée). Colonnes de `Emergence`, créées par le widget au premier usage : `Archivee` (Bool) et `Statut_cloture` (Text, un élément de la liste « statuts de clôture » des Paramètres, clé `statuts_cloture` de `Emergence_Parametres`, JSON `[{nom, categorie}]` avec categorie ∈ resolu / partiel / non / ignore). `Date_de_cloture` est renseignée à la clôture. Les demandes clôturées sont masquées par défaut dans la liste (filtre « Clôturées ») et de la Cartographie. Les statistiques de réponse aux points de douleurs (Reporting › Aujourd'hui) portent sur les demandes clôturées, selon la catégorie de leur statut de clôture ; la catégorie `ignore` (ex. « Sans réponse du client ») les exclut.
+
+L'ancienne table `Emergence_Douleurs` (état et note par point de douleur, v0.199) n'est plus utilisée par le widget et peut être supprimée. L'ancien statut « Clôturé » n'est plus un statut système : il reste listé tant que des demandes l'utilisent, à réaffecter à la main. La colonne `Emergence.Points_douleurs_IA` (ChoiceList, v0.190) liste les points ajoutés par l'IA et pas encore validés.

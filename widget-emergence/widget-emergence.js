@@ -1,6 +1,6 @@
-// Widget Emergence — v0.208
-// Numéro de release : <majeure>.<build> (0.208 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.208";
+// Widget Emergence — v0.209
+// Numéro de release : <majeure>.<build> (0.209 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.209";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -497,8 +497,6 @@ const STATUTS = [
     description: "Pour les clients ayant souscrit une offre MIRAI ou RPA." },
   { cle: "transfert", nom: "En cours de transfert", fond: "#f3e8ff", texte: "#6b21a8", actif: false,
     description: "On accompagne le transfert de la demande vers un autre service du MI." },
-  { cle: "cloture", nom: "Clôturé", fond: "#e5e7eb", texte: "#374151", actif: false,
-    description: "La demande est clôturée." },
   { cle: "duplicate", nom: "Duplicate", fond: "#fce7f3", texte: "#9d174d", actif: false,
     description: "La demande est un doublon d'une autre demande (voir « Duplicate de » dans la fiche). Masquée par défaut." }
 ];
@@ -844,6 +842,7 @@ let filtreModifAu = null;                     // borne haute incluse (ms, minuit
 let filtreRefBrmRenseigne = false;            // true = masque les demandes sans Ref BRM
 // Filtre Statut à sélection multiple : initialisé sur les statuts 0 à 4
 let filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
+let filtreArchivees = "masquees"; // demandes clôturées : masquees (défaut) | incluses | seules
 let ongletActif = "rida";
 
 grist.ready({ requiredAccess: 'full' });
@@ -899,6 +898,7 @@ async function chargerTablePrincipale() {
     const table = await grist.docApi.fetchTable(TABLE_PRINCIPALE);
     lignesEmergence = tableVersLignes(table);
     lignesEmergence.forEach(l => { l.Statut = normaliserStatut(l.Statut); });
+    assurerStatutLegacyCloture();
     if (!dateModifEmergenceRefusee) colonneDateModifEmergenceDisponible = COLONNE_DATE_MODIF_EMERGENCE in table;
   } catch (e) { console.error("Erreur chargement Emergence :", e); }
 }
@@ -941,7 +941,6 @@ async function chargerTablesAnnexes() {
 
   await chargerMetaTypologie();
   await chargerParametres();
-  await chargerDouleurs();
 
   try {
     let rida = await grist.docApi.fetchTable(TABLE_RIDA);
@@ -1486,10 +1485,10 @@ function appliquerFiltres(lignes) {
   const motsRecherche = textesRecherche ? motsRechercheGlobale() : null;
   return lignes.filter(l => {
     if (textesRecherche && !ligneCorrespondALaRechercheGlobale(l, textesRecherche, motsRecherche)) return false;
+    if (filtreArchivees === "masquees" ? estArchivee(l) : filtreArchivees === "seules" && !estArchivee(l)) return false;
     if (filtreStatutSelection.size > 0 && !filtreStatutSelection.has(l.Statut)) return false;
     if (filtrePrioriteSelection.size > 0 && !filtrePrioriteSelection.has(l.Priorite || "")) return false;
     if (filtreTypologieSelection.size > 0 && !typologiesDeLigne(l).some(t => filtreTypologieSelection.has(t))) return false;
-    if (filtreEtatDouleurSelection.size > 0 && !typologiesDeLigne(l).some(t => filtreEtatDouleurSelection.has(etatDouleur(l.id, t)))) return false;
     if (filtreTagSelection.size > 0 && !tagsDeLigne(l).some(t => filtreTagSelection.has(t))) return false;
     if (filtreOsSelection.size > 0 && !osDeLigne(l).some(t => filtreOsSelection.has(t))) return false;
     if (filtreOrganisationSelection.size > 0 && !filtreOrganisationSelection.has(l.Organisation)) return false;
@@ -1591,7 +1590,7 @@ function fermerPopupFiltreListeColonne() {
 function filtreListeColonneEstActif(champ) {
   if (champ === "statut") return filtreStatutSelection.size > 0;
   if (champ === "priorite") return filtrePrioriteSelection.size > 0;
-  if (champ === "typologie") return filtreTypologieSelection.size > 0 || filtreEtatDouleurSelection.size > 0;
+  if (champ === "typologie") return filtreTypologieSelection.size > 0;
   if (champ === "tag") return filtreTagSelection.size > 0;
   if (champ === "os") return filtreOsSelection.size > 0;
   if (champ === "organisation") return filtreOrganisationSelection.size > 0;
@@ -1615,7 +1614,7 @@ function mettreAJourIconesFiltreListe() {
 function effacerFiltreListeColonne(champ) {
   if (champ === "statut") filtreStatutSelection.clear();
   else if (champ === "priorite") filtrePrioriteSelection.clear();
-  else if (champ === "typologie") { filtreTypologieSelection.clear(); filtreEtatDouleurSelection.clear(); }
+  else if (champ === "typologie") { filtreTypologieSelection.clear(); }
   else if (champ === "tag") filtreTagSelection.clear();
   else if (champ === "os") filtreOsSelection.clear();
   else if (champ === "organisation") filtreOrganisationSelection.clear();
@@ -1713,8 +1712,7 @@ function construireContenuPopupFiltreListeColonne(champ) {
     return valeurs.map(v =>
       "<label><input type='checkbox' class='case-filtre-liste-typologie' value=\"" + escapeHtml(v) + "\"" +
       (filtreTypologieSelection.has(v) ? " checked" : "") + ">" + escapeHtml(v) + "</label>"
-    ).join("") + "<div style='font-weight:700;margin:6px 0 2px;font-size:12px;'>Résolution</div>" + ETATS_DOULEUR.map(e =>
-      "<label><input type='checkbox' class='case-filtre-liste-etat-douleur' value=\"" + escapeHtml(e) + "\"" + (filtreEtatDouleurSelection.has(e) ? " checked" : "") + ">" + ICONE_ETAT_DOULEUR[e] + " " + escapeHtml(e) + "</label>").join("");
+    ).join("");
   }
   if (champ === "tag") {
     const valeurs = [...new Set([...listeTagsDefinis(), ...lignesEmergence.flatMap(l => tagsDeLigne(l))])].sort((a, b) => a.localeCompare(b));
@@ -1849,13 +1847,6 @@ function ouvrirPopupFiltreListeColonne(th, icone) {
       mettreAJourIconesFiltreListe();
     });
   });
-  popup.querySelectorAll(".case-filtre-liste-etat-douleur").forEach(cb => {
-    cb.addEventListener("change", () => {
-      if (cb.checked) filtreEtatDouleurSelection.add(cb.value); else filtreEtatDouleurSelection.delete(cb.value);
-      afficherListe();
-      mettreAJourIconesFiltreListe();
-    });
-  });
   popup.querySelectorAll(".case-filtre-liste-typologie").forEach(cb => {
     cb.addEventListener("change", () => {
       if (cb.checked) filtreTypologieSelection.add(cb.value);
@@ -1923,11 +1914,12 @@ document.querySelectorAll("#table-liste thead .icone-masquer-colonne").forEach(i
   });
 });
 
+document.getElementById("filtre-archivees").addEventListener("change", (e) => { filtreArchivees = e.target.value; afficherListe(); });
 document.getElementById("btn-reset-filtres").addEventListener("click", () => {
   filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
   filtrePrioriteSelection = new Set();
   filtreTypologieSelection = new Set();
-  filtreEtatDouleurSelection = new Set();
+  filtreArchivees = "masquees"; { const sa = document.getElementById("filtre-archivees"); if (sa) sa.value = "masquees"; }
   filtreTagSelection = new Set();
   filtreOsSelection = new Set();
   filtreOrganisationSelection = new Set();
@@ -2192,7 +2184,7 @@ function afficherListe() {
       "<td class='cellule-ppt'>" + boutonsExportHtml(ligne.id, "btn-ppt-ligne") + "</td>" +
       "<td class='cellule-ref-emergence' title=\"" + escapeHtml(refDemande(ligne.id)) + "\">" + escapeHtml(refDemande(ligne.id)) + "</td>" +
       "<td class='cellule-priorite cellule-liste-editable' data-edit='priorite' title='Cliquer sur l\'icône pour modifier la priorité'><span class='texte-cellule-edit'>" + iconePriorite(ligne.Priorite) + "</span></td>" +
-      "<td class='cellule-statut-modifiable' title='Cliquer pour changer le statut'>" + badgeStatut(ligne.Statut) + "</td>" +
+      "<td class='cellule-statut-modifiable' title='Cliquer pour changer le statut'>" + badgeStatut(ligne.Statut) + (estArchivee(ligne) ? " <span title='Demande clôturée" + (ligne[COLONNE_STATUT_CLOTURE] ? " : " + escapeHtml(ligne[COLONNE_STATUT_CLOTURE]) : "") + "'>🗄</span>" : "") + "</td>" +
       "<td class='cellule-derniere-modif' title='Dernière modification de la demande (fiche ou lignes RIDA)'>" + (formaterDerniereModifDemande(ligne.id) || "—") + "</td>" +
       "<td class='cellule-activite'>" + activiteRidaHtml(activiteRidaCache.get(ligne.id)) + "</td>" +
       "<td class='cellule-liste-editable' data-edit='date' data-champ='Date_de_soumission' title=\"" + escapeHtml(formaterDate(ligne.Date_de_soumission) || "") + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (formaterDate(ligne.Date_de_soumission) || "—") + "</span></td>" +
@@ -3662,10 +3654,10 @@ function afficherFicheComplete(ligne) {
   const douleursIa = douleursIaDeLigne(ligne);
   let typologieChampHtml = "<span class='chips-conteneur chips-typologie'>" +
     (douleursDeplieesLigne.has(ligne.id) ? typologiesLigne : typologiesLigne.slice(0, MAX_PUCES_TYPOLOGIE)).map(t => douleursIa.includes(t)
-      ? "<span class='chip chip-typologie chip-ia' title=\"Proposé par l'IA, à valider : " + escapeHtml(t) + "\">" + pastilleEtatDouleur(ligne.id, t) + "<span class='chip-texte'>🤖 " + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
+      ? "<span class='chip chip-typologie chip-ia' title=\"Proposé par l'IA, à valider : " + escapeHtml(t) + "\">" + "<span class='chip-texte'>🤖 " + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
         "<button class='chip-valider-ia' type='button' data-typologie=\"" + escapeHtml(t) + "\" title='Valider ce point de douleur'>✓</button>" +
         "<button class='chip-retirer' type='button' data-typologie=\"" + escapeHtml(t) + "\" title='Refuser (retirer)'>×</button></span>"
-      : "<span class='chip chip-typologie' title=\"" + escapeHtml(t) + "\">" + pastilleEtatDouleur(ligne.id, t) + "<span class='chip-texte'>" + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
+      : "<span class='chip chip-typologie' title=\"" + escapeHtml(t) + "\">" + "<span class='chip-texte'>" + escapeHtml(tronquerTexte(t, MAX_CAR_PUCE_TYPOLOGIE)) + "</span>" +
       "<button class='chip-retirer' type='button' data-typologie=\"" + escapeHtml(t) + "\" title='Retirer'>×</button></span>").join("");
   if (typologiesLigne.length > MAX_PUCES_TYPOLOGIE) {
     typologieChampHtml += "<span class='chip chip-typologie chip-plus-douleurs' style='cursor:pointer;' title=\"" + (douleursDeplieesLigne.has(ligne.id) ? "Replier" : escapeHtml(typologiesLigne.slice(MAX_PUCES_TYPOLOGIE).join(", ")) + " (cliquer pour déplier)") + "\"><span class='chip-texte'>" +
@@ -3739,6 +3731,15 @@ function afficherFicheComplete(ligne) {
           <span class="champ-label">Clôture</span>
           <input type="date" id="date-cloture-input" value="${dateEpochVersInput(ligne.Date_de_cloture)}">
           <span class="msg-sauvegarde" id="msg-date-cloture"></span>
+        </div>
+        <div class="champ-editable-inline champ-meta champ-archive${estArchivee(ligne) ? " est-archivee" : ""}" title="Une demande clôturée est archivée : elle disparaît de la liste par défaut et des statistiques en cours">
+          <span class="champ-label">État</span>
+          <label class="radio-archive"><input type="radio" name="etat-archive" value="ouverte"${estArchivee(ligne) ? "" : " checked"}> Ouverte</label>
+          <label class="radio-archive"><input type="radio" name="etat-archive" value="cloturee"${estArchivee(ligne) ? " checked" : ""}> Clôturée</label>
+          <select id="statut-cloture-select" title="Statut de clôture (liste gérée dans Paramètres → Listes)" style="${estArchivee(ligne) ? "" : "display:none;"}">
+            <option value="">— statut de clôture —</option>${STATUTS_CLOTURE.concat(ligne[COLONNE_STATUT_CLOTURE] && !STATUTS_CLOTURE.some(s => s.nom === ligne[COLONNE_STATUT_CLOTURE]) ? [{ nom: ligne[COLONNE_STATUT_CLOTURE] }] : []).map(s => `<option value="${escapeHtml(s.nom)}"${s.nom === ligne[COLONNE_STATUT_CLOTURE] ? " selected" : ""}>${escapeHtml(s.nom)}</option>`).join("")}
+          </select>
+          <span class="msg-sauvegarde" id="msg-archive"></span>
         </div>
       </div>
       <div class="bandeau-ligne bandeau-ligne-personnes">
@@ -4016,7 +4017,6 @@ function afficherFicheComplete(ligne) {
     enregistrerTypologie(ligne.id, typologiesDeLigne(ligne).filter(x => x !== t));
   }));
 
-  conteneur.querySelectorAll(".chip-etat-douleur").forEach(b => b.addEventListener("click", (e) => { e.stopPropagation(); ouvrirPopupEtatDouleur(b, ligne, b.getAttribute("data-typologie")); }));
   const plusDouleurs = conteneur.querySelector(".chip-plus-douleurs");
   if (plusDouleurs) plusDouleurs.addEventListener("click", () => { if (douleursDeplieesLigne.has(ligne.id)) douleursDeplieesLigne.delete(ligne.id); else douleursDeplieesLigne.add(ligne.id); afficherFiche(ligne); });
   conteneur.querySelectorAll(".chip-valider-ia").forEach(b => b.addEventListener("click", () => validerDouleurIa(ligne, b.getAttribute("data-typologie"))));
@@ -4053,6 +4053,18 @@ function afficherFicheComplete(ligne) {
   dateClotureInput.addEventListener("change", () => {
     sauverChampEmergence("Date_de_cloture", inputVersDateEpoch(dateClotureInput.value), msgDateCloture);
   });
+
+  // --- Clôture (archivage) : boutons radio Ouverte / Clôturée + statut de clôture ---
+  const msgArchive = conteneur.querySelector("#msg-archive");
+  const selectCloture = conteneur.querySelector("#statut-cloture-select");
+  conteneur.querySelectorAll("input[name='etat-archive']").forEach(r => r.addEventListener("change", () => {
+    if (!r.checked) return;
+    if (r.value === "cloturee") {
+      const aujourdhui = Math.floor(Date.now() / 86400000) * 86400;
+      ecrireClotureDemande(ligne, { [COLONNE_ARCHIVEE]: true, Date_de_cloture: ligne.Date_de_cloture || aujourdhui }, msgArchive);
+    } else ecrireClotureDemande(ligne, { [COLONNE_ARCHIVEE]: false, [COLONNE_STATUT_CLOTURE]: "", Date_de_cloture: null }, msgArchive);
+  }));
+  selectCloture.addEventListener("change", () => ecrireClotureDemande(ligne, { [COLONNE_STATUT_CLOTURE]: selectCloture.value }, msgArchive));
 
   // --- Édition des parties prenantes (ajout / retrait) ---
   const msgPp = conteneur.querySelector("#msg-pp");
@@ -6015,7 +6027,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.208) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.209) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -6023,6 +6035,7 @@ document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forE
 const CARTO_LARGEUR_CARTE = 168, CARTO_HAUTEUR_CARTE = 56, CARTO_ENTETE = 22, CARTO_PAD = 4, CARTO_ECART = 4, CARTO_GOUTTIERE = 6;
 let cartoGroupe = "statut";
 let cartoTexte = "";
+let cartoArchivees = "masquees"; // demandes clôturées : masquees | incluses | seules
 let cartoModifDebut = "", cartoModifFin = ""; // filtre sur la date de dernière modification (AAAA-MM-JJ)
 let cartoStatuts = null; // Set des statuts affichés (défaut : statuts actifs par défaut)
 const CARTO_SANS = new Set(["Sans porteur", "Sans organisation", "Sans demandeur", "Sans priorité", "Sans point de douleur", "Sans offre", "Sans tag", "—"]);
@@ -6052,7 +6065,7 @@ function cartoLignesFiltrees() {
     if (typeof t !== "number" || !t) return false;
     return (t0 === null || t >= t0) && (t1 === null || t < t1);
   };
-  return lignesEmergence.filter(l => statuts.has(normaliserStatut(l.Statut)) && dansIntervalle(l) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
+  return lignesEmergence.filter(l => (cartoArchivees === "masquees" ? !estArchivee(l) : cartoArchivees === "seules" ? estArchivee(l) : true) && statuts.has(normaliserStatut(l.Statut)) && dansIntervalle(l) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
 // Formes possibles d'une boîte de n cartes : c colonnes × r rangées (tailles extérieures en pixels, gouttière comprise).
 function cartoFormes(n, W) {
@@ -6202,6 +6215,7 @@ function initialiserCartographie() {
   sel.addEventListener("change", () => { cartoGroupe = sel.value; afficherCartographie(); });
   const rech = document.getElementById("carto-recherche");
   rech.addEventListener("input", () => { cartoTexte = rech.value; afficherCartographie(); });
+  document.getElementById("carto-archivees").addEventListener("change", (e) => { cartoArchivees = e.target.value; afficherCartographie(); });
   const dDeb = document.getElementById("carto-modif-debut"), dFin = document.getElementById("carto-modif-fin");
   const majDates = () => { cartoModifDebut = dDeb.value; cartoModifFin = dFin.value; afficherCartographie(); };
   dDeb.addEventListener("change", majDates); dFin.addEventListener("change", majDates);
@@ -6303,7 +6317,8 @@ function calculerDonneesActivite() {
 
   // 1/ Nombre de demandes par statut (dans l'ordre d'affichage habituel des statuts).
   const statuts = Object.keys(COULEURS_STATUT);
-  const comptagesStatuts = statuts.map(s => lignesEmergence.filter(l => l.Statut === s).length);
+  const comptagesStatuts = statuts.map(s => lignesEmergence.filter(l => l.Statut === s && !estArchivee(l)).length);
+  const nbArchivees = lignesEmergence.filter(estArchivee).length;
 
   // 2/ Une seule barre par semaine (toutes les lignes RIDA, comme dans l'onglet Actions),
   // empilant : en bas, les lignes déjà faites cette semaine-là (Fait_le dans la semaine) ;
@@ -6359,7 +6374,7 @@ function calculerDonneesActivite() {
   const porteursNonRetard = porteurs.map(p => parPorteurNonRetard[p] || 0);
 
   return {
-    statuts, comptagesStatuts,
+    statuts, comptagesStatuts, nbArchivees,
     semaines, semainesLabels, semainesFaites, semainesNonFaites, semaineAujourdhui,
     demandesSansAction,
     porteurs, comptagesPorteurs, porteursRetard, porteursNonRetard
@@ -6545,7 +6560,7 @@ function decouperSousTitre(txt, max) {
   if (cur) lignes.push(cur);
   return lignes;
 }
-function construireParcoursStatuts(statuts, comptages) {
+function construireParcoursStatuts(statuts, comptages, nbArchivees) {
   const n = {}; statuts.forEach((st, i) => { n[st] = comptages[i] || 0; });
   const coul = st => COULEURS_STATUT[st] || { fond: "#eee", texte: "#444" };
   const INDIGO = "#1a1a9c", SLATE = "#1f2a44", AMB = "#c2570c", GRY = "#8b8fa0", OR = "#e6b000";
@@ -6615,11 +6630,11 @@ function construireParcoursStatuts(statuts, comptages) {
   g += rond(659, 285, 7, BLEU, 3.5) + t(659, 268, "MVP", { fs: 8.5, b: 1, c: BLEU });
   g += pill(1012, 177, n[NOM_STATUT.transfert] || 0, coul(NOM_STATUT.transfert).fond);
   // Clôturé
-  g += rond(672, YE, 11, "#444", 4) + "<circle cx='672' cy='" + YE + "' r='4.5' fill='#444'/>" + t(690, 329, NOM_STATUT.cloture, { a: "start", fs: 11, b: 1, c: "#444" }) + t(690, 343, "renvoi au BRM", { a: "start", fs: 8.5, c: "#666b78" }) +
-    pill(758, 329, n[NOM_STATUT.cloture] || 0, "#e5e5e5");
+  g += rond(672, YE, 11, "#444", 4) + "<circle cx='672' cy='" + YE + "' r='4.5' fill='#444'/>" + t(690, 329, "Clôturée", { a: "start", fs: 11, b: 1, c: "#444" }) + t(690, 343, "renvoi au BRM", { a: "start", fs: 8.5, c: "#666b78" }) +
+    pill(758, 329, nbArchivees || 0, "#e5e5e5");
   // légende
   const ly = 450;
-  g += ligne(22, ly, 52, ly, OR, 6) + t(59, ly, "Parcours Émergence", { a: "start", fs: 9.5 }) + ligne(173, ly, 203, ly, "#b4b4c4", 4) + t(210, ly, "Sortie vers " + NOM_STATUT.cloture, { a: "start", fs: 9.5 }) +
+  g += ligne(22, ly, 52, ly, OR, 6) + t(59, ly, "Parcours Émergence", { a: "start", fs: 9.5 }) + ligne(173, ly, 203, ly, "#b4b4c4", 4) + t(210, ly, "Sortie vers « Clôturée »", { a: "start", fs: 9.5 }) +
     ligne(333, ly, 360, ly, GRY, 1.8, "6 4") + t(367, ly, "Retour au BRM", { a: "start", fs: 9.5 }) +
     "<rect x='468' y='" + (ly - 8.5) + "' width='26' height='17' rx='8.5' fill='#e5e5e5'/>" + t(481, ly, "n", { fs: 9.5, b: 1, c: "#2b2b2b" }) + t(500, ly, "Nb de demandes par statut", { a: "start", fs: 9.5 });
   return g + "</svg>";
@@ -6637,7 +6652,7 @@ function afficherActivite() {
   const couleursStatuts = donnees.statuts.map(s => (COULEURS_STATUT[s] && COULEURS_STATUT[s].texte) || "#3b5bdb");
   conteneurStatuts.innerHTML = construireGraphiqueBarresSimple(donnees.statuts, donnees.comptagesStatuts, couleursStatuts);
   const parcours = document.getElementById("parcours-statuts");
-  if (parcours) parcours.innerHTML = construireParcoursStatuts(donnees.statuts, donnees.comptagesStatuts);
+  if (parcours) parcours.innerHTML = construireParcoursStatuts(donnees.statuts, donnees.comptagesStatuts, donnees.nbArchivees);
 
   const resultatSemaines = construireGraphiqueBarresEmpileesSemaines(
     donnees.semainesLabels, donnees.semaines, donnees.semainesFaites, donnees.semainesNonFaites, donnees.semaineAujourdhui
@@ -6655,7 +6670,7 @@ function afficherActivite() {
 
   indicateur.textContent = String(donnees.demandesSansAction);
   const totalStatuts = document.getElementById("activite-statuts-total");
-  if (totalStatuts) { const t = donnees.comptagesStatuts.reduce((a, b) => a + b, 0); totalStatuts.textContent = "· " + t + " demande" + (t > 1 ? "s" : ""); }
+  if (totalStatuts) { const t = donnees.comptagesStatuts.reduce((a, b) => a + b, 0); totalStatuts.textContent = "· " + t + " demande" + (t > 1 ? "s" : "") + " en cours" + (donnees.nbArchivees ? " (+ " + donnees.nbArchivees + " clôturée" + (donnees.nbArchivees > 1 ? "s" : "") + ")" : ""); }
 
   rafraichirKanban();
   afficherDelaisActivite();
@@ -6685,6 +6700,7 @@ function kanbanFiltreActif() {
     kanbanOrganisationsMasquees.size > 0 || !!kanbanFiltrePartiePrenante.trim();
 }
 function ligneCorrespondFiltreKanban(l) {
+  if (estArchivee(l)) return false;
   if (kanbanPrioritesMasquees.has(codePrioriteKanban(l.Priorite))) return false;
   if (kanbanOrganisationsMasquees.has(l.Organisation || "")) return false;
   const q = normaliserTexteRecherche(kanbanFiltrePartiePrenante.trim());
@@ -8374,7 +8390,7 @@ function ouvrirParametres() {
   initialiserAnalyseDouleurs();
   initialiserEditeurStatuts();
   chargerMetaTypologie().then(initialiserGestionnairesListes);
-  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurFlags(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); initialiserAnalyseDouleurs(); initialiserEditeurStatuts(); majDroitsUI(); });
+  chargerParametres().then(() => { initialiserGestionnairesListes(); initialiserEditeurPhrases(); initialiserEditeurFlags(); initialiserEditeurQuestionsIa(); afficherQuestionsTypesIa(); initialiserAnalyseDouleurs(); initialiserEditeurStatuts(); initialiserEditeurStatutsCloture(); majDroitsUI(); });
   fond.style.display = "flex";
 }
 
@@ -9707,6 +9723,7 @@ async function chargerParametres() {
     (t.id || []).forEach((id, i) => { if (t[cC][i]) parametres[String(t[cC][i])] = { id, valeur: t[cV][i] == null ? "" : String(t[cV][i]), description: cD ? t[cD][i] : "" }; });
     parametresDisponibles = true;
     appliquerStatutsParametres();
+    appliquerStatutsClotureParametres();
   } catch (e) {
     parametres = {}; parametresDisponibles = false;
     console.error("Table " + TABLE_PARAMETRES + " illisible (lancer la migration de structure) :", e);
@@ -9835,10 +9852,6 @@ async function executerGestionListe(def, renoms, suppressions, ajouts) {
   const plan = planifierGestionListe(def, renoms, suppressions, ajouts);
   await ecrireParametreJson(def.param, plan.nouvelle, def.descParam);
   if (plan.actions.length) await grist.docApi.applyUserActions(plan.actions);
-  if (def.cle === "typo") {
-    const notes = actionsNotesDouleursPourGestion(renoms, suppressions);
-    if (notes.length) { await grist.docApi.applyUserActions(notes); await chargerDouleurs(); }
-  }
   if (def.cle === "typo" && typologieMeta) {
     // meilleur effort : garder aussi les choix de la colonne Grist alignés (sans bloquer si droits insuffisants)
     try {
@@ -10002,159 +10015,155 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Notes et état de résolution des points de douleurs (v0.199) =====================
-// Table Emergence_Douleurs (créée au premier enregistrement) : une ligne par couple demande + point de douleur.
-const TABLE_DOULEURS = "Emergence_Douleurs";
-const ETATS_DOULEUR = ["Non résolu", "Partiellement résolu", "Résolu"];
-const ICONE_ETAT_DOULEUR = { "Non résolu": "○", "Partiellement résolu": "◐", "Résolu": "✓" };
-const CLASSE_ETAT_DOULEUR = { "Non résolu": "etat-non", "Partiellement résolu": "etat-part", "Résolu": "etat-ok" };
-let douleursNotes = [];            // lignes de Emergence_Douleurs
-let tableDouleursDispo = false;
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.209) =====================
+// La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
+// Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
+// Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
+const COLONNE_ARCHIVEE = "Archivee", COLONNE_STATUT_CLOTURE = "Statut_cloture";
+const PARAM_STATUTS_CLOTURE = "statuts_cloture";
+const CATEGORIES_CLOTURE = { resolu: "Résolu", partiel: "Partiellement résolu", non: "Non résolu", ignore: "Ignoré dans les statistiques" };
+const STATUTS_CLOTURE_DEFAUT = [
+  { nom: "Résolu", categorie: "resolu" }, { nom: "Partiellement résolu", categorie: "partiel" },
+  { nom: "Non résolu", categorie: "non" }, { nom: "Sans réponse du client", categorie: "ignore" }
+];
+let STATUTS_CLOTURE = STATUTS_CLOTURE_DEFAUT.map(s => Object.assign({}, s));
 const douleursDeplieesLigne = new Set(); // fiches dont la puce « +N » a été dépliée
-let filtreEtatDouleurSelection = new Set(); // filtre de la liste : états de résolution (vide = tous)
-
-async function chargerDouleurs() {
+function appliquerStatutsClotureParametres() {
+  const brut = lireParametreJson(PARAM_STATUTS_CLOTURE, null);
+  const vus = new Set();
+  const liste = Array.isArray(brut) ? brut.filter(s => s && typeof s.nom === "string" && s.nom.trim() && CATEGORIES_CLOTURE[s.categorie])
+    .map(s => ({ nom: s.nom.trim(), categorie: s.categorie })).filter(s => !vus.has(s.nom) && vus.add(s.nom)) : [];
+  STATUTS_CLOTURE = (liste.length ? liste : STATUTS_CLOTURE_DEFAUT).map(s => Object.assign({}, s));
+}
+function estArchivee(l) { return !!(l && l[COLONNE_ARCHIVEE]); }
+function categorieCloture(l) { const s = STATUTS_CLOTURE.find(x => x.nom === (l && l[COLONNE_STATUT_CLOTURE])); return s ? s.categorie : ""; }
+async function assurerColonnesCloture() {
+  const acts = [];
+  if (!lignesEmergence.some(l => COLONNE_ARCHIVEE in l)) acts.push(["AddColumn", TABLE_PRINCIPALE, COLONNE_ARCHIVEE, { type: "Bool", label: "Archivée", isFormula: false }]);
+  if (!lignesEmergence.some(l => COLONNE_STATUT_CLOTURE in l)) acts.push(["AddColumn", TABLE_PRINCIPALE, COLONNE_STATUT_CLOTURE, { type: "Text", label: "Statut de clôture", isFormula: false }]);
+  if (acts.length) await grist.docApi.applyUserActions(acts);
+}
+async function ecrireClotureDemande(ligne, champs, msgEl) {
   try {
-    douleursNotes = tableVersLignes(await grist.docApi.fetchTable(TABLE_DOULEURS));
-    tableDouleursDispo = true;
-  } catch (e) { douleursNotes = []; tableDouleursDispo = false; }
+    await assurerColonnesCloture();
+    await appliquerActions([["UpdateRecord", TABLE_PRINCIPALE, ligne.id, champs]]);
+    await rechargerEmergenceEtRafraichir(ligne.id);
+    try { afficherActivite(); } catch (e) { /* onglet absent */ }
+  } catch (err) { if (msgEl) { msgEl.textContent = "Erreur : " + err.message; msgEl.style.color = "#b00020"; } else alert("Erreur : " + err.message); }
 }
-function noteDouleur(ligneId, point) { return douleursNotes.find(n => idDepuisRef(n.Demande) === ligneId && n.Point === point) || null; }
-function etatDouleur(ligneId, point) { const n = noteDouleur(ligneId, point); return n && ETATS_DOULEUR.includes(n.Etat) ? n.Etat : "Non résolu"; }
-function formaterDateNoteDouleur(n) { return n && typeof n.Modifie_le === "number" ? formaterDate(n.Modifie_le) : ""; }
-function pastilleEtatDouleur(ligneId, point) {
-  const e = etatDouleur(ligneId, point), n = noteDouleur(ligneId, point);
-  const titre = e + (n && n.Note ? " — " + n.Note : "") + (n && n.Modifie_par ? " (" + n.Modifie_par + (formaterDateNoteDouleur(n) ? ", " + formaterDateNoteDouleur(n) : "") + ")" : "") + " · cliquer pour modifier";
-  return "<button type='button' class='chip-etat-douleur " + CLASSE_ETAT_DOULEUR[e] + "' data-typologie=\"" + escapeHtml(point) + "\" title=\"" + escapeHtml(titre) + "\">" + ICONE_ETAT_DOULEUR[e] + (n && n.Note ? "✎" : "") + "</button>";
-}
-function fermerPopupEtatDouleur() { document.querySelectorAll(".popup-etat-douleur").forEach(p => p.remove()); }
-function ouvrirPopupEtatDouleur(ancre, ligne, point) {
-  fermerPopupEtatDouleur(); fermerPopupListe(); fermerPopupTypologie();
-  const n = noteDouleur(ligne.id, point), etat = etatDouleur(ligne.id, point);
-  const popup = document.createElement("div");
-  popup.className = "popup-typologie popup-etat-douleur";
-  popup.innerHTML = "<div style='font-weight:700;margin-bottom:4px;'>" + escapeHtml(point) + "</div>" +
-    ETATS_DOULEUR.map(e => "<label style='display:block;'><input type='radio' name='etat-douleur' value=\"" + escapeHtml(e) + "\"" + (e === etat ? " checked" : "") + "> <span class='" + CLASSE_ETAT_DOULEUR[e] + "'>" + ICONE_ETAT_DOULEUR[e] + "</span> " + escapeHtml(e) + "</label>").join("") +
-    "<textarea class='note-douleur' rows='4' placeholder='Note (ex. résolu via l’offre N8N le 12/11…)' style='width:100%;box-sizing:border-box;margin-top:6px;'>" + escapeHtml(n && n.Note || "") + "</textarea>" +
-    (n && n.Modifie_par ? "<div style='font-size:0.8em;color:#777;'>Dernière modification : " + escapeHtml(n.Modifie_par) + (formaterDateNoteDouleur(n) ? ", " + escapeHtml(formaterDateNoteDouleur(n)) : "") + "</div>" : "") +
-    "<div style='margin-top:6px;text-align:right;'><button type='button' class='btn-secondaire annuler-douleur'>Annuler</button> <button type='button' class='btn-secondaire enregistrer-douleur'>💾 Enregistrer</button></div>" +
-    "<div class='msg-douleur' style='font-size:0.85em;color:#b00020;'></div>";
-  popup.style.width = "300px";
-  document.body.appendChild(popup);
-  const r = ancre.getBoundingClientRect(), hauteur = popup.offsetHeight;
-  popup.style.left = Math.max(4, Math.min(r.left, window.innerWidth - 310)) + "px";
-  const dessous = r.bottom + 4;
-  popup.style.top = (dessous + hauteur > window.innerHeight - 8 ? Math.max(4, r.top - hauteur - 4) : dessous) + "px";
-  popup.querySelector(".annuler-douleur").addEventListener("click", fermerPopupEtatDouleur);
-  popup.querySelector(".enregistrer-douleur").addEventListener("click", async () => {
-    const e = (popup.querySelector("input[name='etat-douleur']:checked") || {}).value || "Non résolu";
-    try { await enregistrerEtatDouleur(ligne, point, e, popup.querySelector(".note-douleur").value); fermerPopupEtatDouleur(); }
-    catch (err) { popup.querySelector(".msg-douleur").textContent = "Erreur : " + err.message; }
-  });
-  const fermer = (ev) => {
-    if (ev.type === "keydown" ? ev.key === "Escape" : !popup.contains(ev.target) && !ancre.contains(ev.target)) {
-      fermerPopupEtatDouleur();
-      document.removeEventListener("mousedown", fermer, true); document.removeEventListener("keydown", fermer, true);
-    }
-  };
-  setTimeout(() => { document.addEventListener("mousedown", fermer, true); document.addEventListener("keydown", fermer, true); }, 0);
-}
-async function enregistrerEtatDouleur(ligne, point, etat, note) {
-  note = String(note || "").trim();
-  const existant = noteDouleur(ligne.id, point);
-  const vide = etat === "Non résolu" && !note;
-  const actions = [];
-  if (!tableDouleursDispo) {
-    if (vide) return;
-    actions.push(["AddTable", TABLE_DOULEURS, [
-      { id: "Demande", type: "Ref:" + TABLE_PRINCIPALE, label: "Demande" }, { id: "Point", type: "Text", label: "Point de douleur" },
-      { id: "Etat", type: "Choice", label: "État", widgetOptions: JSON.stringify({ choices: ETATS_DOULEUR }) }, { id: "Note", type: "Text", label: "Note" },
-      { id: "Modifie_par", type: "Text", label: "Modifié par" }, { id: "Modifie_le", type: "Date", label: "Modifié le" }]]);
-  }
-  const valeurs = { Demande: ligne.id, Point: point, Etat: etat, Note: note, Modifie_par: emailUtilisateurConnecte || "", Modifie_le: Math.floor(Date.now() / 86400000) * 86400 };
-  if (existant) actions.push(vide ? ["RemoveRecord", TABLE_DOULEURS, existant.id] : ["UpdateRecord", TABLE_DOULEURS, existant.id, valeurs]);
-  else if (!vide) actions.push(["AddRecord", TABLE_DOULEURS, null, valeurs]);
-  if (!actions.length) return;
-  await grist.docApi.applyUserActions(actions);
-  await chargerDouleurs();
-  afficherFiche(ligne);
-  afficherListe();
-  try { afficherActivite(); } catch (e) { /* onglet absent */ }
-}
-// Gestion des listes : les notes suivent un renommage / une fusion, et disparaissent avec une valeur supprimée.
-function actionsNotesDouleursPourGestion(renoms, suppressions) {
-  if (!tableDouleursDispo) return [];
-  const actions = [], existe = new Set(douleursNotes.map(n => idDepuisRef(n.Demande) + "|" + n.Point));
-  douleursNotes.forEach(n => {
-    const d = idDepuisRef(n.Demande);
-    if (suppressions && suppressions.has(n.Point)) { actions.push(["RemoveRecord", TABLE_DOULEURS, n.id]); return; }
-    if (renoms && renoms.has(n.Point)) {
-      const cible = renoms.get(n.Point), cle = d + "|" + cible;
-      if (existe.has(cle)) actions.push(["RemoveRecord", TABLE_DOULEURS, n.id]); // fusion : la note de la valeur cible est conservée
-      else { actions.push(["UpdateRecord", TABLE_DOULEURS, n.id, { Point: cible }]); existe.add(cle); }
-    }
-  });
-  return actions;
-}
+function nbDemandesStatutCloture(nom) { return lignesEmergence.filter(l => estArchivee(l) && l[COLONNE_STATUT_CLOTURE] === nom).length; }
 
-// Reporting : taux de résolution des irritants (points de douleurs des demandes, hors doublons).
-// Statuts pris en compte dans le décompte : par défaut tous sauf Nouveau, Clôturé et Duplicate (modifiable dans la carte).
-let filtreStatutsDouleurs = null;
-function statutsDouleursRetenus() {
-  if (!filtreStatutsDouleurs) filtreStatutsDouleurs = new Set(STATUTS.map(s => s.nom).filter(n => ![NOM_STATUT.nouveau, NOM_STATUT.cloture, NOM_STATUT.duplicate].includes(n)));
-  return filtreStatutsDouleurs;
-}
+// Reporting : taux de réponse aux points de douleurs. Sont comptés les points de douleurs des demandes clôturées (hors doublons) dont le statut de clôture
+// n'est pas de catégorie « ignoré » (ex. clôture faute de réponse du client) ; chaque point prend la catégorie du statut de clôture de sa demande.
 function calculerResolutionDouleurs() {
-  const items = [], retenus = statutsDouleursRetenus();
+  const items = []; let ignorees = 0, sansStatut = 0, demandes = 0;
   lignesEmergence.forEach(l => {
-    if (!retenus.has(normaliserStatut(l.Statut))) return;
-    typologiesDeLigne(l).forEach(p => { const n = noteDouleur(l.id, p); items.push({ ligne: l, point: p, etat: etatDouleur(l.id, p), note: n && n.Note || "" }); });
+    if (!estArchivee(l) || normaliserStatut(l.Statut) === NOM_STATUT.duplicate) return;
+    const cat = categorieCloture(l);
+    if (cat === "ignore") { ignorees++; return; }
+    if (!cat) { sansStatut++; return; }
+    demandes++;
+    typologiesDeLigne(l).forEach(p => items.push({ ligne: l, point: p, cat, cloture: l[COLONNE_STATUT_CLOTURE] }));
   });
-  return items;
+  return { items, ignorees, sansStatut, demandes };
 }
 function afficherResolutionDouleurs() {
   const zone = document.getElementById("douleurs-resolution");
   if (!zone) return;
-  const items = calculerResolutionDouleurs(), total = items.length;
-  const nb = e => items.filter(i => i.etat === e).length;
-  const ok = nb("Résolu"), part = nb("Partiellement résolu"), non = nb("Non résolu");
+  const calc = calculerResolutionDouleurs(), items = calc.items, total = items.length;
+  const nb = c => items.filter(i => i.cat === c).length;
+  const ok = nb("resolu"), part = nb("partiel"), non = nb("non");
   const pct = (n) => total ? Math.round(100 * n / total) : 0;
-  const retenus = statutsDouleursRetenus();
-  const nbParStatut = new Map(); lignesEmergence.forEach(l => { const s = normaliserStatut(l.Statut); nbParStatut.set(s, (nbParStatut.get(s) || 0) + 1); });
-  const nbDemandesStatuts = lignesEmergence.filter(l => retenus.has(normaliserStatut(l.Statut))).length;
-  const barreStatuts = "<div class='dr-statuts'><span style='color:#555;'>Statuts pris en compte :</span> " + STATUTS.map(s =>
-    "<label class='dr-statut'><input type='checkbox' class='dr-statut-cb' value=\"" + escapeHtml(s.nom) + "\"" + (retenus.has(s.nom) ? " checked" : "") + "> " + badgeStatut(s.nom) + " <span class='dr-nb' title='Demandes dans ce statut (même chiffre que le plan de métro)'>" + (nbParStatut.get(s.nom) || 0) + "</span></label>").join(" ") +
-    " <button type='button' class='btn-secondaire dr-statuts-defaut' title='Tous sauf Nouveau, Clôturé et Duplicate'>Par défaut</button></div>";
   const tot = document.getElementById("douleurs-resolution-total");
-  if (tot) tot.textContent = "· " + total + " irritant" + (total > 1 ? "s" : "") + " sur " + new Set(items.map(i => i.ligne.id)).size + " demande(s) ayant des points de douleurs, parmi " + nbDemandesStatuts + " demande(s) dans les statuts cochés";
-  if (!total) { zone.innerHTML = barreStatuts + "<div style='color:#777;'>Aucun point de douleur dans les demandes des statuts sélectionnés.</div>"; return; }
+  if (tot) tot.textContent = "· " + total + " irritant" + (total > 1 ? "s" : "") + " sur " + new Set(items.map(i => i.ligne.id)).size + " demande(s) clôturée(s) ayant des points de douleurs";
+  const note = "<div style='color:#555;font-size:0.9em;margin:2px 0 8px;'>Calculé sur les demandes <b>clôturées</b> d'après leur statut de clôture. " +
+    "Ignorées : <b>" + calc.ignorees + "</b> demande(s) clôturée(s) dans un statut de catégorie « ignoré » (ex. sans réponse du client)" +
+    (calc.sansStatut ? " · <b>" + calc.sansStatut + "</b> clôturée(s) sans statut de clôture (non comptées)" : "") + ".</div>";
+  if (!total) { zone.innerHTML = note + "<div style='color:#777;'>Aucun point de douleur dans les demandes clôturées prises en compte.</div>"; return; }
   const seg = (n, cls) => n ? "<div class='dr-seg " + cls + "' style='flex:" + n + ";' title='" + n + "'>" + (pct(n) >= 8 ? pct(n) + " %" : "") + "</div>" : "";
-  let h = barreStatuts + "<div class='dr-global'><div class='dr-taux'>" + pct(ok) + " %</div><div><b>résolus</b> (" + ok + " / " + total + ")" +
+  let h = note + "<div class='dr-global'><div class='dr-taux'>" + pct(ok) + " %</div><div><b>résolus</b> (" + ok + " / " + total + ")" +
     "<br><span style='color:#555;'>dont partiellement : " + part + " (" + pct(part) + " %) · non résolus : " + non + " (" + pct(non) + " %)</span></div></div>" +
     "<div class='dr-barre'>" + seg(ok, "etat-ok-fond") + seg(part, "etat-part-fond") + seg(non, "etat-non-fond") + "</div>";
   const parPoint = new Map();
-  items.forEach(i => { const o = parPoint.get(i.point) || { t: 0, ok: 0, part: 0, non: 0 }; o.t++; if (i.etat === "Résolu") o.ok++; else if (i.etat === "Partiellement résolu") o.part++; else o.non++; parPoint.set(i.point, o); });
+  items.forEach(i => { const o = parPoint.get(i.point) || { t: 0, ok: 0, part: 0, non: 0 }; o.t++; if (i.cat === "resolu") o.ok++; else if (i.cat === "partiel") o.part++; else o.non++; parPoint.set(i.point, o); });
   h += "<details style='margin:8px 0;'><summary><b>Détail par point de douleur</b> (" + parPoint.size + ")</summary><table class='dl-table'><thead><tr><th>Point de douleur</th><th>Total</th><th>Résolus</th><th>Partiels</th><th>Non résolus</th><th>Taux</th></tr></thead><tbody>" +
     [...parPoint.entries()].sort((a, b) => b[1].t - a[1].t).map(([p, o]) => "<tr><td>" + escapeHtml(p) + "</td><td>" + o.t + "</td><td>" + o.ok + "</td><td>" + o.part + "</td><td>" + o.non + "</td><td>" + Math.round(100 * o.ok / o.t) + " %</td></tr>").join("") + "</tbody></table></details>";
-  const ouverts = items.filter(i => i.etat !== "Résolu").sort((a, b) => (a.etat === b.etat ? a.ligne.id - b.ligne.id : a.etat === "Non résolu" ? -1 : 1));
-  h += "<details open><summary><b>Irritants non ou partiellement résolus</b> (" + ouverts.length + ")</summary><div class='param-liste-scroll' style='max-height:320px;'><table class='dl-table'><thead><tr><th>Demande</th><th>Statut</th><th>Point de douleur</th><th>État</th><th>Note</th></tr></thead><tbody>" +
-    ouverts.map(i => "<tr><td><a href='#' data-aller-demande-dr='" + i.ligne.id + "'>" + escapeHtml(refDemande(i.ligne.id) + " — " + tronquerTexte(i.ligne.Titre || "", 50)) + "</a></td><td>" + badgeStatut(i.ligne.Statut) + "</td><td>" + escapeHtml(i.point) +
-      "</td><td><span class='" + CLASSE_ETAT_DOULEUR[i.etat] + "'>" + ICONE_ETAT_DOULEUR[i.etat] + "</span> " + escapeHtml(i.etat) + "</td><td>" + escapeHtml(i.note) + "</td></tr>").join("") + "</tbody></table></div></details>";
+  const ouverts = items.filter(i => i.cat !== "resolu").sort((a, b) => (a.cat === b.cat ? a.ligne.id - b.ligne.id : a.cat === "non" ? -1 : 1));
+  const icone = { resolu: "✓", partiel: "◐", non: "○" }, classe = { resolu: "etat-ok", partiel: "etat-part", non: "etat-non" };
+  h += "<details open><summary><b>Irritants non ou partiellement résolus</b> (" + ouverts.length + ")</summary><div class='param-liste-scroll' style='max-height:320px;'><table class='dl-table'><thead><tr><th>Demande</th><th>Point de douleur</th><th>Statut de clôture</th></tr></thead><tbody>" +
+    ouverts.map(i => "<tr><td><a href='#' data-aller-demande-dr='" + i.ligne.id + "'>" + escapeHtml(refDemande(i.ligne.id) + " — " + tronquerTexte(i.ligne.Titre || "", 50)) + "</a></td><td>" + escapeHtml(i.point) +
+      "</td><td><span class='" + classe[i.cat] + "'>" + icone[i.cat] + "</span> " + escapeHtml(i.cloture) + "</td></tr>").join("") + "</tbody></table></div></details>";
   zone.innerHTML = h;
 }
-document.addEventListener("change", (e) => {
-  const cb = e.target;
-  if (!cb || !cb.classList || !cb.classList.contains("dr-statut-cb")) return;
-  const s = statutsDouleursRetenus();
-  if (cb.checked) s.add(cb.value); else s.delete(cb.value);
-  afficherResolutionDouleurs();
-});
 document.addEventListener("click", (e) => {
-  if (e.target.closest && e.target.closest(".dr-statuts-defaut")) { filtreStatutsDouleurs = null; afficherResolutionDouleurs(); return; }
   const a = e.target.closest && e.target.closest("[data-aller-demande-dr]");
   if (!a) return;
   e.preventDefault();
   basculerVue("demandes"); selectionnerLigne(Number(a.getAttribute("data-aller-demande-dr")));
+});
+
+// --- Paramètres : liste des statuts de clôture ---
+let stcEdition = [];
+function msgStc(t, erreur) { const m = document.getElementById("param-stc-msg"); if (m) { m.textContent = t || ""; m.style.color = erreur ? "#b00020" : ""; } }
+function initialiserEditeurStatutsCloture() { stcEdition = STATUTS_CLOTURE.map(s => ({ orig: s.nom, nom: s.nom, categorie: s.categorie })); rendreEditeurStatutsCloture(); }
+function rendreEditeurStatutsCloture() {
+  const zone = document.getElementById("param-stc-liste");
+  if (!zone) return;
+  zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Statut de clôture</th><th title='Comment ce statut compte dans les statistiques de réponse aux points de douleurs'>Dans les statistiques</th><th>Dem.</th><th></th></tr></thead><tbody>" +
+    stcEdition.map((s, i) => {
+      const nb = s.orig ? nbDemandesStatutCloture(s.orig) : 0;
+      return "<tr data-i='" + i + "'><td style='white-space:nowrap;'><button type='button' class='stc-haut' title='Monter'>▲</button><button type='button' class='stc-bas' title='Descendre'>▼</button></td>" +
+        "<td><input type='text' class='stc-nom' value=\"" + escapeHtml(s.nom) + "\" style='width:220px;'></td>" +
+        "<td><select class='stc-cat'>" + Object.keys(CATEGORIES_CLOTURE).map(c => "<option value='" + c + "'" + (c === s.categorie ? " selected" : "") + ">" + escapeHtml(CATEGORIES_CLOTURE[c]) + "</option>").join("") + "</select></td>" +
+        "<td style='text-align:right;'>" + nb + "</td>" +
+        "<td><button type='button' class='stc-suppr' title=\"" + (nb ? "Utilisé par " + nb + " demande(s) : réaffectez-les d'abord" : "Supprimer") + "\"" + (nb ? " disabled" : "") + ">🗑</button></td></tr>";
+    }).join("") + "</tbody></table>";
+}
+function lireChampsEditeurStatutsCloture() {
+  document.querySelectorAll("#param-stc-liste tbody tr").forEach(tr => {
+    const s = stcEdition[Number(tr.getAttribute("data-i"))]; if (!s) return;
+    s.nom = tr.querySelector(".stc-nom").value; s.categorie = tr.querySelector(".stc-cat").value;
+  });
+}
+async function enregistrerStatutsCloture() {
+  if (!estAdmin()) return;
+  lireChampsEditeurStatutsCloture();
+  const noms = stcEdition.map(s => s.nom.trim());
+  if (!noms.length) { msgStc("La liste est vide.", true); return; }
+  if (noms.some(n => !n)) { msgStc("Un statut de clôture n'a pas de nom.", true); return; }
+  if (new Set(noms.map(n => n.toLowerCase())).size !== noms.length) { msgStc("Deux statuts de clôture portent le même nom.", true); return; }
+  const renommes = stcEdition.filter(s => s.orig && s.orig !== s.nom.trim());
+  try {
+    await ecrireParametreJson(PARAM_STATUTS_CLOTURE, stcEdition.map(s => ({ nom: s.nom.trim(), categorie: s.categorie })), "Statuts de clôture des demandes (nom, catégorie dans les statistiques) (JSON)");
+    const actions = [];
+    renommes.forEach(s => lignesEmergence.filter(l => estArchivee(l) && l[COLONNE_STATUT_CLOTURE] === s.orig).forEach(l => actions.push(["UpdateRecord", TABLE_PRINCIPALE, l.id, { [COLONNE_STATUT_CLOTURE]: s.nom.trim() }])));
+    if (actions.length) await appliquerActions(actions);
+    appliquerStatutsClotureParametres();
+    await rechargerEmergenceEtRafraichir(typeof ligneSelectionneeId !== "undefined" ? ligneSelectionneeId : null);
+    try { afficherActivite(); } catch (e) { /* onglet absent */ }
+    initialiserEditeurStatutsCloture();
+    msgStc("Statuts de clôture enregistrés" + (actions.length ? " (" + actions.length + " demande(s) mise(s) à jour)" : "") + ".");
+  } catch (err) { msgStc("Erreur : " + err.message, true); }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("#param-stc-section button");
+  if (!b) return;
+  if (b.id === "param-stc-ajouter") { lireChampsEditeurStatutsCloture(); stcEdition.push({ orig: "", nom: "Nouveau statut de clôture", categorie: "non" }); rendreEditeurStatutsCloture(); }
+  else if (b.id === "param-stc-enregistrer") enregistrerStatutsCloture();
+  else if (b.id === "param-stc-defaut") {
+    lireChampsEditeurStatutsCloture();
+    const utilises = stcEdition.filter(s => s.orig && nbDemandesStatutCloture(s.orig) > 0 && !STATUTS_CLOTURE_DEFAUT.some(d => d.nom === s.orig));
+    stcEdition = STATUTS_CLOTURE_DEFAUT.map(d => ({ orig: stcEdition.some(s => s.orig === d.nom) ? d.nom : "", nom: d.nom, categorie: d.categorie })).concat(utilises);
+    rendreEditeurStatutsCloture(); msgStc("Valeurs d'origine rétablies (non enregistré).");
+  } else {
+    const tr = b.closest("tr"); if (!tr) return;
+    lireChampsEditeurStatutsCloture();
+    const i = Number(tr.getAttribute("data-i"));
+    if (b.classList.contains("stc-haut") && i > 0) [stcEdition[i - 1], stcEdition[i]] = [stcEdition[i], stcEdition[i - 1]];
+    else if (b.classList.contains("stc-bas") && i < stcEdition.length - 1) [stcEdition[i + 1], stcEdition[i]] = [stcEdition[i], stcEdition[i + 1]];
+    else if (b.classList.contains("stc-suppr") && !b.disabled) stcEdition.splice(i, 1);
+    rendreEditeurStatutsCloture();
+  }
 });
 
 // ===================== Analyse IA des points de douleurs (v0.189) =====================
@@ -10372,6 +10381,13 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
+// Ancien statut « Clôturé » (avant v0.209) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+function assurerStatutLegacyCloture() {
+  const nom = "Clôturé";
+  if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
+  const st = { cle: "", nom, fond: "#e5e7eb", texte: "#374151", actif: false, description: "Ancien statut, remplacé par l'état « Clôturée » de la fiche : réaffectez ces demandes puis supprimez ce statut (Paramètres → Listes)." };
+  STATUTS.push(st); COULEURS_STATUT[nom] = { fond: st.fond, texte: st.texte }; DESCRIPTIONS_STATUT[nom] = st.description;
+}
 function appliquerStatutsParametres() {
   const brut = lireParametreJson(PARAM_STATUTS, null);
   const cleDeNom = (nom) => { const d = STATUTS_DEFAUT.find(x => x.nom === ancienVersDefaut(nom)); return d ? d.cle : ""; };
@@ -10398,6 +10414,7 @@ function appliquerStatutsParametres() {
     filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
     filtreActionStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
   }
+  assurerStatutLegacyCloture();
 }
 
 // Colonne Statut de la table Emergence : si c'est une colonne « Choice » (liste fermée), ses choix et couleurs sont alignés sur la liste
@@ -11524,7 +11541,7 @@ function messageTexteVersHtml(t) {
   }).join("");
 }
 // v0.184 : les demandes non clôturées passent avant les clôturées (propositions de lien et suggestions automatiques).
-function estDemandeFermee(l) { return !!l && [NOM_STATUT.cloture, NOM_STATUT.duplicate].includes(normaliserStatut(l.Statut)); }
+function estDemandeFermee(l) { return !!l && (estArchivee(l) || normaliserStatut(l.Statut) === NOM_STATUT.duplicate); }
 function preferesOuvertes(liste) { const o = liste.filter(x => !estDemandeFermee(x)); return o.length ? o : liste; }
 function optionsDemandesDatalist() {
   return lignesEmergence.slice().sort((a, b) => (estDemandeFermee(a) - estDemandeFermee(b)) || String(a.Titre || "").localeCompare(String(b.Titre || ""), "fr"))
