@@ -6,22 +6,24 @@ Recueille, après traitement d'une demande, la satisfaction du demandeur vis-à-
 
 | Colonne | Type | Rôle |
 |---|---|---|
-| `Demandeur` | Ref:`Emergence_Acteurs` | Liste déroulante avec recherche (saisie des premières lettres) |
-| `Projet` | Ref:`Emergence` | Liste déroulante avec recherche du nom du projet (titre de la demande) |
+| `Projet` | Ref:`Emergence` | Nom du projet (titre de la demande), liste déroulante avec recherche ; **paramètre du formulaire** (voir plus bas) |
+| `Demandeur` | Ref:`Emergence_Acteurs`, **formule** `$Projet.Sponsor` | Demandeur du projet choisi : calculé, absent du formulaire |
 | `Satisfaction` | Choice | Résolu / Partiellement résolu / Non résolu |
 | `Irritants_non_resolus` | Text | Champ libre, affiché seulement si la satisfaction n'est pas « Résolu » |
-| `Date_reponse` | DateTime | Formule de déclenchement `NOW()` (remplie à l'enregistrement) |
+| `Date_reponse` | Date, formule de déclenchement `TODAY()` | Date du jour à l'enregistrement de la réponse (absente du formulaire) |
 
-Création : ajouter temporairement le widget `migration-satisfaction/` dans Grist (accès complet) et cliquer sur « Créer la table ».
+Création : ajouter temporairement le widget `migration-satisfaction/` dans Grist (accès complet) et cliquer sur « Créer la table » (ou « Mettre à jour une table existante » si elle a été créée avec la version précédente de l'outil).
 
 ## Mise en place dans Grist
 
-1. **Colonnes affichées des listes.** Dans la table `Emergence_Satisfaction` : colonne `Demandeur` → *Show column* = `Complet` ; colonne `Projet` → *Show column* = `Titre`. C'est ce qui donne les listes à complétion automatique alimentées par Grist.
-2. **Créer le formulaire.** Ajouter une page / un widget « Form » sur `Emergence_Satisfaction`. Titre et texte d'intro à votre convenance. Garder les 4 champs : Demandeur, Nom du projet, Satisfaction, Irritants non résolus (ne pas afficher `Date_reponse`). Rendre Demandeur, Projet et Satisfaction obligatoires.
-3. **Champ conditionnel.** Sur le champ « Irritants non résolus » : *Visibility* → condition « Satisfaction » est « Partiellement résolu » ou « Non résolu ». Libellé conseillé : « Nommez les irritants non résolus ».
-4. **Publier.** *Publish* → copier le lien public ou le restreindre à des comptes selon la politique de l'équipe.
+1. **Colonne affichée.** Colonne `Projet` → *Show column* = `Titre` (c'est le nom, et non l'identifiant, qui apparaît). Colonne `Demandeur` → *Show column* = `Complet`.
+2. **Créer le formulaire.** *Ajouter nouveau* → *Ajouter une page* → widget **Formulaire**, table `Emergence_Satisfaction`. Garder trois champs : Nom du projet, Satisfaction, Irritants non résolus. Ne pas ajouter Demandeur ni Date de réponse (remplis automatiquement). Rendre Nom du projet et Satisfaction obligatoires.
+3. **Nom du projet en paramètre.** Cliquer sur le champ « Nom du projet » → options du champ → activer **Accepter les valeurs depuis l'URL** (« accept values from URL »). Le lien pré-remplit alors le projet, par exemple `https://…/forms/…?Projet=SmartMI+-+RAG+et+agent+conversationnel` (nom du projet encodé, espaces en `+`). Sans paramètre, le champ reste une liste à choisir.
+4. **Champ conditionnel.** Sur « Irritants non résolus » : *Visibility* → condition « Satisfaction » est « Partiellement résolu » ou « Non résolu ». Libellé conseillé : « Nommez les irritants non résolus ».
+5. **Publier.** *Publier* → copier le lien public ou le restreindre selon la politique de l'équipe.
 
 ## Points d'attention
 
-- Dans un formulaire publié, les listes Demandeur et Projet (références) exposent à toute personne ayant le lien les noms des acteurs et des projets. Pour un formulaire envoyé hors du ministère, préférer un lien non public, ou remplacer ces deux champs par du texte libre.
-- L'association à la demande se fait par le champ « Nom du projet » (`Projet`, référence vers `Emergence`) : la réponse apparaît dans la fiche de la demande correspondante.
+- Le projet est repéré par son nom : si deux demandes portent exactement le même titre, le pré-remplissage par l'URL est ambigu.
+- Dans un formulaire publié, la liste des projets expose leurs noms à toute personne ayant le lien. Pour un envoi hors du ministère, préférer un lien non public, ou toujours passer par le lien pré-rempli et retirer l'accès à la liste.
+- Le demandeur affiché dans la fiche est celui du projet au moment de la réponse (colonne calculée) : si le demandeur de la demande change, la réponse suit.

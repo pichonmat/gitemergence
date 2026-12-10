@@ -185,4 +185,4 @@ L'ancienne table `Emergence_Douleurs` (état et note par point de douleur, v0.19
 
 ## Table `Emergence_Satisfaction` (v0.212)
 
-Réponses du formulaire de satisfaction (formulaire Grist natif, voir `docs/formulaire-satisfaction-grist.md`) : `Demandeur` (Ref:Emergence_Acteurs), `Projet` (Ref:Emergence), `Satisfaction` (Choice : Résolu, Partiellement résolu, Non résolu), `Irritants_non_resolus` (Text), `Date_reponse` (DateTime, `NOW()` à la création). Créée par `migration-satisfaction/`. Le widget affiche, dans la fiche, les réponses dont `Projet` est la demande (lecture seule).
+Réponses du formulaire de satisfaction (formulaire Grist natif, voir `docs/formulaire-satisfaction-grist.md`) : `Demandeur` (Ref:Emergence_Acteurs), `Projet` (Ref:Emergence), `Satisfaction` (Choice : Résolu, Partiellement résolu, Non résolu), `Irritants_non_resolus` (Text), `Date_reponse` (Date, `TODAY()` à la création), `Demandeur` calculé (`$Projet.Sponsor`). Créée par `migration-satisfaction/`. Le widget affiche, dans la fiche, les réponses dont `Projet` est la demande (lecture seule).

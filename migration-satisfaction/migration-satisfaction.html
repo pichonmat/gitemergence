@@ -2,12 +2,13 @@
 <div class="conteneur">
   <h1>Formulaire de satisfaction : création de la table</h1>
   <p class="intro">
-    Crée la table <b>Emergence_Satisfaction</b> (Demandeur, Projet, Satisfaction, Irritants non résolus, Date de réponse) qui reçoit les réponses d'un
+    Crée la table <b>Emergence_Satisfaction</b> (Projet, Satisfaction, Irritants non résolus ; Demandeur = demandeur du projet choisi, calculé ; Date de réponse = date du jour par défaut) qui reçoit les réponses d'un
     <b>formulaire Grist natif</b>. Rien n'est écrit tant que tu n'as pas cliqué. Les étapes suivantes (colonnes affichées des listes, formulaire, condition
     d'affichage) sont décrites dans <code>docs/formulaire-satisfaction-grist.md</code>.
   </p>
   <div id="etat" class="statut">Lecture du document...</div>
-  <div class="actions"><button id="btn-creer" type="button" class="btn-principal" disabled>Créer la table Emergence_Satisfaction</button></div>
+  <div class="actions"><button id="btn-creer" type="button" class="btn-principal" disabled>Créer la table Emergence_Satisfaction</button>
+    <button id="btn-maj" type="button" disabled>Mettre à jour une table existante</button></div>
   <div id="resultat" class="statut"></div>
 </div>
 <style>
