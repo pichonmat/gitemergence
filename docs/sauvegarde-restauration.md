@@ -13,6 +13,7 @@ Le « site » Émergence = **(1)** les données (tables `Emergence_*`), **(2)** 
 - **Le `.json` sert** quand on ne veut restituer que les tables Émergence dans un document existant ou neuf (avec une autre organisation des pages), ou quand l'import `.grist` n'est pas possible.
 
 ## Sauvegarde `.json`
+Raccourci : l'icône **💾** de la barre du widget Émergence (administrateurs, à gauche de ⚙️) télécharge directement le même fichier JSON, sans ajouter l'outil ci-dessous (qui reste nécessaire pour la restitution).
 1. Dans le document, ajouter une page avec un widget **Personnalisé** ; coller `sauvegarde-restauration.html` + `.js` dans le *Custom Widget Builder*, accès **complet**.
 2. Section « Sauvegarder » : les tables Émergence sont cochées (les autres tables sont proposées, décochées). Laisser « pièces jointes » coché.
 3. **Télécharger la sauvegarde** → `sauvegarde-emergence-AAAA-MM-JJ.json` (les images et modèles .pptx sont inclus en base64 : le fichier peut être volumineux).

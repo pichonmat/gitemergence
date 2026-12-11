@@ -1,6 +1,6 @@
-// Widget Emergence — v0.227
-// Numéro de release : <majeure>.<build> (0.227 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.227";
+// Widget Emergence — v0.228
+// Numéro de release : <majeure>.<build> (0.228 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.228";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3160,7 +3160,7 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.227) =====================
+// ===================== Duplicates (v0.228) =====================
 // « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
 // La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
@@ -5978,7 +5978,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.227) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.228) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -9794,6 +9794,7 @@ function ajouterAdminSaisi() {
   champ.value = ""; msg.className = "modale-msg"; msg.textContent = "Cliquez sur « Enregistrer » pour appliquer."; rendreEditeurAdmins(true);
 }
 function majDroitsUI() {
+  const bs = document.getElementById("btn-sauvegarde"); if (bs) bs.style.display = estAdmin() ? "" : "none";
   const b = document.getElementById("btn-supprimer-demande");
   if (b) b.style.display = estAdmin() ? "" : "none";
   setTimeout(() => { try { migrerAnciensStatutsSiAdmin(); } catch (e) { /* non bloquant */ } }, 0);
@@ -10139,7 +10140,7 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Réponses au formulaire de satisfaction (v0.227) =====================
+// ===================== Réponses au formulaire de satisfaction (v0.228) =====================
 // Table Emergence_Satisfaction alimentée par un formulaire Grist natif (voir docs/formulaire-satisfaction-grist.md) : lecture seule dans la fiche.
 const TABLE_SATISFACTION = "Emergence_Satisfaction";
 let reponsesSatisfaction = [];
@@ -10158,7 +10159,7 @@ function satisfactionHtml(ligne) {
   }).join("") + "</div>";
 }
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.227) =====================
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.228) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10527,7 +10528,7 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.227) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.228) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
   [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
     if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
@@ -12125,3 +12126,61 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   messagesAffiches = lies;
   ouvrirMessage(lies.findIndex(x => x.id === Number(tr.getAttribute("data-msg-id"))));
 });
+
+// ===================== Sauvegarde 💾 (v0.228) =====================
+// Télécharge un fichier JSON (même format que l'outil sauvegarde-restauration/ : structure + données + pièces jointes
+// des tables Émergence). La restitution se fait avec cet outil (voir docs/sauvegarde-restauration.md).
+(function initSauvegarde() {
+  const btn = document.getElementById("btn-sauvegarde");
+  if (!btn) return;
+  const TABLES = ["Emergence", "Emergence_Acteurs", "Emergence_PJ", "Emergence_Rida", "Emergence_Images", "Emergence_Templates", "Emergence_Parametres", "Emergence_BalInno", "Emergence_Satisfaction", "Emergence_Session"];
+  const versB64 = (buf) => { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  async function structure() {
+    const tabs = await grist.docApi.fetchTable("_grist_Tables"), cols = await grist.docApi.fetchTable("_grist_Tables_column");
+    const nomTable = new Map(tabs.id.map((id, i) => [id, tabs.tableId[i]]));
+    const col = new Map(cols.id.map((id, i) => [id, { table: nomTable.get(cols.parentId[i]), colId: cols.colId[i] }]));
+    const res = new Map();
+    cols.id.forEach((id, i) => {
+      const t = nomTable.get(cols.parentId[i]), colId = cols.colId[i];
+      if (!TABLES.includes(t) || /^gristHelper_/.test(colId) || colId === "id") return;
+      if (!res.has(t)) res.set(t, []);
+      const vis = cols.visibleCol && cols.visibleCol[i] ? col.get(cols.visibleCol[i]) : null;
+      const deps = cols.recalcDeps && Array.isArray(cols.recalcDeps[i]) ? cols.recalcDeps[i].slice(1).map(r => (col.get(r) || {}).colId).filter(Boolean) : [];
+      res.get(t).push({ colId, label: cols.label[i], type: cols.type[i], isFormula: !!cols.isFormula[i], formula: cols.formula[i] || "", widgetOptions: cols.widgetOptions[i] || "",
+        description: cols.description ? cols.description[i] || "" : "", visibleCol: vis ? vis.colId : null, recalcWhen: cols.recalcWhen ? cols.recalcWhen[i] || 0 : 0, recalcDeps: deps, _pos: cols.parentPos ? cols.parentPos[i] : i });
+    });
+    res.forEach(l => l.sort((a, b) => a._pos - b._pos));
+    return res;
+  }
+  btn.addEventListener("click", async () => {
+    if (btn.dataset.occupe) return;
+    btn.dataset.occupe = "1"; btn.textContent = "⏳"; btn.title = "Sauvegarde en cours...";
+    try {
+      const st = await structure();
+      const sortie = { format: "emergence-sauvegarde", version: 1, date: new Date().toISOString(), tables: [], pieces_jointes: [] };
+      const idsPj = new Set();
+      for (const [t, colonnes] of st) {
+        const d = await grist.docApi.fetchTable(t), lignes = { id: d.id };
+        colonnes.filter(c => !c.isFormula).forEach(c => { lignes[c.colId] = d[c.colId]; if (c.type === "Attachments") (d[c.colId] || []).forEach(v => { if (Array.isArray(v)) v.slice(1).forEach(x => idsPj.add(x)); }); });
+        sortie.tables.push({ tableId: t, colonnes: colonnes.map(c => { const o = Object.assign({}, c); delete o._pos; return o; }), lignes });
+      }
+      let avert = "";
+      if (idsPj.size) {
+        try {
+          const meta = await grist.docApi.fetchTable("_grist_Attachments"), { token, baseUrl } = await grist.docApi.getAccessToken({ readOnly: true });
+          for (const id of idsPj) {
+            const i = meta.id.indexOf(id); if (i < 0) continue;
+            const r = await fetch(baseUrl + "/attachments/" + id + "/download?auth=" + token);
+            if (r.ok) sortie.pieces_jointes.push({ id, nom: meta.fileName[i], type: meta.fileType[i], b64: versB64(await r.arrayBuffer()) }); else avert = " (pièces jointes incomplètes)";
+          }
+        } catch (e) { avert = " (pièces jointes non sauvegardées)"; }
+      }
+      const blob = new Blob([JSON.stringify(sortie)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = "sauvegarde-emergence-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+      btn.textContent = "✅"; btn.title = "Sauvegarde téléchargée (" + Math.round(blob.size / 1024) + " Ko, " + sortie.tables.length + " tables)" + avert;
+    } catch (e) { btn.textContent = "⚠️"; btn.title = "Échec de la sauvegarde : " + e.message; }
+    delete btn.dataset.occupe;
+    setTimeout(() => { btn.textContent = "💾"; btn.title = "Sauvegarder les données Émergence (fichier JSON, administrateurs)"; }, 6000);
+  });
+})();
