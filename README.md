@@ -5,7 +5,7 @@ Dépôt de sauvegarde pour le widget Grist custom qui remplace la fiche "Émerge
 ## Structure
 
 - `widget-emergence/widget-emergence.html` + `.js` — version courante du widget principal (dernière version livrée), à coller dans l'onglet HTML / JS du Custom Widget Builder de Grist.
-- `widget-emergence/history/` — tout l'historique des versions livrées (`widget-emergence-vN.html/.js`), conservé pour pouvoir revenir en arrière si besoin.
+- L'historique des versions du widget est conservé par Git (`git log`, étiquettes de release si besoin) ; le dossier `history/` a été supprimé.
 - `export-modele-donnees/export-modele-donnees.html` + `.js` — petit widget utilitaire séparé qui exporte le schéma du document Grist (tables/colonnes sélectionnées) en Markdown, pour documenter le modèle de données et nourrir les prompts IA.
 - `export-modele-donnees/history/` — historique de ce widget utilitaire.
 - `migration-statuts/migration-statuts.html` + `.js` — outil à usage unique (migration des anciens statuts vers les nouveaux, avec simulation, sauvegarde CSV et écriture atomique) ; à ajouter temporairement dans Grist puis à retirer.
