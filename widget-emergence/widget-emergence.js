@@ -1,6 +1,6 @@
-// Widget Emergence — v0.225
-// Numéro de release : <majeure>.<build> (0.225 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.225";
+// Widget Emergence — v0.226
+// Numéro de release : <majeure>.<build> (0.226 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.226";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3160,7 +3160,7 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.225) =====================
+// ===================== Duplicates (v0.226) =====================
 // « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
 // La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
@@ -3213,7 +3213,7 @@ function serpentinApercu(d) {
   h += "<span class='ap-virage" + on(3) + "'></span>";
   h += "<span class='ap-tr" + on(4) + "' style='left:" + X[1] + "px;top:64px;width:84px'></span><span class='ap-tr" + on(5) + "' style='left:" + X[0] + "px;top:64px;width:84px'></span>";
   JALONS_APERCU.forEach((j, i) => {
-    const edit = j.col ? " ap-editable' data-ap-type='date' data-ap-champ='" + j.col + "' title='Cliquer pour modifier" : "' title='Calculé d\\'après les lignes RIDA « atelier »";
+    const edit = j.col ? " ap-editable' data-ap-type='date' data-ap-champ='" + j.col + "' title='Cliquer pour modifier" : "' title='Calculé d\\'après les lignes RIDA « atelier » (texte « tenue d\\'un atelier » ou flag 🛠️)";
     h += "<span class='ap-pt" + (dates[i] ? " on" : "") + "' style='left:" + (P[i][0] - 5) + "px;top:" + P[i][1] + "px'></span>";
     h += "<span class='ap-et' style='left:" + (P[i][0] - 42) + "px;top:" + (P[i][1] + 14) + "px'>" + escapeHtml(j.lib) + "<b class='ap-v" + edit + "'>" + (formaterDate(dates[i]) || "—") + "</b></span>";
   });
@@ -5978,7 +5978,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.225) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.226) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -10136,7 +10136,7 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Réponses au formulaire de satisfaction (v0.225) =====================
+// ===================== Réponses au formulaire de satisfaction (v0.226) =====================
 // Table Emergence_Satisfaction alimentée par un formulaire Grist natif (voir docs/formulaire-satisfaction-grist.md) : lecture seule dans la fiche.
 const TABLE_SATISFACTION = "Emergence_Satisfaction";
 let reponsesSatisfaction = [];
@@ -10155,7 +10155,7 @@ function satisfactionHtml(ligne) {
   }).join("") + "</div>";
 }
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.225) =====================
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.226) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10524,7 +10524,7 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.225) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.226) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
   [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
     if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
@@ -10862,8 +10862,11 @@ const autoQuestionsIa = creerAutoEnregistrement(enregistrerQuestionsIa, "param-q
 // Un atelier = ligne RIDA dont la description contient « tenue d'un atelier ». Les participants sont stockés dans
 // Emergence_Rida.Participants (RefList vers Emergence_Acteurs, créée par l'outil de migration de structure v4).
 const CHAINE_ATELIER = "tenue d'un atelier";
+// ... ou dont la description commence par le flag « 🛠️ Atelier » (en plus du mécanisme par texte).
+const FLAG_ATELIER = "🛠";
 function estAtelierRida(r) {
-  return normaliserTexteRecherche(r && r.Description).replace(/[’‘`]/g, "'").includes(CHAINE_ATELIER);
+  const d = String((r && r.Description) || "");
+  return d.trimStart().startsWith(FLAG_ATELIER) || normaliserTexteRecherche(d).replace(/[’‘`]/g, "'").includes(CHAINE_ATELIER);
 }
 function colonneParticipantsPresente() { return ridaToutes.length === 0 ? true : "Participants" in ridaToutes[0]; }
 function idsParticipantsRida(r) { return refListVersIds(r && r.Participants).map(Number).filter(Boolean); }
