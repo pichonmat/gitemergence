@@ -1,6 +1,6 @@
-// Widget Emergence — v0.232
-// Numéro de release : <majeure>.<build> (0.232 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.232";
+// Widget Emergence — v0.233
+// Numéro de release : <majeure>.<build> (0.233 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.233";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3160,7 +3160,7 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.232) =====================
+// ===================== Duplicates (v0.233) =====================
 // « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
 // La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
@@ -5978,7 +5978,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.232) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.233) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -8494,6 +8494,7 @@ async function appelerLlm(messages, cfgOptionnelle) {
 }
 
 function ouvrirParametres() {
+  if (window.__majVerifier) window.__majVerifier();
   const fond = document.getElementById("modale-parametres-fond");
   if (!fond) return;
   if (!estAdmin()) return;
@@ -10141,7 +10142,7 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Réponses au formulaire de satisfaction (v0.232) =====================
+// ===================== Réponses au formulaire de satisfaction (v0.233) =====================
 // Table Emergence_Satisfaction alimentée par un formulaire Grist natif (voir docs/formulaire-satisfaction-grist.md) : lecture seule dans la fiche.
 const TABLE_SATISFACTION = "Emergence_Satisfaction";
 let reponsesSatisfaction = [];
@@ -10160,7 +10161,7 @@ function satisfactionHtml(ligne) {
   }).join("") + "</div>";
 }
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.232) =====================
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.233) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10529,7 +10530,7 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.232) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.233) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
   [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
     if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
@@ -12128,7 +12129,7 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   ouvrirMessage(lies.findIndex(x => x.id === Number(tr.getAttribute("data-msg-id"))));
 });
 
-// ===================== Sauvegarde 💾 (v0.232) =====================
+// ===================== Sauvegarde 💾 (v0.233) =====================
 // Télécharge un fichier JSON (même format que l'outil sauvegarde-restauration/ : structure + données + pièces jointes
 // des tables Émergence). La restitution se fait avec cet outil (voir docs/sauvegarde-restauration.md).
 (function initSauvegarde() {
@@ -12190,7 +12191,7 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   });
 })();
 
-// ===================== Mise à jour semi-automatique (v0.232) =====================
+// ===================== Mise à jour semi-automatique (v0.233) =====================
 // Compare la version en cours avec celle du dépôt publié (GitHub Pages) et propose la mise à jour.
 //  - widget hébergé (adresse github.io) : bouton « Mettre à jour » = rechargement, qui charge les derniers fichiers ;
 //  - widget collé dans le Custom Widget Builder : simple avertissement (administrateurs), le code est à recoller.
@@ -12207,16 +12208,21 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
     afficher(dispo);
   }
   window.__majBandeau = evaluer;
+  // État affiché dans ⚙️ Paramètres (à côté du numéro de version)
+  let etat = "";
+  const ecrireEtat = () => { const e = document.getElementById("param-maj-etat"); if (e) e.innerHTML = etat; };
+  window.__majVerifier = async function () { etat = "⏳ vérification…"; ecrireEtat(); await verifier(); ecrireEtat(); };
   async function verifier() {
     try {
       const r = await fetch((hebergé ? "widget-emergence.js" : URL_DISTANTE) + "?v=" + Date.now(), { cache: "no-store" });
-      if (!r.ok) { console.warn("[Émergence] vérification de version : HTTP " + r.status); return; }
+      if (!r.ok) { console.warn("[Émergence] vérification de version : HTTP " + r.status); etat = "⚠️ vérification impossible (HTTP " + r.status + ")"; return; }
       const m = (await r.text()).slice(0, 600).match(/VERSION_WIDGET\s*=\s*"([\d.]+)"/);
-      if (!m) { console.warn("[Émergence] vérification de version : numéro introuvable"); return; }
+      if (!m) { console.warn("[Émergence] vérification de version : numéro introuvable"); etat = "⚠️ numéro de version introuvable"; return; }
       dispo = m[1];
       console.info("[Émergence] version en cours " + VERSION_WIDGET + ", version publiée " + dispo);
+      etat = plusRecente(dispo, VERSION_WIDGET) ? "🔄 version " + dispo + " disponible" : "✅ à jour (publiée : " + dispo + ")";
       evaluer();
-    } catch (e) { console.warn("[Émergence] vérification de version impossible : " + e.message); }
+    } catch (e) { console.warn("[Émergence] vérification de version impossible : " + e.message); etat = "⚠️ vérification impossible (" + e.message + ")"; }
   }
   function afficher(version) {
     let b = document.getElementById("bandeau-maj");
