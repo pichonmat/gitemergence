@@ -121,6 +121,8 @@ $("btn-restituer").addEventListener("click", async () => {
         if (remplacer) { aRemplir.push(t); journal("Table " + t.tableId + " existante : lignes remplacées."); } else journal("Table " + t.tableId + " existante : ignorée (cocher « vider » pour la remplacer).");
       } else { aCreer.push(t); aRemplir.push(t); }
     }
+    // Pages déjà présentes : celles que Grist crée automatiquement avec les nouvelles tables seront retirées (seules les nouvelles).
+    const pagesAvant = new Set((await grist.docApi.fetchTable("_grist_Pages")).id);
     // 1. tables + colonnes simples
     for (const t of aCreer) {
       const simples = t.colonnes.filter(c => c.colId !== "manualSort" && !c.isFormula && !estRef(c.type));
@@ -148,6 +150,12 @@ $("btn-restituer").addEventListener("click", async () => {
       }
       journal("Structure restituée.");
     }
+    // Retire les pages (vues) créées automatiquement avec les tables : les données restent accessibles dans « Données brutes ».
+    try {
+      const pg = await grist.docApi.fetchTable("_grist_Pages");
+      const vues = [...new Set(pg.id.map((id, i) => pagesAvant.has(id) ? 0 : pg.viewRef[i]).filter(Boolean))];
+      if (vues.length) { await grist.docApi.applyUserActions([["BulkRemoveRecord", "_grist_Views", vues]]); journal(vues.length + " page(s) créée(s) automatiquement retirée(s)."); }
+    } catch (e) { journal("⚠ Pages automatiques non retirées : " + e.message); }
     // 4. pièces jointes (nouveaux identifiants)
     const mapPj = new Map();
     if (sauvegarde.pieces_jointes.length) {
