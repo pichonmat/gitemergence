@@ -26,7 +26,8 @@ Contenu : pour chaque table, colonnes (identifiant, libellé, type, formule, lis
 2. Ajouter le widget `sauvegarde-restauration` (même procédure, accès complet).
 3. Section « Restituer » : choisir le fichier `.json`, vérifier l'aperçu, **Restituer**. Les tables absentes sont créées (colonnes simples → références → formules → colonne affichée), puis les lignes sont réimportées, puis les pièces jointes rechargées avec leurs nouveaux numéros.
    - Une table déjà présente est **ignorée**, sauf si « vider ses lignes » est coché (ses lignes sont alors supprimées puis remplacées).
-4. Recréer les pages (voir ci-dessous), puis supprimer la page technique.
+4. (Expérimental) Champ « Adresse du widget Émergence » : si renseigné, l'outil crée la page « Émergence » avec le widget en accès complet, relié à la table `Emergence`. Prérequis : activer **GitHub Pages** sur le dépôt (Settings → Pages → branche `main`, dossier `/ (root)`), l'adresse est alors `https://<compte>.github.io/gitemergence/widget-emergence/index.html`. À essayer d'abord dans un document de test ; en cas d'échec, créer la page à la main (ci-dessous).
+5. Recréer les autres pages si besoin (voir ci-dessous), puis supprimer la page technique.
 
 ## Ce que le `.json` ne contient pas (à refaire à la main)
 - **Pages et vues** : une page « Émergence » avec un widget Personnalisé (HTML/JS de `widget-emergence/`, accès complet) lié à la table `Emergence` ; les tables `Emergence_Acteurs`, `_Rida`, `_PJ`, `_BalInno`, `_Satisfaction`… doivent être *visibles dans le document* (le widget les lit par leur nom), mais n'ont pas besoin de page dédiée. Le formulaire de satisfaction : voir `docs/formulaire-satisfaction-grist.md`.

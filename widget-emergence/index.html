@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Widget Émergence</title>
+<!-- Page d'hébergement (GitHub Pages) : charge widget-emergence.html puis widget-emergence.js du même dossier,
+     pour pouvoir utiliser le widget par son adresse (widget Personnalisé → URL) au lieu du Custom Widget Builder. -->
+<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  fetch("widget-emergence.html?v=" + Date.now()).then(r => { if (!r.ok) throw new Error("HTML " + r.status); return r.text(); }).then(h => {
+    document.getElementById("app").innerHTML = h;
+    const s = document.createElement("script");
+    s.src = "widget-emergence.js?v=" + Date.now();
+    document.body.appendChild(s);
+  }).catch(e => { document.getElementById("app").textContent = "Chargement impossible : " + e.message; });
+</script>
+</body>
+</html>

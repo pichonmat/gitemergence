@@ -188,6 +188,22 @@ $("btn-restituer").addEventListener("click", async () => {
       if (ids.length) await lots(t.tableId, ids, valeurs);
       journal("Données : " + t.tableId + " — " + ids.length + " ligne(s).");
     }
+    // 6. (expérimental) page « Émergence » avec le widget Personnalisé, accès complet, relié à la table Emergence
+    const urlWidget = $("url-widget").value.trim();
+    if (urlWidget) {
+      try {
+        const tabs = await grist.docApi.fetchTable("_grist_Tables");
+        const ti = tabs.id[tabs.tableId.indexOf("Emergence")];
+        if (!ti) throw new Error("table Emergence absente");
+        const r = await grist.docApi.applyUserActions([["CreateViewSection", ti, 0, "custom", null, null]]);
+        const v = r.retValues[0];
+        const def = JSON.stringify({ mode: "url", url: urlWidget, access: "full", pluginId: "", sectionId: "", widgetId: null, widgetDef: null, renderAfterReady: false });
+        await grist.docApi.applyUserActions([
+          ["UpdateRecord", "_grist_Views_section", v.sectionRef, { options: JSON.stringify({ customView: def }), title: "Émergence" }],
+          ["UpdateRecord", "_grist_Views", v.viewRef, { name: "Émergence" }]]);
+        journal("Page « Émergence » créée. Si le widget n'apparaît pas : sur cette page, ouvrir le panneau de droite → Personnalisé → saisir l'adresse ci-dessus et choisir l'accès « complet ».");
+      } catch (e) { journal("⚠ Création de la page impossible (" + e.message + ") : ajouter la page à la main (voir docs/sauvegarde-restauration.md)."); }
+    }
     journal("Terminé. Ajoute ensuite le widget Émergence (voir la procédure de restitution).");
     statut("apercu", "Restitution terminée.", "ok");
   } catch (e) { statut("apercu", "Échec : " + e.message, "erreur"); journal(e.stack || e.message); }
