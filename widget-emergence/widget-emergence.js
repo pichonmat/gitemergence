@@ -1,6 +1,6 @@
-// Widget Emergence — v0.240
-// Numéro de release : <majeure>.<build> (0.240 = release majeure 0, build 206).
-const VERSION_WIDGET = "0.240";
+// Widget Emergence — v0.241
+// Numéro de release : <majeure>.<build> (0.241 = release majeure 0, build 207).
+const VERSION_WIDGET = "0.241";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12193,9 +12193,14 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
 // ===================== Sigles des organisations (v0.240) =====================
 const PARAM_SIGLES = "sigles_organisations";
 function siglesOrganisations() { const l = lireParametreJson(PARAM_SIGLES, []); return Array.isArray(l) ? l.filter(x => x && x.s) : []; }
+// Sigle de base : « DDT33 », « DDT 33 », « DDT-26 », « DDT 2A » → « DDT » (numéro de département retiré à la fin).
+function sigleBase(segment) {
+  const t = String(segment || "").trim(), b = t.replace(/[\s\-_.]*\d{1,3}[AB]?$/i, "").trim();
+  return (b || t).toLowerCase();
+}
 function significationSigle(segment) {
-  const s = String(segment || "").trim().toLowerCase(); if (!s) return "";
-  const x = siglesOrganisations().find(e => String(e.s).trim().toLowerCase() === s); return x ? x.m || "" : "";
+  const s = sigleBase(segment); if (!s) return "";
+  const x = siglesOrganisations().find(e => sigleBase(e.s) === s); return x ? x.m || "" : "";
 }
 (function initSigles() {
   const liste = document.getElementById("sg-liste"); if (!liste) return;
@@ -12216,9 +12221,12 @@ function significationSigle(segment) {
   document.getElementById("sg-filtre").addEventListener("input", rendre);
   document.getElementById("sg-ajouter").addEventListener("click", () => { edition.push({ s: "", m: "" }); document.getElementById("sg-filtre").value = ""; rendre(); });
   document.getElementById("sg-detecter").addEventListener("click", () => {
-    const connus = new Set(edition.map(e => e.s.trim().toLowerCase())), nouveaux = new Set();
-    lignesEmergence.forEach(l => String(l.Organisation || "").split("/").map(x => x.trim()).filter(Boolean).forEach(x => { if (!connus.has(x.toLowerCase())) nouveaux.add(x); }));
-    [...nouveaux].sort((a, b) => a.localeCompare(b, "fr")).forEach(s => edition.push({ s, m: "" }));
+    const connus = new Set(edition.map(e => sigleBase(e.s))), nouveaux = new Map(); // un seul sigle par base (DDT33, DDT 26… → DDT)
+    lignesEmergence.forEach(l => String(l.Organisation || "").split("/").map(x => x.trim()).filter(Boolean).forEach(x => {
+      const b = sigleBase(x); if (connus.has(b) || nouveaux.has(b)) return;
+      nouveaux.set(b, x.replace(/[\s\-_.]*\d{1,3}[AB]?$/i, "").trim() || x);
+    }));
+    [...nouveaux.values()].sort((a, b) => a.localeCompare(b, "fr")).forEach(s => edition.push({ s, m: "" }));
     msg(nouveaux.size ? nouveaux.size + " sigle(s) ajouté(s) : renseigner leur signification puis enregistrer." : "Aucun nouveau sigle."); rendre();
   });
   document.getElementById("sg-enregistrer").addEventListener("click", async () => {
