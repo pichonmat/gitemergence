@@ -1,6 +1,6 @@
-// Widget Emergence — v0.213
-// Numéro de release : <majeure>.<build> (0.213 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.213";
+// Widget Emergence — v0.214
+// Numéro de release : <majeure>.<build> (0.214 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.214";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3160,7 +3160,7 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.213) =====================
+// ===================== Duplicates (v0.214) =====================
 // « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
 // La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
@@ -5978,7 +5978,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.213) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.214) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -6018,27 +6018,61 @@ function cartoLignesFiltrees() {
   };
   return lignesEmergence.filter(l => (cartoArchivees === "masquees" ? !estArchivee(l) : cartoArchivees === "seules" ? estArchivee(l) : true) && statuts.has(normaliserStatut(l.Statut)) && dansIntervalle(l) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
-// Formes possibles d'une boîte de n cartes : c colonnes × r rangées (tailles extérieures en pixels, gouttière comprise).
-function cartoFormes(n, W) {
+// Pièce = boîte (feuille ou boîte contenant d'autres boîtes) ou « bloc » de cartes propres d'une boîte parente. Toutes ont une forme à choisir parmi plusieurs.
+// Taille extérieure d'une pièce = taille de la boîte + gouttière CARTO_GOUTTIERE.
+function cartoFormesCartes(n, W, cadre) {
   const U = CARTO_LARGEUR_CARTE + CARTO_ECART, V = CARTO_HAUTEUR_CARTE + CARTO_ECART;
-  const maxC = Math.max(1, Math.floor((W - CARTO_GOUTTIERE - 2 * CARTO_PAD + CARTO_ECART) / U));
+  const fw = cadre ? 2 * CARTO_PAD : 0, fh = cadre ? CARTO_ENTETE + 2 * CARTO_PAD : 0;
+  const maxC = Math.max(1, Math.floor((W - CARTO_GOUTTIERE - fw + CARTO_ECART) / U));
   const vues = new Set(), formes = [];
+  const ajouter = (c, r) => formes.push({ c, r, w: c * U - CARTO_ECART + fw + CARTO_GOUTTIERE, h: fh + r * V - CARTO_ECART + CARTO_GOUTTIERE });
   for (let r = 1; r <= n; r++) {
     const c = Math.ceil(n / r);
     if (c > maxC || vues.has(c)) continue;
-    vues.add(c);
-    formes.push({ c, r, w: c * U - CARTO_ECART + 2 * CARTO_PAD + CARTO_GOUTTIERE, h: CARTO_ENTETE + r * V - CARTO_ECART + 2 * CARTO_PAD + CARTO_GOUTTIERE });
+    vues.add(c); ajouter(c, r);
   }
-  if (!formes.length) { const c = maxC, r = Math.ceil(n / c); formes.push({ c, r, w: c * U - CARTO_ECART + 2 * CARTO_PAD + CARTO_GOUTTIERE, h: CARTO_ENTETE + r * V - CARTO_ECART + 2 * CARTO_PAD + CARTO_GOUTTIERE }); }
+  if (!formes.length) ajouter(maxC, Math.ceil(n / maxC));
   return formes;
 }
-// Emballage « skyline » : chaque boîte est posée à l'endroit et sous la forme qui minimise la hauteur atteinte (puis le vide laissé dessous).
+function cartoFormesPiece(piece, W) {
+  const cle = Math.round(W);
+  piece.cache = piece.cache || {};
+  if (piece.cache[cle]) return piece.cache[cle];
+  let res;
+  if (piece.bloc) res = cartoFormesCartes(piece.lignes.length, W, false);
+  else if (!piece.enfants.length) res = cartoFormesCartes(piece.lignes.length, W, true);
+  else {
+    const pieces = piece.enfants.slice();
+    if (piece.lignes.length) pieces.push({ bloc: true, lignes: piece.lignes, enfants: [] });
+    const Wmax = Math.max(W - 2 * CARTO_PAD - CARTO_GOUTTIERE, 1);
+    const minW = pieces.reduce((m, p) => Math.max(m, Math.min.apply(null, cartoFormesPiece(p, Wmax).map(f => f.w))), 0);
+    const U = CARTO_LARGEUR_CARTE + CARTO_ECART;
+    const candidats = [];
+    for (let Wi = Math.min(minW, Wmax); Wi <= Wmax + 0.01; Wi += U / 2) candidats.push(Wi);
+    if (candidats[candidats.length - 1] < Wmax - 0.01) candidats.push(Wmax);
+    const formes = [];
+    candidats.forEach(Wi => {
+      const essais = [cartoEmballer(pieces, Wi, false), cartoEmballer(pieces, Wi, true)].filter(e => e.places.length === pieces.length);
+      if (!essais.length) return;
+      const e = essais.sort((a, b) => a.H - b.H || a.vide - b.vide)[0];
+      const wu = e.places.reduce((m, p) => Math.max(m, p.x + p.w), 0);
+      formes.push({ w: wu + 2 * CARTO_PAD + CARTO_GOUTTIERE, h: CARTO_ENTETE + e.H + 2 * CARTO_PAD + CARTO_GOUTTIERE, interne: { places: e.places, W: wu, H: e.H } });
+    });
+    // on garde les formes non dominées
+    res = formes.filter((f, i) => !formes.some((g, j) => j !== i && g.w <= f.w + 0.01 && g.h <= f.h + 0.01 && (g.w < f.w - 0.01 || g.h < f.h - 0.01 || j < i)));
+    if (!res.length) res = formes;
+  }
+  piece.cache[cle] = res;
+  return res;
+}
+// Emballage « skyline » : chaque pièce est posée à l'endroit et sous la forme qui minimise la hauteur atteinte (puis le vide laissé dessous).
 function cartoEmballer(ordre, W, prioriteVide) {
   let sky = [{ x: 0, w: W, y: 0 }];
   const places = [];
-  ordre.forEach(b => {
+  const liste = ordre.slice().sort((a, b) => cartoPoids(b) - cartoPoids(a));
+  liste.forEach(b => {
     let meilleur = null;
-    cartoFormes(b.lignes.length, W).forEach(f => {
+    cartoFormesPiece(b, W).forEach(f => {
       for (let i = 0; i < sky.length; i++) {
         const x = sky[i].x;
         if (x + f.w > W + 0.01) break;
@@ -6055,7 +6089,7 @@ function cartoEmballer(ordre, W, prioriteVide) {
     });
     if (!meilleur) return;
     const { f, x, y } = meilleur;
-    places.push({ b, x, y, w: f.w, h: f.h, c: f.c, r: f.r, vide: meilleur.vide });
+    places.push({ b, forme: f, x, y, w: f.w, h: f.h, vide: meilleur.vide });
     const nouveau = [];
     sky.forEach(s => {
       const fin = s.x + s.w;
@@ -6070,7 +6104,8 @@ function cartoEmballer(ordre, W, prioriteVide) {
   const H = places.reduce((m, p) => Math.max(m, p.y + p.h), 0);
   return { places, H, vide: places.reduce((s, p) => s + p.vide, 0) };
 }
-// Agrandit chaque boîte vers la droite puis vers le bas jusqu'à la boîte voisine (ou au bord) : plus aucun vide dans le rectangle.
+function cartoPoids(p) { return p.bloc ? p.lignes.length : (p.total || p.lignes.length); }
+// Agrandit chaque pièce vers la droite puis vers le bas jusqu'à la pièce voisine (ou au bord) : plus aucun vide dans le rectangle.
 function cartoCombler(places, W, H) {
   const chevauche = (a0, a1, b0, b1) => a0 < b1 - 0.01 && b0 < a1 - 0.01;
   for (let passe = 0; passe < 2; passe++) {
@@ -6086,50 +6121,84 @@ function cartoCombler(places, W, H) {
     });
   }
 }
+// Arbre des boîtes : pour le regroupement par organisation, « SG/DEPAFI » est une boîte DEPAFI imbriquée dans la boîte SG.
+function cartoConstruireArbre(lignes, groupe) {
+  const racines = new Map();
+  const nouveau = (cle, nom, profondeur) => ({ cle, nom, profondeur, lignes: [], enfants: new Map() });
+  lignes.forEach(l => groupe.cles(l).forEach(k => {
+    const segments = cartoGroupe === "organisation" && !CARTO_SANS.has(k) ? String(k).split("/").map(s => s.trim()).filter(Boolean) : [k];
+    let niveau = racines, noeud = null, chemin = [];
+    (segments.length ? segments : [k]).forEach((seg, i) => {
+      chemin.push(seg);
+      const cle = chemin.join("/");
+      if (!niveau.has(cle)) niveau.set(cle, nouveau(cle, seg, i));
+      noeud = niveau.get(cle); niveau = noeud.enfants;
+    });
+    noeud.lignes.push(l);
+  }));
+  const ordreStatut = new Map(STATUTS.map((s, i) => [s.nom, i]));
+  const finaliser = (m) => [...m.values()].map(n => {
+    n.lignes.sort((a, b) => ((ordreStatut.get(a.Statut) ?? 99) - (ordreStatut.get(b.Statut) ?? 99)) || a.id - b.id);
+    n.enfants = finaliser(n.enfants);
+    n.total = n.lignes.length + n.enfants.reduce((s, e) => s + e.total, 0);
+    n.nbBoites = 1 + n.enfants.reduce((s, e) => s + e.nbBoites, 0);
+    return n;
+  }).sort((a, b) => b.total - a.total || String(a.cle).localeCompare(String(b.cle), "fr"));
+  return finaliser(racines);
+}
+function cartoHtmlCartes(lignes, cle, cols, ox, oy) {
+  const U = CARTO_LARGEUR_CARTE + CARTO_ECART, V = CARTO_HAUTEUR_CARTE + CARTO_ECART;
+  return lignes.map((l, i) => {
+    const cx = ox + (i % cols) * U, cy = oy + Math.floor(i / cols) * V;
+    const st = normaliserStatut(l.Statut), c = COULEURS_STATUT[st] || { fond: "#f3f4f6", texte: "#374151" };
+    const infoBulle = refDemande(l.id) + " — " + (l.Titre || "") + "\nStatut : " + st + (l.Organisation ? "\nOrganisation : " + l.Organisation : "") + (l.Porteurs ? "\nPorteur : " + l.Porteurs : "") + (l.Priorite ? "\nPriorité : " + l.Priorite : "") + "\n(glisser vers une autre boîte pour modifier)";
+    return "<div class='carto-carte' draggable='true' data-id='" + l.id + "' data-cle=\"" + escapeHtml(String(cle)) + "\" title=\"" + escapeHtml(infoBulle) + "\" style='left:" + cx + "px;top:" + cy + "px;width:" + CARTO_LARGEUR_CARTE + "px;height:" + CARTO_HAUTEUR_CARTE + "px;border-left-color:" + c.texte + ";background:" + (cartoGroupe === "statut" ? "#fff" : c.fond) + ";'>" +
+      "<div class='carto-carte-ref' style='color:" + c.texte + ";'>" + escapeHtml(refDemande(l.id)) + (l.Priorite ? " · " + escapeHtml(String(l.Priorite).substring(0, 2)) : "") + "</div>" +
+      "<div class='carto-carte-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</div></div>";
+  }).join("");
+}
+// Dessine une pièce dans son parent (coordonnées relatives au parent) ; x, y, w, h = taille extérieure, gouttière comprise.
+function cartoHtmlPiece(p, forme, x, y, w, h) {
+  const U = CARTO_LARGEUR_CARTE + CARTO_ECART, g = CARTO_GOUTTIERE / 2;
+  const bx = x + g, by = y + g, bw = w - CARTO_GOUTTIERE, bh = h - CARTO_GOUTTIERE;
+  if (p.bloc) return cartoHtmlCartes(p.lignes, p.cleBloc, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw + CARTO_ECART) / U))), bx, by);
+  const couleur = cartoGroupe === "statut" ? (COULEURS_STATUT[p.cle] || { fond: "#eef0f4", texte: "#374151" }) : { fond: p.profondeur % 2 ? "#e4e8f0" : "#eef0f4", texte: "#374151" };
+  let html = "<div class='carto-boite' data-cle=\"" + escapeHtml(String(p.cle)) + "\" style='left:" + bx.toFixed(1) + "px;top:" + by.toFixed(1) + "px;width:" + bw.toFixed(1) + "px;height:" + bh.toFixed(1) + "px;background:" + couleur.fond + ";border-color:" + couleur.texte + "55;'>" +
+    "<div class='carto-boite-titre' style='color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(p.cle)) + "\"><span class='carto-boite-nom'>" + escapeHtml(String(p.nom)) + "</span><span class='carto-boite-nb'>" + p.total + "</span></div>";
+  if (!p.enfants.length) html += cartoHtmlCartes(p.lignes, p.cle, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw - 2 * CARTO_PAD + CARTO_ECART) / U))), CARTO_PAD, CARTO_ENTETE + CARTO_PAD);
+  else {
+    const iw = bw - 2 * CARTO_PAD, ih = bh - CARTO_ENTETE - 2 * CARTO_PAD;
+    const places = forme.interne.places.map(q => Object.assign({}, q));
+    cartoCombler(places, iw, ih);
+    places.forEach(q => {
+      if (q.b.bloc) q.b.cleBloc = p.cle;
+      html += cartoHtmlPiece(q.b, q.forme, CARTO_PAD + q.x, CARTO_ENTETE + CARTO_PAD + q.y, q.w, q.h);
+    });
+  }
+  return html + "</div>";
+}
 function afficherCartographie() {
   const zone = document.getElementById("carto-zone");
   if (!zone) return;
   const groupe = CARTO_GROUPES[cartoGroupe] || CARTO_GROUPES.statut;
   const lignes = cartoLignesFiltrees();
-  const boites = new Map();
-  lignes.forEach(l => groupe.cles(l).forEach(k => { if (!boites.has(k)) boites.set(k, []); boites.get(k).push(l); }));
-  const ordreStatut = new Map(STATUTS.map((s, i) => [s.nom, i]));
-  const liste = [...boites.entries()].map(([cle, ls]) => {
-    ls.sort((a, b) => ((ordreStatut.get(a.Statut) ?? 99) - (ordreStatut.get(b.Statut) ?? 99)) || a.id - b.id);
-    return { cle, lignes: ls };
-  }).sort((a, b) => b.lignes.length - a.lignes.length || String(a.cle).localeCompare(String(b.cle), "fr"));
+  const racines = cartoConstruireArbre(lignes, groupe);
   const info = document.getElementById("carto-info");
-  const nbCartes = liste.reduce((s, b) => s + b.lignes.length, 0);
-  if (info) info.textContent = lignes.length + " demande" + (lignes.length > 1 ? "s" : "") + " · " + liste.length + " boîte" + (liste.length > 1 ? "s" : "") +
-    (groupe.multiple && nbCartes !== lignes.length ? " · une demande apparaît dans chacune de ses boîtes (" + nbCartes + " cartes)" : "");
-  if (!liste.length) { zone.style.height = "auto"; zone.innerHTML = "<div style='color:#777;padding:12px;'>Aucune demande avec ces filtres.</div>"; return; }
+  const nbCartes = racines.reduce((s, b) => s + b.total, 0);
+  const nbBoites = racines.reduce((s, b) => s + b.nbBoites, 0);
+  if (info) info.textContent = lignes.length + " demande" + (lignes.length > 1 ? "s" : "") + " · " + nbBoites + " boîte" + (nbBoites > 1 ? "s" : "") +
+    (groupe.multiple && nbCartes !== lignes.length ? " · une demande apparaît dans chacune de ses boîtes (" + nbCartes + " cartes)" : "") +
+    (cartoGroupe === "organisation" && racines.some(r => r.enfants.length) ? " · « SG/DEPAFI » = boîte DEPAFI dans la boîte SG" : "");
+  if (!racines.length) { zone.style.height = "auto"; zone.innerHTML = "<div style='color:#777;padding:12px;'>Aucune demande avec ces filtres.</div>"; return; }
   const W = Math.max(zone.clientWidth, 2 * (CARTO_LARGEUR_CARTE + CARTO_PAD * 2 + CARTO_GOUTTIERE));
-  // plusieurs ordres / priorités d'emballage : on garde le plus bas (puis le moins vide)
-  const essais = [cartoEmballer(liste, W, false), cartoEmballer(liste, W, true),
-    cartoEmballer(liste.slice().sort((a, b) => a.lignes.length - b.lignes.length), W, false)].filter(e => e.places.length === liste.length);
+  racines.forEach(function purge(n) { n.cache = null; n.enfants.forEach(purge); });
+  const essais = [cartoEmballer(racines, W, false), cartoEmballer(racines, W, true),
+    cartoEmballer(racines.slice().reverse(), W, false)].filter(e => e.places.length === racines.length);
   const emb = essais.sort((a, b) => a.H - b.H || a.vide - b.vide)[0];
   const H = Math.ceil(emb.H);
   cartoCombler(emb.places, W, H);
   zone.style.height = H + "px";
-  const U = CARTO_LARGEUR_CARTE + CARTO_ECART, V = CARTO_HAUTEUR_CARTE + CARTO_ECART, g = CARTO_GOUTTIERE / 2;
-  let html = "";
-  emb.places.forEach(p => {
-    const b = p.b, x = p.x + g, y = p.y + g, w = p.w - CARTO_GOUTTIERE, h = p.h - CARTO_GOUTTIERE;
-    const couleur = cartoGroupe === "statut" ? (COULEURS_STATUT[b.cle] || { fond: "#eef0f4", texte: "#374151" }) : { fond: "#eef0f4", texte: "#374151" };
-    html += "<div class='carto-boite' data-cle=\"" + escapeHtml(String(b.cle)) + "\" style='left:" + x.toFixed(1) + "px;top:" + y.toFixed(1) + "px;width:" + w.toFixed(1) + "px;height:" + h.toFixed(1) + "px;background:" + couleur.fond + ";border-color:" + couleur.texte + "55;'>" +
-      "<div class='carto-boite-titre' style='color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(b.cle)) + "\"><span class='carto-boite-nom'>" + escapeHtml(String(b.cle)) + "</span><span class='carto-boite-nb'>" + b.lignes.length + "</span></div>";
-    const colonnes = Math.min(b.lignes.length, Math.max(p.c, Math.floor((w - 2 * CARTO_PAD + CARTO_ECART) / U)));
-    b.lignes.forEach((l, i) => {
-      const cx = CARTO_PAD + (i % colonnes) * U, cy = CARTO_ENTETE + CARTO_PAD + Math.floor(i / colonnes) * V;
-      const st = normaliserStatut(l.Statut), c = COULEURS_STATUT[st] || { fond: "#f3f4f6", texte: "#374151" };
-      const infoBulle = refDemande(l.id) + " — " + (l.Titre || "") + "\nStatut : " + st + (l.Organisation ? "\nOrganisation : " + l.Organisation : "") + (l.Porteurs ? "\nPorteur : " + l.Porteurs : "") + (l.Priorite ? "\nPriorité : " + l.Priorite : "") + "\n(glisser vers une autre boîte pour modifier)";
-      html += "<div class='carto-carte' draggable='true' data-id='" + l.id + "' data-cle=\"" + escapeHtml(String(b.cle)) + "\" title=\"" + escapeHtml(infoBulle) + "\" style='left:" + cx + "px;top:" + cy + "px;width:" + CARTO_LARGEUR_CARTE + "px;height:" + CARTO_HAUTEUR_CARTE + "px;border-left-color:" + c.texte + ";background:" + (cartoGroupe === "statut" ? "#fff" : c.fond) + ";'>" +
-        "<div class='carto-carte-ref' style='color:" + c.texte + ";'>" + escapeHtml(refDemande(l.id)) + (l.Priorite ? " · " + escapeHtml(String(l.Priorite).substring(0, 2)) : "") + "</div>" +
-        "<div class='carto-carte-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</div></div>";
-    });
-    html += "</div>";
-  });
-  zone.innerHTML = html;
+  zone.innerHTML = emb.places.map(q => cartoHtmlPiece(q.b, q.forme, q.x, q.y, q.w, q.h)).join("");
 }
 // Glisser-déposer : applique à la demande la valeur de la boîte cible (en retirant celle de la boîte d'origine pour les listes).
 async function deplacerCarteCartographie(id, source, cible) {
@@ -9966,7 +10035,7 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Réponses au formulaire de satisfaction (v0.213) =====================
+// ===================== Réponses au formulaire de satisfaction (v0.214) =====================
 // Table Emergence_Satisfaction alimentée par un formulaire Grist natif (voir docs/formulaire-satisfaction-grist.md) : lecture seule dans la fiche.
 const TABLE_SATISFACTION = "Emergence_Satisfaction";
 let reponsesSatisfaction = [];
@@ -9985,7 +10054,7 @@ function satisfactionHtml(ligne) {
   }).join("") + "</div>";
 }
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.213) =====================
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.214) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10354,7 +10423,7 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.213) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.214) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
   [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
     if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
