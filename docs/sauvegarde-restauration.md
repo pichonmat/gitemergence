@@ -55,3 +55,5 @@ Le widget compare sa version à celle publiée sur GitHub Pages (à l'ouverture,
 
 ### Mise à jour automatique (v0.235)
 Case **Mise à jour automatique** dans ⚙️ Paramètres → Général (administrateurs), ou bouton « Activer la mise à jour automatique » du bandeau. Réglage partagé (`maj_auto` dans `Emergence_Parametres`). Quand une version plus récente est publiée : widget hébergé → rechargement ; widget collé dans le builder → bascule de la page vers l'adresse hébergée (`…/widget-emergence/index.html`), qui charge toujours la dernière version. Un garde-fou évite toute boucle de rechargement.
+
+> **v0.237 : détection de version et mise à jour automatique désactivées** (code mis en commentaire dans `widget-emergence.js` et `widget-emergence.html`). Le code exécuté est uniquement celui collé dans le widget ; plus aucun chargement depuis un site externe. Les sections « Mise à jour du widget » ci-dessus ne sont plus d'actualité.
