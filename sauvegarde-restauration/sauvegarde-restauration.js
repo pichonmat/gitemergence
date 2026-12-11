@@ -3,6 +3,7 @@
 //   et produit UN fichier JSON.
 // Restitution : recrée les tables absentes (colonnes simples → colonnes de référence → formules → liste d'affichage des références),
 //   réimporte les lignes AVEC leurs identifiants d'origine (les références restent donc valables), recharge les pièces jointes.
+function __demarrer() {
 grist.ready({ requiredAccess: 'full' });
 
 const FORMAT = "emergence-sauvegarde", VERSION_FORMAT = 1;
@@ -93,6 +94,7 @@ $("btn-sauvegarder").addEventListener("click", async () => {
 let sauvegarde = null;
 $("fichier").addEventListener("change", async (ev) => {
   const f = ev.target.files[0]; $("btn-restituer").disabled = true; if (!f) return;
+  statut("apercu", "Lecture de « " + f.name + " »...");
   try {
     sauvegarde = JSON.parse(await f.text());
     if (sauvegarde.format !== FORMAT) throw new Error("ce fichier n'est pas une sauvegarde Émergence");
@@ -179,3 +181,5 @@ $("btn-restituer").addEventListener("click", async () => {
   $("btn-restituer").disabled = false;
 });
 initSauvegarde();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', __demarrer); else __demarrer();
