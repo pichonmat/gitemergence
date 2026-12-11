@@ -1,6 +1,6 @@
-// Widget Emergence — v0.216
-// Numéro de release : <majeure>.<build> (0.216 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.216";
+// Widget Emergence — v0.217
+// Numéro de release : <majeure>.<build> (0.217 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.217";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3160,7 +3160,7 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.216) =====================
+// ===================== Duplicates (v0.217) =====================
 // « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
 // La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
@@ -5978,7 +5978,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.216) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.217) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -6034,12 +6034,15 @@ function cartoFormesCartes(n, W, cadre) {
   if (!formes.length) ajouter(maxC, Math.ceil(n / maxC));
   return formes;
 }
+const cartoReduites = new Set(); // boîtes réduites (clé = regroupement|chemin) : seul l'en-tête reste visible
+function cartoEstReduite(p) { return !p.bloc && cartoReduites.has(cartoGroupe + "|" + p.cle); }
 function cartoFormesPiece(piece, W) {
   const cle = Math.round(W);
   piece.cache = piece.cache || {};
   if (piece.cache[cle]) return piece.cache[cle];
   let res;
-  if (piece.bloc) res = cartoFormesCartes(piece.lignes.length, W, false);
+  if (cartoEstReduite(piece)) res = [{ w: CARTO_LARGEUR_CARTE + 2 * CARTO_PAD + CARTO_GOUTTIERE, h: CARTO_ENTETE + 2 + CARTO_GOUTTIERE, reduite: true }];
+  else if (piece.bloc) res = cartoFormesCartes(piece.lignes.length, W, false);
   else if (!piece.enfants.length) res = cartoFormesCartes(piece.lignes.length, W, true);
   else {
     const pieces = piece.enfants.slice();
@@ -6115,6 +6118,7 @@ function cartoCombler(places, W, H) {
       p.w = Math.max(p.w, limite - p.x);
     });
     places.slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(p => {
+      if (p.forme && p.forme.reduite) return; // une boîte réduite garde la hauteur de son en-tête
       let limite = H;
       places.forEach(q => { if (q !== p && q.y >= p.y + p.h - 0.01 && chevauche(p.x, p.x + p.w, q.x, q.x + q.w)) limite = Math.min(limite, q.y); });
       p.h = Math.max(p.h, limite - p.y);
@@ -6163,10 +6167,11 @@ function cartoHtmlPiece(p, forme, x, y, w, h) {
   const bx = x + g, by = y + g, bw = w - CARTO_GOUTTIERE, bh = h - CARTO_GOUTTIERE;
   if (p.bloc) return cartoHtmlCartes(p.lignes, p.cleBloc, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw + CARTO_ECART) / U))), bx, by);
   const couleur = cartoGroupe === "statut" ? (COULEURS_STATUT[p.cle] || { fond: "#eef0f4", texte: "#374151" }) : { fond: p.profondeur % 2 ? "#e4e8f0" : "#eef0f4", texte: "#374151" };
-  const orgModif = cartoGroupe === "organisation" && !CARTO_SANS.has(p.cle);
+  const orgModif = cartoGroupe === "organisation" && !CARTO_SANS.has(p.cle), reduite = cartoEstReduite(p);
   let html = "<div class='carto-boite' data-cle=\"" + escapeHtml(String(p.cle)) + "\" style='left:" + bx.toFixed(1) + "px;top:" + by.toFixed(1) + "px;width:" + bw.toFixed(1) + "px;height:" + bh.toFixed(1) + "px;background:" + couleur.fond + ";border-color:" + couleur.texte + "55;'>" +
-    "<div class='carto-boite-titre" + (orgModif ? " carto-titre-modifiable" : "") + "'" + (orgModif ? " draggable='true'" : "") + " style='color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(p.cle)) + (orgModif ? "\n(cliquer pour renommer · glisser vers une autre boîte pour l'y placer)" : "") + "\"><span class='carto-boite-nom'>" + escapeHtml(String(p.nom)) + "</span>" + "<span class='carto-boite-nb'>" + p.total + "</span></div>";
-  if (!p.enfants.length) html += cartoHtmlCartes(p.lignes, p.cle, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw - 2 * CARTO_PAD + CARTO_ECART) / U))), CARTO_PAD, CARTO_ENTETE + CARTO_PAD);
+    "<div class='carto-boite-titre" + (orgModif ? " carto-titre-modifiable" : "") + "'" + (orgModif ? " draggable='true'" : "") + " style='color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(p.cle)) + (orgModif ? "\n(cliquer pour renommer · glisser vers une autre boîte pour l'y placer)" : "") + "\"><button type='button' class='carto-toggle' title='" + (reduite ? "Agrandir" : "Réduire") + " cette boîte'>" + (reduite ? "▸" : "▾") + "</button><span class='carto-boite-nom'>" + escapeHtml(String(p.nom)) + "</span>" + "<span class='carto-boite-nb'>" + p.total + "</span></div>";
+  if (reduite) { /* en-tête seul : la boîte reste une cible de dépôt */ }
+  else if (!p.enfants.length) html += cartoHtmlCartes(p.lignes, p.cle, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw - 2 * CARTO_PAD + CARTO_ECART) / U))), CARTO_PAD, CARTO_ENTETE + CARTO_PAD);
   else {
     const iw = bw - 2 * CARTO_PAD, ih = bh - CARTO_ENTETE - 2 * CARTO_PAD;
     const places = forme.interne.places.map(q => Object.assign({}, q));
@@ -6344,6 +6349,13 @@ function initialiserCartographie() {
   });
   zone.addEventListener("click", (e) => {
     if (e.target.closest(".carto-boite-titre input")) return;
+    const tg = e.target.closest(".carto-toggle");
+    if (tg) {
+      const cle = cartoGroupe + "|" + tg.closest(".carto-boite").getAttribute("data-cle");
+      if (cartoReduites.has(cle)) cartoReduites.delete(cle); else cartoReduites.add(cle);
+      afficherCartographie();
+      return;
+    }
     const tt = e.target.closest(".carto-titre-modifiable");
     if (tt) { editerNomOrganisationCartographie(tt.closest(".carto-boite")); return; }
     const c = e.target.closest(".carto-carte");
@@ -10115,7 +10127,7 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Réponses au formulaire de satisfaction (v0.216) =====================
+// ===================== Réponses au formulaire de satisfaction (v0.217) =====================
 // Table Emergence_Satisfaction alimentée par un formulaire Grist natif (voir docs/formulaire-satisfaction-grist.md) : lecture seule dans la fiche.
 const TABLE_SATISFACTION = "Emergence_Satisfaction";
 let reponsesSatisfaction = [];
@@ -10134,7 +10146,7 @@ function satisfactionHtml(ligne) {
   }).join("") + "</div>";
 }
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.216) =====================
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.217) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10503,7 +10515,7 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.216) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.217) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
   [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
     if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
