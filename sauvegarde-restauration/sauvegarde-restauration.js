@@ -151,14 +151,19 @@ $("btn-restituer").addEventListener("click", async () => {
     // 4. pièces jointes (nouveaux identifiants)
     const mapPj = new Map();
     if (sauvegarde.pieces_jointes.length) {
-      const { token, baseUrl } = await jeton(false);
-      for (const p of sauvegarde.pieces_jointes) {
-        const fd = new FormData(); fd.append("upload", new Blob([depuisB64(p.b64)], { type: p.type || "application/octet-stream" }), p.nom);
-        const r = await fetch(baseUrl + "/attachments?auth=" + token, { method: "POST", body: fd });
-        if (!r.ok) { journal("⚠ pièce jointe « " + p.nom + " » non rechargée (" + r.status + ")"); continue; }
-        mapPj.set(p.id, (await r.json())[0]);
+      // Non bloquant : si le rechargement échoue (réseau, droits), les données sont restituées sans les fichiers joints.
+      try {
+        const { token, baseUrl } = await jeton(false);
+        for (const p of sauvegarde.pieces_jointes) {
+          const fd = new FormData(); fd.append("upload", new Blob([depuisB64(p.b64)], { type: p.type || "application/octet-stream" }), p.nom);
+          const r = await fetch(baseUrl + "/attachments?auth=" + token, { method: "POST", body: fd });
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          mapPj.set(p.id, (await r.json())[0]);
+        }
+        journal(mapPj.size + " pièce(s) jointe(s) rechargée(s).");
+      } catch (e) {
+        journal("⚠ Pièces jointes NON rechargées (" + e.message + ") : les données sont restituées sans les fichiers (modèles .pptx, PJ). À ré-attacher à la main.");
       }
-      journal(mapPj.size + " pièce(s) jointe(s) rechargée(s).");
     }
     // 5. données, avec leurs identifiants d'origine
     for (const t of aRemplir) {
