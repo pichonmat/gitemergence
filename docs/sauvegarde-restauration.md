@@ -46,3 +46,9 @@ Le fichier contient aussi la configuration enregistrée de chaque widget personn
 
 ## Rythme conseillé
 Une sauvegarde `.grist` + une `.json` avant chaque évolution importante du widget, et au minimum une fois par semaine ; conserver les 4 dernières.
+
+## Mise à jour du widget (v0.230)
+Le widget compare sa version à celle publiée sur GitHub Pages (à l'ouverture, toutes les 15 minutes, au retour sur l'onglet) :
+- **widget utilisé par son adresse github.io** : bandeau « Nouvelle version disponible » + bouton **Mettre à jour** (rechargement) pour tous les utilisateurs ;
+- **widget collé dans le Custom Widget Builder** : bandeau d'information pour les administrateurs, le code est à recoller à la main.
+« Plus tard » masque le bandeau jusqu'à la prochaine ouverture. Rien ne se met à jour sans clic.
