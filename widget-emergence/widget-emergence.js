@@ -1,6 +1,6 @@
-// Widget Emergence — v0.214
-// Numéro de release : <majeure>.<build> (0.214 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.214";
+// Widget Emergence — v0.215
+// Numéro de release : <majeure>.<build> (0.215 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.215";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3160,7 +3160,7 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.214) =====================
+// ===================== Duplicates (v0.215) =====================
 // « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
 // La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
@@ -5978,7 +5978,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.214) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.215) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -6164,7 +6164,7 @@ function cartoHtmlPiece(p, forme, x, y, w, h) {
   if (p.bloc) return cartoHtmlCartes(p.lignes, p.cleBloc, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw + CARTO_ECART) / U))), bx, by);
   const couleur = cartoGroupe === "statut" ? (COULEURS_STATUT[p.cle] || { fond: "#eef0f4", texte: "#374151" }) : { fond: p.profondeur % 2 ? "#e4e8f0" : "#eef0f4", texte: "#374151" };
   let html = "<div class='carto-boite' data-cle=\"" + escapeHtml(String(p.cle)) + "\" style='left:" + bx.toFixed(1) + "px;top:" + by.toFixed(1) + "px;width:" + bw.toFixed(1) + "px;height:" + bh.toFixed(1) + "px;background:" + couleur.fond + ";border-color:" + couleur.texte + "55;'>" +
-    "<div class='carto-boite-titre' style='color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(p.cle)) + "\"><span class='carto-boite-nom'>" + escapeHtml(String(p.nom)) + "</span><span class='carto-boite-nb'>" + p.total + "</span></div>";
+    "<div class='carto-boite-titre' style='color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(p.cle)) + "\"><span class='carto-boite-nom'>" + escapeHtml(String(p.nom)) + "</span>" + (cartoGroupe === "organisation" && !CARTO_SANS.has(p.cle) ? "<button type='button' class='carto-renommer' title=\"Renommer cette organisation (mis à jour dans toutes les demandes)\">✎</button>" : "") + "<span class='carto-boite-nb'>" + p.total + "</span></div>";
   if (!p.enfants.length) html += cartoHtmlCartes(p.lignes, p.cle, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw - 2 * CARTO_PAD + CARTO_ECART) / U))), CARTO_PAD, CARTO_ENTETE + CARTO_PAD);
   else {
     const iw = bw - 2 * CARTO_PAD, ih = bh - CARTO_ENTETE - 2 * CARTO_PAD;
@@ -6199,6 +6199,45 @@ function afficherCartographie() {
   cartoCombler(emb.places, W, H);
   zone.style.height = H + "px";
   zone.innerHTML = emb.places.map(q => cartoHtmlPiece(q.b, q.forme, q.x, q.y, q.w, q.h)).join("");
+}
+// Renommage d'une organisation depuis sa boîte : le segment est remplacé dans toutes les demandes dont l'organisation commence par le chemin de la boîte.
+function editerNomOrganisationCartographie(boite) {
+  if (!boite) return;
+  const chemin = boite.getAttribute("data-cle"), nom = boite.querySelector(".carto-boite-nom");
+  if (!nom || nom.querySelector("input")) return;
+  const segs = chemin.split("/"), ancien = segs[segs.length - 1];
+  const nb = lignesEmergence.filter(l => cartoOrgSousChemin(l, segs)).length;
+  nom.innerHTML = "";
+  const input = document.createElement("input");
+  input.type = "text"; input.value = ancien; input.className = "carto-renommer-input";
+  input.title = "Entrée pour valider (" + nb + " demande(s) concernée(s), toutes demandes confondues), Échap pour annuler";
+  nom.appendChild(input); input.focus(); input.select();
+  let fini = false;
+  const finir = (ok) => {
+    if (fini) return; fini = true;
+    if (ok && input.value.trim() && input.value.trim() !== ancien) renommerOrganisationCartographie(chemin, input.value);
+    else afficherCartographie();
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); finir(true); } else if (e.key === "Escape") finir(false); });
+  input.addEventListener("blur", () => finir(true));
+  input.addEventListener("click", (e) => e.stopPropagation());
+}
+function cartoSegmentsOrg(l) { return String((l && l.Organisation) || "").split("/").map(s => s.trim()).filter(Boolean); }
+function cartoOrgSousChemin(l, segs) { const s = cartoSegmentsOrg(l); return s.length >= segs.length && segs.every((x, i) => s[i] === x); }
+async function renommerOrganisationCartographie(chemin, saisie) {
+  const nouveau = saisie.split("/").map(s => s.trim()).filter(Boolean).join("/");
+  const segs = chemin.split("/"), parent = segs.slice(0, -1);
+  if (!nouveau) { alert("Le nom de l'organisation ne peut pas être vide."); afficherCartographie(); return; }
+  const actions = lignesEmergence.filter(l => cartoOrgSousChemin(l, segs))
+    .map(l => ["UpdateRecord", TABLE_PRINCIPALE, l.id, { Organisation: parent.concat([nouveau], cartoSegmentsOrg(l).slice(segs.length)).join("/") }]);
+  if (!actions.length) { afficherCartographie(); return; }
+  try {
+    await appliquerActions(actions);
+    await rechargerEmergenceEtRafraichir(null);
+    afficherCartographie();
+    const info = document.getElementById("carto-info");
+    if (info) info.textContent = "« " + chemin + " » renommée en « " + parent.concat([nouveau]).join("/") + " » : " + actions.length + " demande" + (actions.length > 1 ? "s" : "") + " mise" + (actions.length > 1 ? "s" : "") + " à jour.";
+  } catch (err) { alert("Renommage impossible : " + err.message); afficherCartographie(); }
 }
 // Glisser-déposer : applique à la demande la valeur de la boîte cible (en retirant celle de la boîte d'origine pour les listes).
 async function deplacerCarteCartographie(id, source, cible) {
@@ -6266,6 +6305,9 @@ function initialiserCartographie() {
     if (d && d.id) deplacerCarteCartographie(d.id, d.cle, bte.getAttribute("data-cle"));
   });
   zone.addEventListener("click", (e) => {
+    const bt = e.target.closest(".carto-renommer");
+    if (bt) { e.stopPropagation(); editerNomOrganisationCartographie(bt.closest(".carto-boite")); return; }
+    if (e.target.closest(".carto-boite-titre input")) return;
     const c = e.target.closest(".carto-carte");
     if (c) { basculerVue("demandes"); selectionnerLigne(Number(c.getAttribute("data-id"))); }
   });
@@ -10035,7 +10077,7 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Réponses au formulaire de satisfaction (v0.214) =====================
+// ===================== Réponses au formulaire de satisfaction (v0.215) =====================
 // Table Emergence_Satisfaction alimentée par un formulaire Grist natif (voir docs/formulaire-satisfaction-grist.md) : lecture seule dans la fiche.
 const TABLE_SATISFACTION = "Emergence_Satisfaction";
 let reponsesSatisfaction = [];
@@ -10054,7 +10096,7 @@ function satisfactionHtml(ligne) {
   }).join("") + "</div>";
 }
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.214) =====================
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.215) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10423,7 +10465,7 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.214) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.215) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
   [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
     if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
