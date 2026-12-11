@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.239 -->
+<!-- Widget Emergence — v0.240 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -360,6 +360,7 @@
       <button type="button" class="param-onglet-btn" data-onglet="rida">RIDA</button>
       <button type="button" class="param-onglet-btn" data-onglet="ia">Assistant IA</button>
       <button type="button" class="param-onglet-btn" data-onglet="douleurs">Analyse IA</button>
+      <button type="button" class="param-onglet-btn" data-onglet="sigles">Sigles</button>
       <button type="button" class="param-onglet-btn" id="param-onglet-sauvegarde" data-onglet="sauvegarde" style="display:none;">💾 Sauvegarde</button>
     </div>
     <div class="param-panneaux" id="param-panneaux">
@@ -403,6 +404,14 @@
     <label class="planning-chk"><input type="checkbox" id="sv-confirme"> Je confirme la restitution dans ce document</label><br>
     <button type="button" id="btn-restituer" class="btn-secondaire" disabled>♻ Restituer</button>
     <pre id="sv-journal" style="background:#f8fafc;border:1px solid #e5e7eb;padding:8px;max-height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;margin-top:8px;"></pre>
+    </div>
+    <div class="param-onglet-panneau" data-onglet="sigles" style="display:none;">
+    <div style="font-weight:700;margin:6px 0;">Signification des sigles des organisations</div>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Un sigle par ligne (ex. « DGEF » = « Direction générale des étrangers en France »). La signification s'affiche en infobulle sur les boîtes de la cartographie. Liste partagée, modifiable par les administrateurs (clé « sigles_organisations » de Emergence_Parametres).</div>
+    <div style="display:flex;gap:6px;margin:4px 0;"><input type="text" id="sg-filtre" placeholder="Filtrer…" style="flex:1;"><button type="button" id="sg-detecter" class="btn-secondaire" title="Ajoute les sigles présents dans les organisations des demandes">＋ Sigles des demandes</button><button type="button" id="sg-ajouter" class="btn-secondaire">+ Ligne</button></div>
+    <div id="sg-liste" class="param-liste-scroll" style="max-height:340px;"></div>
+    <div style="margin:6px 0;"><button type="button" id="sg-enregistrer" class="btn-secondaire">💾 Enregistrer les sigles</button></div>
+    <div class="modale-msg" id="sg-msg"></div>
     </div>
     <div class="param-onglet-panneau" data-onglet="demandes" style="display:none;">
     </div>

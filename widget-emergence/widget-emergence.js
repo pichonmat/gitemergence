@@ -1,6 +1,6 @@
-// Widget Emergence — v0.239
-// Numéro de release : <majeure>.<build> (0.239 = release majeure 0, build 205).
-const VERSION_WIDGET = "0.239";
+// Widget Emergence — v0.240
+// Numéro de release : <majeure>.<build> (0.240 = release majeure 0, build 206).
+const VERSION_WIDGET = "0.240";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6201,7 +6201,7 @@ function cartoHtmlPiece(p, forme, x, y, w, h) {
   const couleur = cartoCouleurBoite(p);
   const orgModif = cartoGroupe === "organisation" && !CARTO_SANS.has(p.cle), reduite = cartoEstReduite(p);
   let html = "<div class='carto-boite" + (reduite ? " carto-reduite" : "") + "' data-cle=\"" + escapeHtml(String(p.cle)) + "\" style='left:" + bx.toFixed(1) + "px;top:" + by.toFixed(1) + "px;width:" + bw.toFixed(1) + "px;height:" + bh.toFixed(1) + "px;background:" + couleur.fond + ";border-width:2px;border-color:" + couleur.bord + ";'>" +
-    "<div class='carto-boite-titre" + (orgModif ? " carto-titre-modifiable" : "") + "'" + (orgModif ? " draggable='true'" : "") + " style='background:" + couleur.barre + ";color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(p.cle)) + (orgModif ? "\n(cliquer pour renommer · glisser vers une autre boîte pour l'y placer)" : "") + "\"><button type='button' class='carto-toggle' title='" + (reduite ? "Agrandir" : "Réduire") + " cette boîte'>" + (reduite ? "▸" : "▾") + "</button><span class='carto-boite-nom'>" + escapeHtml(String(p.nom)) + "</span>" + "<span class='carto-boite-nb'>" + p.total + "</span></div>";
+    "<div class='carto-boite-titre" + (orgModif ? " carto-titre-modifiable" : "") + "'" + (orgModif ? " draggable='true'" : "") + " style='background:" + couleur.barre + ";color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml((cartoGroupe === "organisation" && significationSigle(p.nom) ? p.nom + " — " + significationSigle(p.nom) + "\n" : "") + String(p.cle)) + (orgModif ? "\n(cliquer pour renommer · glisser vers une autre boîte pour l'y placer)" : "") + "\"><button type='button' class='carto-toggle' title='" + (reduite ? "Agrandir" : "Réduire") + " cette boîte'>" + (reduite ? "▸" : "▾") + "</button><span class='carto-boite-nom'>" + escapeHtml(String(p.nom)) + "</span>" + "<span class='carto-boite-nb'>" + p.total + "</span></div>";
   if (reduite) html += "<div class='carto-reduite-nb' style='color:#1f2937;'><span class='carto-boite-nb'>" + p.total + "</span></div>";
   else if (!p.enfants.length) html += cartoHtmlCartes(p.lignes, p.cle, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw - 2 * CARTO_PAD + CARTO_ECART) / U))), CARTO_PAD, CARTO_ENTETE + CARTO_PAD);
   else {
@@ -10749,6 +10749,7 @@ document.addEventListener("click", (e) => {
 
 // --- Paramètres : onglets (v0.118) ---
 function afficherOngletParametres(nom) {
+  if (nom === "sigles" && window.__chargerSigles) window.__chargerSigles();
   document.querySelectorAll("#param-onglets .param-onglet-btn").forEach(b => b.classList.toggle("actif", b.getAttribute("data-onglet") === nom));
   document.querySelectorAll("#modale-parametres-fond .param-onglet-panneau").forEach(p => { p.style.display = p.getAttribute("data-onglet") === nom ? "" : "none"; });
 }
@@ -12187,6 +12188,46 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   messagesAffiches = lies;
   ouvrirMessage(lies.findIndex(x => x.id === Number(tr.getAttribute("data-msg-id"))));
 });
+
+
+// ===================== Sigles des organisations (v0.240) =====================
+const PARAM_SIGLES = "sigles_organisations";
+function siglesOrganisations() { const l = lireParametreJson(PARAM_SIGLES, []); return Array.isArray(l) ? l.filter(x => x && x.s) : []; }
+function significationSigle(segment) {
+  const s = String(segment || "").trim().toLowerCase(); if (!s) return "";
+  const x = siglesOrganisations().find(e => String(e.s).trim().toLowerCase() === s); return x ? x.m || "" : "";
+}
+(function initSigles() {
+  const liste = document.getElementById("sg-liste"); if (!liste) return;
+  let edition = [];
+  const msg = (t, err) => { const m = document.getElementById("sg-msg"); m.textContent = t; m.className = "modale-msg" + (err ? " erreur" : ""); };
+  const rendre = () => {
+    const f = document.getElementById("sg-filtre").value.trim().toLowerCase(), adm = estAdmin();
+    liste.innerHTML = "<table style='width:100%;border-collapse:collapse;'><tr><th style='text-align:left;width:22%'>Sigle</th><th style='text-align:left'>Signification</th><th></th></tr>" +
+      edition.map((e, i) => (f && !(e.s + " " + e.m).toLowerCase().includes(f)) ? "" :
+        "<tr><td><input type='text' data-i='" + i + "' data-k='s' value=\"" + escapeHtml(e.s) + "\" style='width:100%;box-sizing:border-box;'" + (adm ? "" : " disabled") + "></td>" +
+        "<td><input type='text' data-i='" + i + "' data-k='m' value=\"" + escapeHtml(e.m) + "\" style='width:100%;box-sizing:border-box;'" + (adm ? "" : " disabled") + "></td>" +
+        "<td><button type='button' data-sup='" + i + "' class='btn-secondaire'" + (adm ? "" : " disabled") + ">✕</button></td></tr>").join("") + "</table>";
+    ["sg-ajouter", "sg-detecter", "sg-enregistrer"].forEach(id => { document.getElementById(id).disabled = !adm; });
+  };
+  window.__chargerSigles = () => { edition = siglesOrganisations().map(e => ({ s: e.s, m: e.m || "" })); msg(estAdmin() ? "" : "Lecture seule : réservé aux administrateurs."); rendre(); };
+  liste.addEventListener("input", (e) => { const i = e.target.getAttribute("data-i"); if (i != null) edition[Number(i)][e.target.getAttribute("data-k")] = e.target.value; });
+  liste.addEventListener("click", (e) => { const b = e.target.closest("[data-sup]"); if (b) { edition.splice(Number(b.getAttribute("data-sup")), 1); rendre(); } });
+  document.getElementById("sg-filtre").addEventListener("input", rendre);
+  document.getElementById("sg-ajouter").addEventListener("click", () => { edition.push({ s: "", m: "" }); document.getElementById("sg-filtre").value = ""; rendre(); });
+  document.getElementById("sg-detecter").addEventListener("click", () => {
+    const connus = new Set(edition.map(e => e.s.trim().toLowerCase())), nouveaux = new Set();
+    lignesEmergence.forEach(l => String(l.Organisation || "").split("/").map(x => x.trim()).filter(Boolean).forEach(x => { if (!connus.has(x.toLowerCase())) nouveaux.add(x); }));
+    [...nouveaux].sort((a, b) => a.localeCompare(b, "fr")).forEach(s => edition.push({ s, m: "" }));
+    msg(nouveaux.size ? nouveaux.size + " sigle(s) ajouté(s) : renseigner leur signification puis enregistrer." : "Aucun nouveau sigle."); rendre();
+  });
+  document.getElementById("sg-enregistrer").addEventListener("click", async () => {
+    if (!estAdmin()) return;
+    const net = edition.map(e => ({ s: e.s.trim(), m: e.m.trim() })).filter(e => e.s);
+    try { await ecrireParametreJson(PARAM_SIGLES, net, "Signification des sigles des organisations"); edition = net; msg("✅ Sigles enregistrés (" + net.length + ")."); rendre(); if (document.getElementById("carto-zone") && typeof afficherCartographie === "function") { try { afficherCartographie(); } catch (e) { /* onglet non affiché */ } } }
+    catch (e) { msg("⚠️ " + e.message, true); }
+  });
+})();
 
 // ===================== Sauvegarde / restitution 💾 (v0.239) — onglet « Sauvegarde » des Paramètres =====================
 // Télécharge un fichier JSON (même format que l'outil sauvegarde-restauration/ : structure + données + pièces jointes
