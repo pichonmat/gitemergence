@@ -29,8 +29,11 @@ Contenu : pour chaque table, colonnes (identifiant, libellé, type, formule, lis
 4. (Expérimental) Champ « Adresse du widget Émergence » : si renseigné, l'outil crée la page « Émergence » avec le widget en accès complet, relié à la table `Emergence`. Prérequis : activer **GitHub Pages** sur le dépôt (Settings → Pages → branche `main`, dossier `/ (root)`), l'adresse est alors `https://<compte>.github.io/gitemergence/widget-emergence/index.html`. À essayer d'abord dans un document de test ; en cas d'échec, créer la page à la main (ci-dessous).
 5. Recréer les autres pages si besoin (voir ci-dessous), puis supprimer la page technique.
 
+## Widgets personnalisés (v1.4 / widget 0.229)
+Le fichier contient aussi la configuration enregistrée de chaque widget personnalisé (page, table liée, et — selon le stockage du Custom Widget Builder — son code HTML/JS et son niveau d'accès). La restitution recrée ces pages en recopiant cette configuration telle quelle. **Expérimental** : si la page n'apparaît pas ou si le widget est vide, voir ci-dessous.
+
 ## Ce que le `.json` ne contient pas (à refaire à la main)
-- **Pages et vues** : une page « Émergence » avec un widget Personnalisé (HTML/JS de `widget-emergence/`, accès complet) lié à la table `Emergence` ; les tables `Emergence_Acteurs`, `_Rida`, `_PJ`, `_BalInno`, `_Satisfaction`… doivent être *visibles dans le document* (le widget les lit par leur nom), mais n'ont pas besoin de page dédiée. Le formulaire de satisfaction : voir `docs/formulaire-satisfaction-grist.md`.
+- **Pages et vues** (hors widgets personnalisés ci-dessus) : une page « Émergence » avec un widget Personnalisé (HTML/JS de `widget-emergence/`, accès complet) lié à la table `Emergence` ; les tables `Emergence_Acteurs`, `_Rida`, `_PJ`, `_BalInno`, `_Satisfaction`… doivent être *visibles dans le document* (le widget les lit par leur nom), mais n'ont pas besoin de page dédiée. Le formulaire de satisfaction : voir `docs/formulaire-satisfaction-grist.md`.
 - **Règles d'accès**, utilisateurs et partages du document.
 - **Webhooks, clés API et automatisations externes** (n8n, relève de la messagerie `Emergence_BalInno` : à reconfigurer dans les outils concernés).
 - Les colonnes-formules sont recréées avec leur formule mais pas leur ancien contenu (elles se recalculent).

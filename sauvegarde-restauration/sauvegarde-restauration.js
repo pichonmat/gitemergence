@@ -44,6 +44,19 @@ async function jeton(lectureSeule) { return grist.docApi.getAccessToken({ readOn
 const versB64 = (buf) => { let s = "", u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const depuisB64 = (b64) => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 
+
+// ---------- widgets personnalisés (pages) : on copie telle quelle la configuration enregistrée par Grist / le Custom Widget Builder ----------
+async function lireWidgetsPersonnalises() {
+  const sec = await grist.docApi.fetchTable("_grist_Views_section"), vues = await grist.docApi.fetchTable("_grist_Views"), tabs = await grist.docApi.fetchTable("_grist_Tables");
+  const res = [];
+  sec.id.forEach((id, i) => {
+    if (sec.parentKey[i] !== "custom") return;
+    const ti = tabs.id.indexOf(sec.tableRef[i]), vi = vues.id.indexOf(sec.parentId[i]);
+    if (ti < 0 || vi < 0) return;
+    res.push({ table: tabs.tableId[ti], titre: sec.title[i] || "", page: vues.name[vi] || "", options: sec.options[i] || "" });
+  });
+  return res;
+}
 // ---------- sauvegarde ----------
 let structure = null;
 async function initSauvegarde() {
@@ -61,7 +74,7 @@ $("btn-sauvegarder").addEventListener("click", async () => {
   statut("res-sauvegarde", "Sauvegarde en cours...");
   try {
     structure = await lireStructure();
-    const sortie = { format: FORMAT, version: VERSION_FORMAT, date: new Date().toISOString(), tables: [], pieces_jointes: [] };
+    const sortie = { format: FORMAT, version: VERSION_FORMAT, date: new Date().toISOString(), tables: [], pieces_jointes: [], widgets: await lireWidgetsPersonnalises() };
     const idsPj = new Set();
     for (const t of tables) {
       const colonnes = structure.get(t).map(c => { const o = Object.assign({}, c); delete o._pos; return o; });
@@ -188,9 +201,24 @@ $("btn-restituer").addEventListener("click", async () => {
       if (ids.length) await lots(t.tableId, ids, valeurs);
       journal("Données : " + t.tableId + " — " + ids.length + " ligne(s).");
     }
-    // 6. (expérimental) page « Émergence » avec le widget Personnalisé, accès complet, relié à la table Emergence
+    // 6a. pages des widgets personnalisés sauvegardés (configuration copiée telle quelle, code du Custom Widget Builder compris)
+    let pagesCreees = 0;
+    for (const w of (sauvegarde.widgets || [])) {
+      try {
+        const tabs = await grist.docApi.fetchTable("_grist_Tables");
+        const ti = tabs.id[tabs.tableId.indexOf(w.table)];
+        if (!ti) throw new Error("table " + w.table + " absente");
+        const r = await grist.docApi.applyUserActions([["CreateViewSection", ti, 0, "custom", null, null]]);
+        const v = r.retValues[0];
+        await grist.docApi.applyUserActions([
+          ["UpdateRecord", "_grist_Views_section", v.sectionRef, { options: w.options, title: w.titre }],
+          ["UpdateRecord", "_grist_Views", v.viewRef, { name: w.page || w.titre || "Widget" }]]);
+        pagesCreees++; journal("Page « " + (w.page || w.titre) + " » recréée (widget personnalisé, table " + w.table + ").");
+      } catch (e) { journal("⚠ Page « " + (w.page || w.titre) + " » non recréée (" + e.message + ")."); }
+    }
+    // 6b. (expérimental) page « Émergence » avec le widget Personnalisé, accès complet, relié à la table Emergence
     const urlWidget = $("url-widget").value.trim();
-    if (urlWidget) {
+    if (urlWidget && !pagesCreees) {
       try {
         const tabs = await grist.docApi.fetchTable("_grist_Tables");
         const ti = tabs.id[tabs.tableId.indexOf("Emergence")];
