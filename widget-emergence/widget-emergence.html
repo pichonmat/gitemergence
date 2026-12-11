@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.218 -->
+<!-- Widget Emergence — v0.219 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -751,7 +751,7 @@
   .reporting-total { font-size: calc(12px * var(--echelle-texte)); color: #6b7280; margin: 3px 0 8px; }
   .reporting-vide { color: #9ca3af; font-size: calc(12px * var(--echelle-texte)); padding: 6px 2px; }
   .reporting-groupe { border: 1px solid #e0e0e0; border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: #fff; }
-  /* Mouvements de la semaine (v0.218) */
+  /* Mouvements de la semaine (v0.219) */
   .reporting-mouvements { border: 2px solid #1a1a9c; border-radius: 8px; background: #f8f9ff; padding: 8px 12px 10px; margin-bottom: 8px; }
   .reporting-mouvements h2 { margin: 0; }
   .rk-bandeau { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -982,7 +982,7 @@
   .ap-serp .ap-pt { position: absolute; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid #9ca3af; background: #fff; } .ap-serp .ap-pt.on { border-color: #3b5bdb; background: #3b5bdb; }
   .ap-serp .ap-et { position: absolute; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 1px; text-align: center; font-size: 10.5px; line-height: 1.2; color: #4b5563; }
   .ap-serp .ap-et b { font-size: 11px; color: #1f2937; }
-  /* v0.218 : aperçu compact sans défilement, éditable ; lignes de liste fines */
+  /* v0.219 : aperçu compact sans défilement, éditable ; lignes de liste fines */
   .apercu-container { overflow: hidden; }
   .ap-tete { padding: 4px 10px; gap: 8px; }
   .ap-tete h2 { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1067,7 +1067,7 @@
     border-radius: 8px;
   }
 
-  /* Barres de défilement toujours visibles et grisées (v0.218) — sans elles, les barres « overlay » (macOS, navigateurs
+  /* Barres de défilement toujours visibles et grisées (v0.219) — sans elles, les barres « overlay » (macOS, navigateurs
      récents) restent invisibles tant qu'on ne défile pas et on ne voit pas que le tableau déborde. */
   .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-gutter: auto; }
   .conteneur-liste::-webkit-scrollbar, .conteneur-tableau-actions::-webkit-scrollbar, .conteneur-tableau-contacts::-webkit-scrollbar, .msg-tableau-conteneur::-webkit-scrollbar { width: 14px; height: 14px; }
@@ -1275,12 +1275,12 @@
   .bandeau-compact .champ-personnes .pp-vide { display: none; }
   .bandeau-compact .champ-pp { width: 100%; align-items: flex-start; }
   .bandeau-compact .champ-pp .chips-conteneur { flex: 0 1 auto; } /* le « + » reste collé à la dernière partie prenante */
-  .bandeau-compact .champ-typologie { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; } /* à gauche des Offres & Services (v0.218) */
+  .bandeau-compact .champ-typologie { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; } /* à gauche des Offres & Services (v0.219) */
   .bandeau-compact .champ-typologie .chips-conteneur { margin: 0; flex-wrap: nowrap; }
   .chip-typologie .chip-texte { max-width: none; }
   .chip-typologie { background: #dcfce7; border-color: #86efac; color: #166534; padding-left: 8px; }
   .chip-typologie .chip-retirer { color: #4d8a64; }
-  /* Points de douleur en rouge (v0.218) */
+  /* Points de douleur en rouge (v0.219) */
   .bandeau-compact .champ-typologie .champ-label { color: #b91c1c; }
   .chip.chip-typologie { background: #fee2e2; border-color: #f87171; color: #991b1b; }
   .chip.chip-typologie.chip-ia { border-style: dashed; background: #fef2f2; }
@@ -1611,7 +1611,9 @@
   .carto-reduite .carto-boite-nb { display:none; }
   .carto-reduite .carto-boite-nom { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; min-width:0; }
   .carto-reduite .carto-boite-titre { padding-right:4px; }
-  .carto-reduite-nb { text-align:center; font-weight:700; font-size:13px; line-height:28px; }
+  .carto-reduite .carto-boite-titre { justify-content:flex-start; text-align:left; }
+  .carto-reduite-nb .carto-boite-nb { display:inline-block; margin:0; padding:3px 12px; font-size:12px; }
+  .carto-reduite-nb { text-align:center; font-weight:700; font-size:13px; line-height:1; display:flex; align-items:center; justify-content:center; height:30px; }
   .carto-toggle { border:none; background:transparent; cursor:pointer; padding:0 4px 0 0; font-size:12px; color:inherit; }
   .carto-toggle:hover { opacity:.6; }
   .carto-titre-modifiable { cursor:grab; }
@@ -1778,8 +1780,8 @@
   .rida-message-lire { font-size: 0.85em; color: #8e44ad; text-align: center; white-space: nowrap; }
   .msg-sens-entrant { color: #26408b; }
   .msg-sens-sortant { color: #1c7a3d; }
-  /* v0.218 : duplicates */
-  /* --- Bandeau de la fiche plus lisible (v0.218) : mêmes informations, meilleur contraste et hiérarchie --- */
+  /* v0.219 : duplicates */
+  /* --- Bandeau de la fiche plus lisible (v0.219) : mêmes informations, meilleur contraste et hiérarchie --- */
   .bandeau.bandeau-compact { border: 1px solid #b9c6e4; border-left: 6px solid #1a3a6b; border-radius: 8px; box-shadow: 0 2px 8px rgba(26,58,107,.12); overflow: hidden; }
   .bandeau-compact .bandeau-ligne-titre { background: linear-gradient(90deg, #e3ebfa 0%, #f2f6fd 100%); padding: 10px 14px 8px; border-bottom: 1px solid #c9d5ee; }
   .bandeau-compact .champ-titre-editable input[type="text"] { font-size: calc(26px * var(--echelle-texte)); font-weight: 800; letter-spacing: -0.2px; }
@@ -1795,10 +1797,10 @@
   .bandeau-ligne-doublon { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.9em; padding: 2px 0; }
   .doublon-badge { background: #fce7f3; color: #9d174d; border-radius: 10px; padding: 1px 8px; font-weight: 600; white-space: nowrap; }
   .chip-doublon { background: #fdf2f8; border: 1px solid #f9a8d4; }
-  /* v0.218 : RIDA de la fiche sans la colonne « Modifié le » */
+  /* v0.219 : RIDA de la fiche sans la colonne « Modifié le » */
   .tableau-rida-editable.rida-sans-modif th:nth-child(6), .tableau-rida-editable.rida-sans-modif td:nth-child(6), .tableau-rida-editable.rida-sans-modif colgroup col:nth-child(6) { display: none; }
   .tableau-rida-editable th .rida-masquer-modif { cursor: pointer; opacity: 0.6; margin-right: 2px; } .tableau-rida-editable th .rida-masquer-modif:hover { opacity: 1; }
-  /* v0.218 : messages traités */
+  /* v0.219 : messages traités */
   #table-messages td.msg-actions { width: 84px; padding: 0 4px; white-space: nowrap; text-align: center; }
   #table-messages td.msg-actions .msg-corbeille { display: inline-block; width: 24px; cursor: pointer; opacity: 0.55; text-align: center; }
   #table-messages td.msg-actions .msg-corbeille:hover { opacity: 1; background: #fde8e4; border-radius: 4px; }
