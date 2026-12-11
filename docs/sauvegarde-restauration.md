@@ -52,3 +52,6 @@ Le widget compare sa version à celle publiée sur GitHub Pages (à l'ouverture,
 - **widget utilisé par son adresse github.io** : bandeau « Nouvelle version disponible » + bouton **Mettre à jour** (rechargement) pour tous les utilisateurs ;
 - **widget collé dans le Custom Widget Builder** : bandeau d'information pour les administrateurs, le code est à recoller à la main.
 « Plus tard » masque le bandeau jusqu'à la prochaine ouverture. Rien ne se met à jour sans clic.
+
+### Mise à jour automatique (v0.235)
+Case **Mise à jour automatique** dans ⚙️ Paramètres → Général (administrateurs), ou bouton « Activer la mise à jour automatique » du bandeau. Réglage partagé (`maj_auto` dans `Emergence_Parametres`). Quand une version plus récente est publiée : widget hébergé → rechargement ; widget collé dans le builder → bascule de la page vers l'adresse hébergée (`…/widget-emergence/index.html`), qui charge toujours la dernière version. Un garde-fou évite toute boucle de rechargement.

@@ -1,6 +1,6 @@
-// Widget Emergence — v0.234
-// Numéro de release : <majeure>.<build> (0.234 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.234";
+// Widget Emergence — v0.235
+// Numéro de release : <majeure>.<build> (0.235 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.235";
 // --- Configuration ---
 const GRIST_BASE_URL = "https://grist.numerique.gouv.fr";
 const DOC_ID = "qXWzdtyGgNh2T64Ti1SQfc";
@@ -3160,7 +3160,7 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.234) =====================
+// ===================== Duplicates (v0.235) =====================
 // « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
 // La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
@@ -5978,7 +5978,7 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.234) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.235) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
@@ -8501,6 +8501,7 @@ function ouvrirParametres() {
   const cfg = chargerConfigLlm();
   document.getElementById("param-version").textContent = "v" + VERSION_WIDGET;
   document.getElementById("param-journal-rida").checked = journalModificationsActif;
+  const caMaj = document.getElementById("param-maj-auto"); if (caMaj) caMaj.checked = lireParametreJson("maj_auto", false) === true;
   const champLien = document.getElementById("param-lien-base"); if (champLien) champLien.value = String(lireParametreJson(PARAM_LIEN_BASE, "") || "");
   document.getElementById("param-llm-fournisseur").value = FOURNISSEURS_LLM[cfg.fournisseur] ? cfg.fournisseur : "general";
   document.getElementById("param-llm-url").value = cfg.url || "";
@@ -10142,7 +10143,7 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Réponses au formulaire de satisfaction (v0.234) =====================
+// ===================== Réponses au formulaire de satisfaction (v0.235) =====================
 // Table Emergence_Satisfaction alimentée par un formulaire Grist natif (voir docs/formulaire-satisfaction-grist.md) : lecture seule dans la fiche.
 const TABLE_SATISFACTION = "Emergence_Satisfaction";
 let reponsesSatisfaction = [];
@@ -10161,7 +10162,7 @@ function satisfactionHtml(ligne) {
   }).join("") + "</div>";
 }
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.234) =====================
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.235) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10530,7 +10531,7 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.234) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.235) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
   [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
     if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
@@ -12129,7 +12130,7 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   ouvrirMessage(lies.findIndex(x => x.id === Number(tr.getAttribute("data-msg-id"))));
 });
 
-// ===================== Sauvegarde 💾 (v0.234) =====================
+// ===================== Sauvegarde 💾 (v0.235) =====================
 // Télécharge un fichier JSON (même format que l'outil sauvegarde-restauration/ : structure + données + pièces jointes
 // des tables Émergence). La restitution se fait avec cet outil (voir docs/sauvegarde-restauration.md).
 (function initSauvegarde() {
@@ -12191,7 +12192,7 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   });
 })();
 
-// ===================== Mise à jour semi-automatique (v0.234) =====================
+// ===================== Mise à jour semi-automatique (v0.235) =====================
 // Compare la version en cours avec celle du dépôt publié (GitHub Pages) et propose la mise à jour.
 //  - widget hébergé (adresse github.io) : bouton « Mettre à jour » = rechargement, qui charge les derniers fichiers ;
 //  - widget collé dans le Custom Widget Builder : simple avertissement (administrateurs), le code est à recoller.
@@ -12202,8 +12203,21 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   const plusRecente = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
   let ignoree = "", dispo = "";
   // Affiche le bandeau si une version plus récente est connue (rappelé aussi quand les droits administrateur sont chargés).
+  const autoActive = () => lireParametreJson("maj_auto", false) === true;
+  const URL_INDEX = URL_DISTANTE.replace("widget-emergence.js", "index.html");
+  const dejaTentee = (v) => { try { return sessionStorage.getItem("emergence_maj_tentee") === v; } catch (e) { return false; } };
+  const marquerTentee = (v) => { try { sessionStorage.setItem("emergence_maj_tentee", v); } catch (e) { /* ignoré */ } };
+  async function appliquerAuto(version) {
+    if (dejaTentee(version)) return; // évite toute boucle de rechargement
+    marquerTentee(version);
+    if (hebergé) { location.reload(); return; }
+    // widget collé dans le builder : on bascule sur la page hébergée (dernière version publiée) si elle répond
+    try { const r = await fetch(URL_INDEX + "?v=" + Date.now(), { cache: "no-store" }); if (r.ok) location.replace(URL_INDEX); else console.warn("[Émergence] mise à jour auto : page hébergée HTTP " + r.status); }
+    catch (e) { console.warn("[Émergence] mise à jour auto impossible : " + e.message); }
+  }
   function evaluer() {
     if (!dispo || !plusRecente(dispo, VERSION_WIDGET) || ignoree === dispo) return;
+    if (autoActive()) { appliquerAuto(dispo); return; }
     if (!hebergé && !estAdmin()) return;
     afficher(dispo);
   }
@@ -12228,12 +12242,28 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
     let b = document.getElementById("bandeau-maj");
     if (!b) { b = document.createElement("div"); b.id = "bandeau-maj"; document.body.prepend(b); }
     b.innerHTML = "🔄 Nouvelle version <b>" + version + "</b> du widget Émergence disponible (vous utilisez la " + VERSION_WIDGET + "). " +
-      (hebergé ? "<button type='button' id='maj-go'>Mettre à jour</button>" : "<span>Mettre à jour le code dans le Custom Widget Builder.</span>") +
+      (hebergé ? "<button type='button' id='maj-go'>Mettre à jour</button>" : "<span>Code collé dans le Custom Widget Builder.</span>") +
+      (estAdmin() ? " <button type='button' id='maj-auto'>Activer la mise à jour automatique</button>" : "") +
       " <button type='button' id='maj-plus-tard' class='maj-secondaire'>Plus tard</button>";
     const go = document.getElementById("maj-go"); if (go) go.addEventListener("click", () => location.reload());
+    const au = document.getElementById("maj-auto");
+    if (au) au.addEventListener("click", async () => {
+      au.disabled = true; au.textContent = "Activation…";
+      try { await ecrireParametreJson("maj_auto", true, "Mise à jour automatique du widget Émergence"); b.remove(); evaluer(); } catch (e) { au.textContent = "Échec : " + e.message; }
+    });
     document.getElementById("maj-plus-tard").addEventListener("click", () => { ignoree = version; b.remove(); });
   }
   setTimeout(verifier, 8000);
   setInterval(verifier, 15 * 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) verifier(); });
+})();
+
+(function initCaseMajAuto() {
+  const c = document.getElementById("param-maj-auto");
+  if (!c) return;
+  c.addEventListener("change", async () => {
+    const m = document.getElementById("param-maj-auto-msg");
+    try { await ecrireParametreJson("maj_auto", c.checked, "Mise à jour automatique du widget Émergence"); if (m) m.textContent = c.checked ? "✅ Activée pour tous les utilisateurs." : "Désactivée."; if (window.__majVerifier) window.__majVerifier(); }
+    catch (e) { c.checked = !c.checked; if (m) m.textContent = "⚠️ " + e.message; }
+  });
 })();
