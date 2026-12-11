@@ -1,6 +1,6 @@
-// Widget Emergence — v0.237
-// Numéro de release : <majeure>.<build> (0.237 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.237";
+// Widget Emergence — v0.238
+// Numéro de release : <majeure>.<build> (0.238 = release majeure 0, build 204).
+const VERSION_WIDGET = "0.238";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -3159,7 +3159,7 @@ function genererTableauRidaEditable(ridaLies) {
   );
 }
 
-// ===================== Duplicates (v0.237) =====================
+// ===================== Duplicates (v0.238) =====================
 // « Duplicate » n'est plus un statut ni une action de la fiche : c'est un statut de clôture (catégorie « ignoré » dans les statistiques).
 // La colonne Duplicate_de (Ref:Emergence, v0.186) n'est plus éditée ; elle reste lue pour l'aperçu des demandes qui en ont encore une.
 const COLONNE_DUPLICATE = "Duplicate_de";
@@ -5977,13 +5977,24 @@ function afficherSousOngletReporting(choix) {
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
 
-// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.237) ---
+// --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.238) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
 // (par statut, porteur, organisation…). Les boîtes sont des rectangles emballés sur toute la largeur disponible (algorithme « skyline »
 // qui teste plusieurs formes par boîte), puis agrandies pour combler les vides : l'ensemble forme un rectangle dense. On défile vers le bas.
 // Une carte glissée dans une autre boîte modifie la valeur correspondante de la demande (statut, porteur, organisation…).
-const CARTO_LARGEUR_CARTE = 168, CARTO_HAUTEUR_CARTE = 56, CARTO_ENTETE = 22, CARTO_PAD = 4, CARTO_ECART = 4, CARTO_GOUTTIERE = 6;
+let CARTO_LARGEUR_CARTE = 168, CARTO_HAUTEUR_CARTE = 68; const CARTO_ENTETE = 22, CARTO_PAD = 4, CARTO_ECART = 4, CARTO_GOUTTIERE = 6;
 let cartoGroupe = "statut";
+let cartoCompact = false; // cartes réduites : petit carré avec le seul numéro de la demande
+const cartoPriorites = new Set(); // filtre P1 / P2 / P3 (vide = toutes) ; « P1 » saisi dans le filtre global compte aussi
+let cartoMouvement = null; // dernier déplacement (départ / arrivée mis en évidence) : { libelle, depart, arrivee, annuler, groupe, defiler }
+const cartoTeintes = new Map(); // teinte (couleur) stable de chaque boîte de premier niveau
+const CARTO_PALETTE = [212, 142, 28, 280, 350, 174, 48, 320, 100, 240, 10, 190];
+function cartoAppliquerMode() { if (cartoCompact) { CARTO_LARGEUR_CARTE = 42; CARTO_HAUTEUR_CARTE = 24; } else { CARTO_LARGEUR_CARTE = 168; CARTO_HAUTEUR_CARTE = 68; } }
+function cartoTeinte(racine) {
+  const k = cartoGroupe + "|" + racine;
+  if (!cartoTeintes.has(k)) cartoTeintes.set(k, CARTO_PALETTE[cartoTeintes.size % CARTO_PALETTE.length]);
+  return cartoTeintes.get(k);
+}
 let cartoTexte = "";
 let cartoArchivees = "masquees"; // demandes clôturées : masquees | incluses | seules
 let cartoModifDebut = "", cartoModifFin = ""; // filtre sur la date de dernière modification (AAAA-MM-JJ)
@@ -6005,7 +6016,11 @@ function cartoStatutsAffiches() {
 }
 function cartoLignesFiltrees() {
   const statuts = cartoStatutsAffiches();
-  const mots = normaliserTexteRecherche(cartoTexte).split(/\s+/).filter(Boolean);
+  const tous = normaliserTexteRecherche(cartoTexte).split(/\s+/).filter(Boolean);
+  const prios = new Set([...cartoPriorites]);
+  tous.forEach(m => { if (/^p[1-3]$/.test(m)) prios.add(m.toUpperCase()); });
+  const mots = tous.filter(m => !/^p[1-3]$/.test(m));
+  const priorite = (l) => { if (!prios.size) return true; const v = String(l.Priorite || "").trim().toUpperCase().substring(0, 2); return prios.has(v || "∅"); };
   const textes = mots.length ? indexRechercheGlobaleAJour() : null;
   const t0 = cartoModifDebut ? Date.parse(cartoModifDebut + "T00:00:00Z") / 1000 : null;
   const t1 = cartoModifFin ? Date.parse(cartoModifFin + "T00:00:00Z") / 1000 + 86400 : null; // fin incluse
@@ -6015,7 +6030,7 @@ function cartoLignesFiltrees() {
     if (typeof t !== "number" || !t) return false;
     return (t0 === null || t >= t0) && (t1 === null || t < t1);
   };
-  return lignesEmergence.filter(l => (cartoArchivees === "masquees" ? !estArchivee(l) : cartoArchivees === "seules" ? estArchivee(l) : true) && statuts.has(normaliserStatut(l.Statut)) && dansIntervalle(l) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
+  return lignesEmergence.filter(l => (cartoArchivees === "masquees" ? !estArchivee(l) : cartoArchivees === "seules" ? estArchivee(l) : true) && statuts.has(normaliserStatut(l.Statut)) && priorite(l) && dansIntervalle(l) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
 // Pièce = boîte (feuille ou boîte contenant d'autres boîtes) ou « bloc » de cartes propres d'une boîte parente. Toutes ont une forme à choisir parmi plusieurs.
 // Taille extérieure d'une pièce = taille de la boîte + gouttière CARTO_GOUTTIERE.
@@ -6142,7 +6157,7 @@ function cartoConstruireArbre(lignes, groupe) {
     (segments.length ? segments : [k]).forEach((seg, i) => {
       chemin.push(seg);
       const cle = chemin.join("/");
-      if (!niveau.has(cle)) niveau.set(cle, nouveau(cle, seg, i));
+      if (!niveau.has(cle)) { const nn = nouveau(cle, seg, i); nn.racine = segments[0]; niveau.set(cle, nn); }
       noeud = niveau.get(cle); niveau = noeud.enfants;
     });
     noeud.lignes.push(l);
@@ -6161,23 +6176,33 @@ function cartoHtmlCartes(lignes, cle, cols, ox, oy) {
   const U = CARTO_LARGEUR_CARTE + CARTO_ECART, V = CARTO_HAUTEUR_CARTE + CARTO_ECART;
   return lignes.map((l, i) => {
     const cx = ox + (i % cols) * U, cy = oy + Math.floor(i / cols) * V;
-    const st = normaliserStatut(l.Statut), c = COULEURS_STATUT[st] || { fond: "#f3f4f6", texte: "#374151" };
-    const infoBulle = refDemande(l.id) + " — " + (l.Titre || "") + "\nStatut : " + st + (l.Organisation ? "\nOrganisation : " + l.Organisation : "") + (l.Porteurs ? "\nPorteur : " + l.Porteurs : "") + (l.Priorite ? "\nPriorité : " + l.Priorite : "") + "\n(glisser vers une autre boîte pour modifier)";
-    return "<div class='carto-carte' draggable='true' data-id='" + l.id + "' data-cle=\"" + escapeHtml(String(cle)) + "\" title=\"" + escapeHtml(infoBulle) + "\" style='left:" + cx + "px;top:" + cy + "px;width:" + CARTO_LARGEUR_CARTE + "px;height:" + CARTO_HAUTEUR_CARTE + "px;border-left-color:" + c.texte + ";background:" + (cartoGroupe === "statut" ? "#fff" : c.fond) + ";'>" +
-      "<div class='carto-carte-ref' style='color:" + c.texte + ";'>" + escapeHtml(refDemande(l.id)) + (l.Priorite ? " · " + escapeHtml(String(l.Priorite).substring(0, 2)) : "") + "</div>" +
-      "<div class='carto-carte-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</div></div>";
+    const dem = personnesTexte(l.Sponsor) || "";
+    const infoBulle = refDemande(l.id) + " — " + (l.Titre || "") + "\nStatut : " + normaliserStatut(l.Statut) + (dem ? "\nDemandeur : " + dem : "") + (l.Organisation ? "\nOrganisation : " + l.Organisation : "") + (l.Porteurs ? "\nPorteur : " + l.Porteurs : "") + (l.Priorite ? "\nPriorité : " + l.Priorite : "") + "\n(glisser vers une autre boîte pour modifier)";
+    const geo = "left:" + cx + "px;top:" + cy + "px;width:" + CARTO_LARGEUR_CARTE + "px;height:" + CARTO_HAUTEUR_CARTE + "px;";
+    const attrs = "draggable='true' data-id='" + l.id + "' data-cle=\"" + escapeHtml(String(cle)) + "\" title=\"" + escapeHtml(infoBulle) + "\" style='" + geo + "'";
+    if (cartoCompact) return "<div class='carto-carte carto-carte-mini' " + attrs + ">" + escapeHtml(String(l.id)) + "</div>";
+    return "<div class='carto-carte' " + attrs + ">" +
+      "<div class='carto-carte-ref'>" + escapeHtml(refDemande(l.id)) + (l.Priorite ? " · " + escapeHtml(String(l.Priorite).substring(0, 2)) : "") + "</div>" +
+      "<div class='carto-carte-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</div>" +
+      "<div class='carto-carte-dem'>" + (dem ? "👤 " + escapeHtml(dem) : "") + "</div></div>";
   }).join("");
+}
+// Couleurs d'une boîte : une teinte par boîte de premier niveau, barre de titre foncée, de plus en plus claire avec la profondeur.
+function cartoCouleurBoite(p) {
+  if (cartoGroupe === "statut") { const c = COULEURS_STATUT[p.cle] || { fond: "#eef0f4", texte: "#374151" }; return { fond: c.fond, bord: c.texte + "88", barre: c.fond, texte: c.texte }; }
+  const h = cartoTeinte(p.racine || p.cle), d = p.profondeur || 0, L = Math.min(34 + d * 8, 58);
+  return { fond: "hsl(" + h + ",60%," + (d % 2 ? 92 : 96) + "%)", bord: "hsl(" + h + ",48%,52%)", barre: "hsl(" + h + ",50%," + L + "%)", texte: L <= 50 ? "#fff" : "#1f2937" };
 }
 // Dessine une pièce dans son parent (coordonnées relatives au parent) ; x, y, w, h = taille extérieure, gouttière comprise.
 function cartoHtmlPiece(p, forme, x, y, w, h) {
   const U = CARTO_LARGEUR_CARTE + CARTO_ECART, g = CARTO_GOUTTIERE / 2;
   const bx = x + g, by = y + g, bw = w - CARTO_GOUTTIERE, bh = h - CARTO_GOUTTIERE;
   if (p.bloc) return cartoHtmlCartes(p.lignes, p.cleBloc, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw + CARTO_ECART) / U))), bx, by);
-  const couleur = cartoGroupe === "statut" ? (COULEURS_STATUT[p.cle] || { fond: "#eef0f4", texte: "#374151" }) : { fond: p.profondeur % 2 ? "#e4e8f0" : "#eef0f4", texte: "#374151" };
+  const couleur = cartoCouleurBoite(p);
   const orgModif = cartoGroupe === "organisation" && !CARTO_SANS.has(p.cle), reduite = cartoEstReduite(p);
-  let html = "<div class='carto-boite" + (reduite ? " carto-reduite" : "") + "' data-cle=\"" + escapeHtml(String(p.cle)) + "\" style='left:" + bx.toFixed(1) + "px;top:" + by.toFixed(1) + "px;width:" + bw.toFixed(1) + "px;height:" + bh.toFixed(1) + "px;background:" + couleur.fond + ";border-color:" + couleur.texte + "55;'>" +
-    "<div class='carto-boite-titre" + (orgModif ? " carto-titre-modifiable" : "") + "'" + (orgModif ? " draggable='true'" : "") + " style='color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(p.cle)) + (orgModif ? "\n(cliquer pour renommer · glisser vers une autre boîte pour l'y placer)" : "") + "\"><button type='button' class='carto-toggle' title='" + (reduite ? "Agrandir" : "Réduire") + " cette boîte'>" + (reduite ? "▸" : "▾") + "</button><span class='carto-boite-nom'>" + escapeHtml(String(p.nom)) + "</span>" + "<span class='carto-boite-nb'>" + p.total + "</span></div>";
-  if (reduite) html += "<div class='carto-reduite-nb' style='color:" + couleur.texte + ";'><span class='carto-boite-nb'>" + p.total + "</span></div>";
+  let html = "<div class='carto-boite" + (reduite ? " carto-reduite" : "") + "' data-cle=\"" + escapeHtml(String(p.cle)) + "\" style='left:" + bx.toFixed(1) + "px;top:" + by.toFixed(1) + "px;width:" + bw.toFixed(1) + "px;height:" + bh.toFixed(1) + "px;background:" + couleur.fond + ";border-width:2px;border-color:" + couleur.bord + ";'>" +
+    "<div class='carto-boite-titre" + (orgModif ? " carto-titre-modifiable" : "") + "'" + (orgModif ? " draggable='true'" : "") + " style='background:" + couleur.barre + ";color:" + couleur.texte + ";height:" + CARTO_ENTETE + "px;' title=\"" + escapeHtml(String(p.cle)) + (orgModif ? "\n(cliquer pour renommer · glisser vers une autre boîte pour l'y placer)" : "") + "\"><button type='button' class='carto-toggle' title='" + (reduite ? "Agrandir" : "Réduire") + " cette boîte'>" + (reduite ? "▸" : "▾") + "</button><span class='carto-boite-nom'>" + escapeHtml(String(p.nom)) + "</span>" + "<span class='carto-boite-nb'>" + p.total + "</span></div>";
+  if (reduite) html += "<div class='carto-reduite-nb' style='color:#1f2937;'><span class='carto-boite-nb'>" + p.total + "</span></div>";
   else if (!p.enfants.length) html += cartoHtmlCartes(p.lignes, p.cle, Math.min(p.lignes.length, Math.max(forme.c, Math.floor((bw - 2 * CARTO_PAD + CARTO_ECART) / U))), CARTO_PAD, CARTO_ENTETE + CARTO_PAD);
   else {
     const iw = bw - 2 * CARTO_PAD, ih = bh - CARTO_ENTETE - 2 * CARTO_PAD;
@@ -6193,6 +6218,7 @@ function cartoHtmlPiece(p, forme, x, y, w, h) {
 function afficherCartographie() {
   const zone = document.getElementById("carto-zone");
   if (!zone) return;
+  cartoAppliquerMode();
   const groupe = CARTO_GROUPES[cartoGroupe] || CARTO_GROUPES.statut;
   const lignes = cartoLignesFiltrees();
   const racines = cartoConstruireArbre(lignes, groupe);
@@ -6202,7 +6228,7 @@ function afficherCartographie() {
   if (info) info.textContent = lignes.length + " demande" + (lignes.length > 1 ? "s" : "") + " · " + nbBoites + " boîte" + (nbBoites > 1 ? "s" : "") +
     (groupe.multiple && nbCartes !== lignes.length ? " · une demande apparaît dans chacune de ses boîtes (" + nbCartes + " cartes)" : "") +
     (cartoGroupe === "organisation" && racines.some(r => r.enfants.length) ? " · « SG/DEPAFI » = boîte DEPAFI dans la boîte SG" : "");
-  if (!racines.length) { zone.style.height = "auto"; zone.innerHTML = "<div style='color:#777;padding:12px;'>Aucune demande avec ces filtres.</div>"; return; }
+  if (!racines.length) { cartoAfficherMouvement(); zone.style.height = "auto"; zone.innerHTML = "<div style='color:#777;padding:12px;'>Aucune demande avec ces filtres.</div>"; return; }
   const W = Math.max(zone.clientWidth, 2 * (CARTO_LARGEUR_CARTE + CARTO_PAD * 2 + CARTO_GOUTTIERE));
   racines.forEach(function purge(n) { n.cache = null; n.enfants.forEach(purge); });
   const essais = [cartoEmballer(racines, W, false), cartoEmballer(racines, W, true),
@@ -6212,6 +6238,7 @@ function afficherCartographie() {
   cartoCombler(emb.places, W, H);
   zone.style.height = H + "px";
   zone.innerHTML = emb.places.map(q => cartoHtmlPiece(q.b, q.forme, q.x, q.y, q.w, q.h)).join("");
+  cartoAfficherMouvement();
 }
 // Renommage d'une organisation depuis sa boîte : le segment est remplacé dans toutes les demandes dont l'organisation commence par le chemin de la boîte.
 function editerNomOrganisationCartographie(boite) {
@@ -6260,12 +6287,15 @@ async function renommerOrganisationCartographie(chemin, saisie) {
   await changerCheminOrganisation(chemin, parent.concat([nouveau]).join("/"));
 }
 // Déplacer une boîte dans une autre (ou à la racine si cible vide) : DGEF glissée dans SG => SG/DGEF dans toutes ses demandes.
-async function deplacerBoiteOrganisation(chemin, cible) {
+async function deplacerBoiteOrganisation(chemin, cible, annulation) {
   const dernier = chemin.split("/").pop();
-  await changerCheminOrganisation(chemin, (cible ? cible + "/" : "") + dernier);
+  const nouveau = (cible ? cible + "/" : "") + dernier, parent = chemin.split("/").slice(0, -1).join("/");
+  if (!annulation) cartoMouvement = { libelle: "Boîte « " + dernier + " »", depart: parent, arrivee: nouveau, groupe: cartoGroupe, defiler: true,
+    annuler: () => changerCheminOrganisation(nouveau, chemin), texteDepart: parent ? "« " + parent + " »" : "la racine", texteArrivee: "« " + nouveau + " »" };
+  await changerCheminOrganisation(chemin, nouveau);
 }
 // Glisser-déposer : applique à la demande la valeur de la boîte cible (en retirant celle de la boîte d'origine pour les listes).
-async function deplacerCarteCartographie(id, source, cible) {
+async function deplacerCarteCartographie(id, source, cible, annulation) {
   if (source === cible) return;
   const l = lignesEmergence.find(x => x.id === id);
   if (!l) return;
@@ -6287,16 +6317,44 @@ async function deplacerCarteCartographie(id, source, cible) {
       if (!sans && !valeurs.includes(cible)) valeurs = valeurs.concat([cible]);
       await ecrire(id, valeurs);
     }
+    if (annulation) cartoMouvement = null;
+    else cartoMouvement = { libelle: refDemande(id) + " — " + String(l.Titre || "").substring(0, 50), id, depart: source, arrivee: cible, groupe: cartoGroupe, defiler: true,
+      annuler: () => deplacerCarteCartographie(id, cible, source, true), texteDepart: "« " + source + " »", texteArrivee: "« " + cible + " »" };
     await rechargerEmergenceEtRafraichir(null);
     afficherCartographie();
   } catch (err) { alert("Déplacement impossible : " + err.message); }
+}
+// Met en évidence le départ (orange) et l'arrivée (vert) du dernier déplacement, avec un bandeau pour les retrouver ou annuler.
+function cartoAfficherMouvement() {
+  const zone = document.getElementById("carto-zone"), ban = document.getElementById("carto-mouvement");
+  if (!zone || !ban) return;
+  zone.querySelectorAll(".carto-depart, .carto-arrivee, .carto-carte-deplacee").forEach(x => { x.classList.remove("carto-depart", "carto-arrivee", "carto-carte-deplacee"); x.removeAttribute("data-mv"); });
+  const m = cartoMouvement;
+  if (!m || m.groupe !== cartoGroupe) { cartoMouvement = null; ban.style.display = "none"; ban.innerHTML = ""; return; }
+  const boite = (cle) => cle === "" ? null : zone.querySelector(".carto-boite[data-cle=\"" + String(cle).replace(/\\/g, "\\\\").replace(/"/g, "\\\"") + "\"]");
+  const bd = boite(m.depart), ba = boite(m.arrivee);
+  if (bd) { bd.classList.add("carto-depart"); bd.setAttribute("data-mv", "DÉPART"); }
+  if (ba) { ba.classList.add("carto-arrivee"); ba.setAttribute("data-mv", "ARRIVÉE"); }
+  if (m.id) { const c = zone.querySelector(".carto-carte[data-id=\"" + m.id + "\"][data-cle=\"" + String(m.arrivee).replace(/"/g, "\\\"") + "\"]"); if (c) c.classList.add("carto-carte-deplacee"); }
+  ban.style.display = "";
+  ban.innerHTML = "<b>↔ " + escapeHtml(m.libelle) + "</b> déplacé : <span class='mv-depart'>départ " + escapeHtml(m.texteDepart) + (bd ? "" : " (boîte vidée)") + "</span> ➜ <span class='mv-arrivee'>arrivée " + escapeHtml(m.texteArrivee) + "</span> " +
+    (bd ? "<button type='button' id='mv-voir-depart'>Voir le départ</button>" : "") + (ba ? "<button type='button' id='mv-voir-arrivee'>Voir l'arrivée</button>" : "") +
+    "<button type='button' id='mv-annuler'>↩ Annuler</button><button type='button' id='mv-fermer' title='Masquer'>✕</button>";
+  const aller = (el) => { if (el) el.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" }); };
+  const b1 = document.getElementById("mv-voir-depart"); if (b1) b1.addEventListener("click", () => aller(bd));
+  const b2 = document.getElementById("mv-voir-arrivee"); if (b2) b2.addEventListener("click", () => aller(ba));
+  document.getElementById("mv-annuler").addEventListener("click", async () => { const f = m.annuler; cartoMouvement = null; if (f) await f(); });
+  document.getElementById("mv-fermer").addEventListener("click", () => { cartoMouvement = null; cartoAfficherMouvement(); });
+  if (m.defiler) { m.defiler = false; aller(ba || bd); }
 }
 function initialiserCartographie() {
   const sel = document.getElementById("carto-groupe");
   if (!sel || sel.options.length) return;
   sel.innerHTML = Object.entries(CARTO_GROUPES).map(([k, g]) => "<option value='" + k + "'>" + escapeHtml(g.libelle) + "</option>").join("");
   sel.value = cartoGroupe;
-  sel.addEventListener("change", () => { cartoGroupe = sel.value; afficherCartographie(); });
+  sel.addEventListener("change", () => { cartoGroupe = sel.value; cartoMouvement = null; afficherCartographie(); });
+  document.getElementById("carto-compact").addEventListener("change", (e) => { cartoCompact = e.target.checked; afficherCartographie(); });
+  document.querySelectorAll("#carto-priorites input").forEach(cb => cb.addEventListener("change", () => { if (cb.checked) cartoPriorites.add(cb.value); else cartoPriorites.delete(cb.value); afficherCartographie(); }));
   const rech = document.getElementById("carto-recherche");
   rech.addEventListener("input", () => { cartoTexte = rech.value; afficherCartographie(); });
   document.getElementById("carto-archivees").addEventListener("change", (e) => { cartoArchivees = e.target.value; afficherCartographie(); });
@@ -10143,7 +10201,7 @@ function initialiserGestionnairesListes() {
 }
 
 
-// ===================== Réponses au formulaire de satisfaction (v0.237) =====================
+// ===================== Réponses au formulaire de satisfaction (v0.238) =====================
 // Table Emergence_Satisfaction alimentée par un formulaire Grist natif (voir docs/formulaire-satisfaction-grist.md) : lecture seule dans la fiche.
 const TABLE_SATISFACTION = "Emergence_Satisfaction";
 let reponsesSatisfaction = [];
@@ -10162,7 +10220,7 @@ function satisfactionHtml(ligne) {
   }).join("") + "</div>";
 }
 
-// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.237) =====================
+// ===================== Clôture (archivage) des demandes et statuts de clôture (v0.238) =====================
 // La clôture n'est plus un statut : c'est un état indépendant de la fiche (boutons radio Ouverte / Clôturée).
 // Colonnes de Emergence (créées au premier usage) : Archivee (Bool) et Statut_cloture (Text, élément de la liste Paramètres « statuts de clôture »).
 // Les statistiques de réponse aux points de douleurs se calculent sur les demandes clôturées, selon la catégorie de leur statut de clôture.
@@ -10531,7 +10589,7 @@ function hexSur6(c, defaut) {
   if (/^#[0-9a-fA-F]{3}$/.test(c)) return ("#" + c[1] + c[1] + c[2] + c[2] + c[3] + c[3]).toLowerCase();
   return defaut;
 }
-// Ancien statut « Clôturé » (avant v0.237) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
+// Ancien statut « Clôturé » (avant v0.238) : tant que des demandes l'ont encore, il reste listé (comme statut ordinaire) pour pouvoir les réaffecter à la main.
 function assurerStatutLegacyCloture() {
   [["Clôturé", "#e5e7eb", "#374151", "Ancien statut, remplacé par l'état « Clôturée » de la fiche"], ["Duplicate", "#fce7f3", "#9d174d", "Ancien statut, remplacé par le statut de clôture « Duplicate »"]].forEach(([nom, fond, texte, desc]) => {
     if (STATUTS.some(s => s.nom === nom) || !lignesEmergence.some(l => normaliserStatut(l.Statut) === nom)) return;
@@ -12130,7 +12188,7 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   ouvrirMessage(lies.findIndex(x => x.id === Number(tr.getAttribute("data-msg-id"))));
 });
 
-// ===================== Sauvegarde 💾 (v0.237) =====================
+// ===================== Sauvegarde 💾 (v0.238) =====================
 // Télécharge un fichier JSON (même format que l'outil sauvegarde-restauration/ : structure + données + pièces jointes
 // des tables Émergence). La restitution se fait avec cet outil (voir docs/sauvegarde-restauration.md).
 (function initSauvegarde() {
@@ -12192,7 +12250,7 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   });
 })();
 
-// ===================== DÉSACTIVÉ (v0.237) : détection de version et mise à jour automatique =====================
+// ===================== DÉSACTIVÉ (v0.238) : détection de version et mise à jour automatique =====================
 // Fonctionnalités mises en commentaire volontairement : le code exécuté doit être uniquement celui collé dans le widget
 // (Custom Widget Builder), jamais un code chargé depuis un site externe. Pour les réactiver, retirer les « // » ci-dessous
 // (et le bloc HTML correspondant dans widget-emergence.html).
