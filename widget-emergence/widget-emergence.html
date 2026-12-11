@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.238 -->
+<!-- Widget Emergence — v0.239 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -360,6 +360,7 @@
       <button type="button" class="param-onglet-btn" data-onglet="rida">RIDA</button>
       <button type="button" class="param-onglet-btn" data-onglet="ia">Assistant IA</button>
       <button type="button" class="param-onglet-btn" data-onglet="douleurs">Analyse IA</button>
+      <button type="button" class="param-onglet-btn" id="param-onglet-sauvegarde" data-onglet="sauvegarde" style="display:none;">💾 Sauvegarde</button>
     </div>
     <div class="param-panneaux" id="param-panneaux">
     <div class="param-onglet-panneau" data-onglet="general">
@@ -376,22 +377,32 @@
     <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Télécharge <b>toute</b> la base (demandes avec tous leurs champs, lignes RIDA, acteurs) dans un seul fichier Markdown structuré, à fournir à un LLM externe. Les noms de personnes sont inclus ; les mails, téléphones et images ne le sont pas. N'utilisez qu'un service habilité pour ces données.</div>
     <button type="button" id="param-export-md" class="btn-secondaire">⬇️ Télécharger la base (.md)</button>
     <div class="modale-msg" id="param-export-msg"></div>
-    <div id="param-bloc-sauvegarde" style="display:none;">
-    <div style="font-weight:700;margin:14px 0 6px;">Sauvegarde complète</div>
-    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Télécharge un fichier JSON avec la structure et les données des tables Émergence (pièces jointes et pages de widgets comprises), pour restituer le site dans un autre document ou sur un autre compte avec l'outil « sauvegarde-restauration ». Réservé aux administrateurs.</div>
-    <button type="button" id="btn-sauvegarde" class="btn-secondaire">💾 Sauvegarder (.json)</button> <span id="param-sauvegarde-msg" style="font-size:0.85em;color:#555;"></span>
     <!-- DÉSACTIVÉ v0.238 (mise à jour automatique) :
     <div style="font-weight:700;margin:14px 0 6px;">Mise à jour du widget</div>
     <label class="planning-chk" style="display:flex;align-items:flex-start;gap:6px;"><input type="checkbox" id="param-maj-auto" style="margin-top:3px;"><span>Mise à jour automatique : charger toujours la dernière version publiée sur le site (GitHub Pages), sans confirmation. Réglage partagé avec tous les utilisateurs. Décoché : un bandeau propose la mise à jour.</span></label>
     <div id="param-maj-auto-msg" style="font-size:0.85em;color:#555;margin-top:4px;"></div>
     -->
-    </div>
     <div style="font-weight:700;margin:14px 0 6px;">Droits : administrateurs</div>
     <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Adresses e-mail des administrateurs. Seuls les administrateurs peuvent supprimer une fiche et modifier cette liste. L'administrateur d'origine ne peut pas être retiré. Liste stockée dans <b>Emergence_Parametres</b> (clé « admins »). Contrôle côté widget : pour un verrouillage strict, ajouter une règle d'accès dans Grist.</div>
     <div id="param-admins-liste" class="param-liste-scroll"></div>
     <div style="display:flex;gap:6px;margin:4px 0;"><input type="email" id="param-admins-saisie" placeholder="prenom.nom@interieur.gouv.fr" style="flex:1;" disabled><button type="button" id="param-admins-ajouter" class="btn-secondaire" disabled>+ Ajouter</button></div>
     <div style="margin:4px 0;"><button type="button" id="param-admins-enregistrer" class="btn-secondaire" disabled>💾 Enregistrer les administrateurs</button></div>
     <div class="modale-msg" id="param-admins-msg"></div>
+    </div>
+    <div class="param-onglet-panneau" data-onglet="sauvegarde" style="display:none;">
+    <div style="font-weight:700;margin:6px 0;">Sauvegarder</div>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Télécharge un fichier JSON unique : structure et données des tables Émergence, pièces jointes, et les <b>pages de widgets personnalisés avec leur configuration (HTML et JS collés dans le Custom Widget Builder)</b>. Réservé aux administrateurs.</div>
+    <label class="planning-chk"><input type="checkbox" id="sv-pj" checked> Inclure les pièces jointes (modèles .pptx, PJ…)</label><br>
+    <button type="button" id="btn-sauvegarde" class="btn-secondaire">💾 Sauvegarder (.json)</button> <span id="param-sauvegarde-msg" style="font-size:0.85em;color:#555;"></span>
+    <div style="font-weight:700;margin:18px 0 6px;">Restituer</div>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Recrée les tables absentes (structure, formules, listes), recharge les données avec leurs identifiants d'origine, les pièces jointes, et <b>recrée les pages de widgets avec leur HTML/JS</b>. À utiliser de préférence dans un document Grist vide (éventuellement sur un autre compte) où ce widget est déjà installé en accès complet. Une table déjà présente n'est jamais modifiée sauf si on coche l'option ci-dessous.</div>
+    <input type="file" id="sv-fichier" accept=".json,application/json">
+    <div id="sv-apercu" style="font-size:0.9em;margin:6px 0;color:#444;"></div>
+    <label class="planning-chk"><input type="checkbox" id="sv-remplacer"> Si une table existe déjà : <b>vider ses lignes</b> et les remplacer par celles de la sauvegarde</label><br>
+    <label class="planning-chk"><input type="checkbox" id="sv-pages" checked> Recréer les pages de widgets (HTML/JS compris) — décocher pour restituer dans le document actuel sans doublon de page</label><br>
+    <label class="planning-chk"><input type="checkbox" id="sv-confirme"> Je confirme la restitution dans ce document</label><br>
+    <button type="button" id="btn-restituer" class="btn-secondaire" disabled>♻ Restituer</button>
+    <pre id="sv-journal" style="background:#f8fafc;border:1px solid #e5e7eb;padding:8px;max-height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;margin-top:8px;"></pre>
     </div>
     <div class="param-onglet-panneau" data-onglet="demandes" style="display:none;">
     </div>

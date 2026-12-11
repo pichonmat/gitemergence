@@ -1,6 +1,6 @@
-// Widget Emergence — v0.238
-// Numéro de release : <majeure>.<build> (0.238 = release majeure 0, build 204).
-const VERSION_WIDGET = "0.238";
+// Widget Emergence — v0.239
+// Numéro de release : <majeure>.<build> (0.239 = release majeure 0, build 205).
+const VERSION_WIDGET = "0.239";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6190,8 +6190,8 @@ function cartoHtmlCartes(lignes, cle, cols, ox, oy) {
 // Couleurs d'une boîte : une teinte par boîte de premier niveau, barre de titre foncée, de plus en plus claire avec la profondeur.
 function cartoCouleurBoite(p) {
   if (cartoGroupe === "statut") { const c = COULEURS_STATUT[p.cle] || { fond: "#eef0f4", texte: "#374151" }; return { fond: c.fond, bord: c.texte + "88", barre: c.fond, texte: c.texte }; }
-  const h = cartoTeinte(p.racine || p.cle), d = p.profondeur || 0, L = Math.min(34 + d * 8, 58);
-  return { fond: "hsl(" + h + ",60%," + (d % 2 ? 92 : 96) + "%)", bord: "hsl(" + h + ",48%,52%)", barre: "hsl(" + h + ",50%," + L + "%)", texte: L <= 50 ? "#fff" : "#1f2937" };
+  const h = cartoTeinte(p.racine || p.cle), d = p.profondeur || 0, L = Math.min(26 + d * 12, 66), F = Math.max(97 - d * 7, 78);
+  return { fond: "hsl(" + h + ",72%," + F + "%)", bord: "hsl(" + h + ",58%," + Math.max(L - 6, 20) + "%)", barre: "hsl(" + h + ",62%," + L + "%)", texte: L <= 52 ? "#fff" : "#1f2937" };
 }
 // Dessine une pièce dans son parent (coordonnées relatives au parent) ; x, y, w, h = taille extérieure, gouttière comprise.
 function cartoHtmlPiece(p, forme, x, y, w, h) {
@@ -9854,7 +9854,7 @@ function ajouterAdminSaisi() {
   champ.value = ""; msg.className = "modale-msg"; msg.textContent = "Cliquez sur « Enregistrer » pour appliquer."; rendreEditeurAdmins(true);
 }
 function majDroitsUI() {
-  const bs = document.getElementById("param-bloc-sauvegarde"); if (bs) bs.style.display = estAdmin() ? "" : "none";
+  const bs = document.getElementById("param-onglet-sauvegarde"); if (bs) { bs.style.display = estAdmin() ? "" : "none"; if (!estAdmin() && bs.classList.contains("actif")) afficherOngletParametres("general"); }
   if (window.__majBandeau) window.__majBandeau();
   const b = document.getElementById("btn-supprimer-demande");
   if (b) b.style.display = estAdmin() ? "" : "none";
@@ -12188,7 +12188,7 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   ouvrirMessage(lies.findIndex(x => x.id === Number(tr.getAttribute("data-msg-id"))));
 });
 
-// ===================== Sauvegarde 💾 (v0.238) =====================
+// ===================== Sauvegarde / restitution 💾 (v0.239) — onglet « Sauvegarde » des Paramètres =====================
 // Télécharge un fichier JSON (même format que l'outil sauvegarde-restauration/ : structure + données + pièces jointes
 // des tables Émergence). La restitution se fait avec cet outil (voir docs/sauvegarde-restauration.md).
 (function initSauvegarde() {
@@ -12197,14 +12197,14 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   const msg = (t) => { const m = document.getElementById("param-sauvegarde-msg"); if (m) m.textContent = t; };
   const TABLES = ["Emergence", "Emergence_Acteurs", "Emergence_PJ", "Emergence_Rida", "Emergence_Images", "Emergence_Templates", "Emergence_Parametres", "Emergence_BalInno", "Emergence_Satisfaction", "Emergence_Session"];
   const versB64 = (buf) => { let s = ""; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-  async function structure() {
+  async function structure(toutes) {
     const tabs = await grist.docApi.fetchTable("_grist_Tables"), cols = await grist.docApi.fetchTable("_grist_Tables_column");
     const nomTable = new Map(tabs.id.map((id, i) => [id, tabs.tableId[i]]));
     const col = new Map(cols.id.map((id, i) => [id, { table: nomTable.get(cols.parentId[i]), colId: cols.colId[i] }]));
     const res = new Map();
     cols.id.forEach((id, i) => {
       const t = nomTable.get(cols.parentId[i]), colId = cols.colId[i];
-      if (!TABLES.includes(t) || /^gristHelper_/.test(colId) || colId === "id") return;
+      if ((!toutes && !TABLES.includes(t)) || /^gristHelper_/.test(colId) || colId === "id" || (toutes && String(t).startsWith("_grist"))) return;
       if (!res.has(t)) res.set(t, []);
       const vis = cols.visibleCol && cols.visibleCol[i] ? col.get(cols.visibleCol[i]) : null;
       const deps = cols.recalcDeps && Array.isArray(cols.recalcDeps[i]) ? cols.recalcDeps[i].slice(1).map(r => (col.get(r) || {}).colId).filter(Boolean) : [];
@@ -12231,7 +12231,7 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
         sortie.tables.push({ tableId: t, colonnes: colonnes.map(c => { const o = Object.assign({}, c); delete o._pos; return o; }), lignes });
       }
       let avert = "";
-      if (idsPj.size) {
+      if (idsPj.size && document.getElementById("sv-pj").checked) {
         try {
           const meta = await grist.docApi.fetchTable("_grist_Attachments"), { token, baseUrl } = await grist.docApi.getAccessToken({ readOnly: true });
           for (const id of idsPj) {
@@ -12248,6 +12248,132 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
     } catch (e) { msg("⚠️ Échec de la sauvegarde : " + e.message); }
     delete btn.dataset.occupe; btn.disabled = false;
   });
+  const FORMAT = "emergence-sauvegarde", TAILLE_LOT = 300;
+  const $ = (id) => document.getElementById(id);
+  const journal = (t) => { const j = $("sv-journal"); j.textContent += t + "\n"; j.scrollTop = 1e9; };
+  const statut = (id, t, cls) => { const e = $(id); e.textContent = t; e.style.color = cls === "erreur" ? "#b91c1c" : cls === "ok" ? "#166534" : "#444"; e.style.fontWeight = cls ? "700" : ""; };
+  const estRef = (t) => /^(Ref|RefList):/.test(t || "");
+  const depuisB64 = (b64) => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const jeton = (lectureSeule) => grist.docApi.getAccessToken({ readOnly: lectureSeule });
+  const statutR = statut;
+// ---------- restitution ----------
+let sauvegarde = null;
+$("sv-fichier").addEventListener("change", async (ev) => {
+  const f = ev.target.files[0]; $("btn-restituer").disabled = true; if (!f) return;
+  statut("sv-apercu", "Lecture de « " + f.name + " »...");
+  try {
+    sauvegarde = JSON.parse(await f.text());
+    if (sauvegarde.format !== FORMAT) throw new Error("ce fichier n'est pas une sauvegarde Émergence");
+    statut("sv-apercu", "Sauvegarde du " + String(sauvegarde.date || "").slice(0, 16).replace("T", " ") + " : " + sauvegarde.tables.map(t => t.tableId + " (" + t.lignes.id.length + ")").join(", ") + " · " + sauvegarde.pieces_jointes.length + " pièce(s) jointe(s) · " + (sauvegarde.widgets || []).length + " page(s) de widget (HTML/JS).");
+    $("btn-restituer").disabled = false;
+  } catch (e) { sauvegarde = null; statut("sv-apercu", "Fichier illisible : " + e.message, "erreur"); }
+});
+async function lots(table, ids, valeurs) {
+  for (let i = 0; i < ids.length; i += TAILLE_LOT) {
+    const cols = {}; Object.keys(valeurs).forEach(k => { cols[k] = valeurs[k].slice(i, i + TAILLE_LOT); });
+    await grist.docApi.applyUserActions([["BulkAddRecord", table, ids.slice(i, i + TAILLE_LOT), cols]]);
+  }
+}
+$("btn-restituer").addEventListener("click", async () => {
+  if (!sauvegarde || !$("sv-confirme").checked) { statutR("sv-apercu", "Coche « Je confirme la restitution » avant de lancer.", "erreur"); return; }
+  $("btn-restituer").disabled = true; $("sv-journal").textContent = "";
+  try {
+    const existantes = await structure(true);
+    const remplacer = $("sv-remplacer").checked;
+    const aCreer = [], aRemplir = [];
+    for (const t of sauvegarde.tables) {
+      if (existantes.has(t.tableId)) {
+        if (remplacer) { aRemplir.push(t); journal("Table " + t.tableId + " existante : lignes remplacées."); } else journal("Table " + t.tableId + " existante : ignorée (cocher « vider » pour la remplacer).");
+      } else { aCreer.push(t); aRemplir.push(t); }
+    }
+    // Pages déjà présentes : celles que Grist crée automatiquement avec les nouvelles tables seront retirées (seules les nouvelles).
+    const pagesAvant = new Set((await grist.docApi.fetchTable("_grist_Pages")).id);
+    // 1. tables + colonnes simples
+    for (const t of aCreer) {
+      const simples = t.colonnes.filter(c => c.colId !== "manualSort" && !c.isFormula && !estRef(c.type));
+      await grist.docApi.applyUserActions([["AddTable", t.tableId, simples.map(c => ({ id: c.colId, type: c.type, label: c.label, widgetOptions: c.widgetOptions }))]]);
+      journal("Table créée : " + t.tableId);
+    }
+    // 2. colonnes de référence (les tables cibles existent maintenant), puis formules
+    for (const t of aCreer) for (const c of t.colonnes.filter(c => c.colId !== "manualSort" && !c.isFormula && estRef(c.type)))
+      await grist.docApi.applyUserActions([["AddColumn", t.tableId, c.colId, { type: c.type, label: c.label, isFormula: false, widgetOptions: c.widgetOptions }]]);
+    for (const t of aCreer) for (const c of t.colonnes.filter(c => c.isFormula))
+      await grist.docApi.applyUserActions([["AddColumn", t.tableId, c.colId, { type: c.type, label: c.label, isFormula: true, formula: c.formula, widgetOptions: c.widgetOptions }]]);
+    // 3. formules de déclenchement, descriptions et colonne affichée des références
+    if (aCreer.length) {
+      const cols = await grist.docApi.fetchTable("_grist_Tables_column"), tabs = await grist.docApi.fetchTable("_grist_Tables");
+      const refCol = (table, colId) => { const ti = tabs.id[tabs.tableId.indexOf(table)]; return cols.id.find((id, i) => cols.parentId[i] === ti && cols.colId[i] === colId); };
+      for (const t of aCreer) for (const c of t.colonnes.filter(c => c.colId !== "manualSort")) {
+        const maj = {}; const id = refCol(t.tableId, c.colId); if (!id) continue;
+        if (!c.isFormula && c.formula) { maj.formula = c.formula; maj.recalcWhen = c.recalcWhen; }
+        if (c.description) maj.description = c.description;
+        if (c.visibleCol && estRef(c.type)) {
+          const cible = c.type.split(":")[1], vis = refCol(cible, c.visibleCol);
+          if (vis) maj.visibleCol = vis; else journal("⚠ colonne affichée « " + c.visibleCol + " » introuvable dans " + cible + " (" + t.tableId + "." + c.colId + ")");
+        }
+        if (Object.keys(maj).length) try { await grist.docApi.applyUserActions([["UpdateRecord", "_grist_Tables_column", id, maj]]); } catch (e) { journal("⚠ " + t.tableId + "." + c.colId + " : " + e.message); }
+      }
+      journal("Structure restituée.");
+    }
+    // Retire les pages (vues) créées automatiquement avec les tables : les données restent accessibles dans « Données brutes ».
+    try {
+      const pg = await grist.docApi.fetchTable("_grist_Pages");
+      const vues = [...new Set(pg.id.map((id, i) => pagesAvant.has(id) ? 0 : pg.viewRef[i]).filter(Boolean))];
+      if (vues.length) { await grist.docApi.applyUserActions([["BulkRemoveRecord", "_grist_Views", vues]]); journal(vues.length + " page(s) créée(s) automatiquement retirée(s)."); }
+    } catch (e) { journal("⚠ Pages automatiques non retirées : " + e.message); }
+    // 4. pièces jointes (nouveaux identifiants)
+    const mapPj = new Map();
+    if (sauvegarde.pieces_jointes.length) {
+      // Non bloquant : si le rechargement échoue (réseau, droits), les données sont restituées sans les fichiers joints.
+      try {
+        const { token, baseUrl } = await jeton(false);
+        for (const p of sauvegarde.pieces_jointes) {
+          const fd = new FormData(); fd.append("upload", new Blob([depuisB64(p.b64)], { type: p.type || "application/octet-stream" }), p.nom);
+          const r = await fetch(baseUrl + "/attachments?auth=" + token, { method: "POST", body: fd });
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          mapPj.set(p.id, (await r.json())[0]);
+        }
+        journal(mapPj.size + " pièce(s) jointe(s) rechargée(s).");
+      } catch (e) {
+        journal("⚠ Pièces jointes NON rechargées (" + e.message + ") : les données sont restituées sans les fichiers (modèles .pptx, PJ). À ré-attacher à la main.");
+      }
+    }
+    // 5. données, avec leurs identifiants d'origine
+    for (const t of aRemplir) {
+      const ids = t.lignes.id;
+      if (existantes.has(t.tableId)) {
+        const cur = await grist.docApi.fetchTable(t.tableId);
+        if (cur.id.length) await grist.docApi.applyUserActions([["BulkRemoveRecord", t.tableId, cur.id]]);
+      }
+      const dispo = new Set((existantes.get(t.tableId) || t.colonnes).map(c => c.colId));
+      const valeurs = {};
+      t.colonnes.filter(c => !c.isFormula && c.colId in t.lignes && dispo.has(c.colId)).forEach(c => {
+        valeurs[c.colId] = c.type === "Attachments" ? t.lignes[c.colId].map(v => Array.isArray(v) ? ["L"].concat(v.slice(1).map(x => mapPj.get(x)).filter(Boolean)) : v) : t.lignes[c.colId];
+      });
+      if (ids.length) await lots(t.tableId, ids, valeurs);
+      journal("Données : " + t.tableId + " — " + ids.length + " ligne(s).");
+    }
+    // 6a. pages des widgets personnalisés sauvegardés (configuration copiée telle quelle, code du Custom Widget Builder compris)
+    let pagesCreees = 0;
+    for (const w of ($("sv-pages").checked ? (sauvegarde.widgets || []) : [])) {
+      try {
+        const tabs = await grist.docApi.fetchTable("_grist_Tables");
+        const ti = tabs.id[tabs.tableId.indexOf(w.table)];
+        if (!ti) throw new Error("table " + w.table + " absente");
+        const r = await grist.docApi.applyUserActions([["CreateViewSection", ti, 0, "custom", null, null]]);
+        const v = r.retValues[0];
+        await grist.docApi.applyUserActions([
+          ["UpdateRecord", "_grist_Views_section", v.sectionRef, { options: w.options, title: w.titre }],
+          ["UpdateRecord", "_grist_Views", v.viewRef, { name: w.page || w.titre || "Widget" }]]);
+        pagesCreees++; journal("Page « " + (w.page || w.titre) + " » recréée (widget personnalisé, table " + w.table + ").");
+      } catch (e) { journal("⚠ Page « " + (w.page || w.titre) + " » non recréée (" + e.message + ")."); }
+    }
+    journal("Terminé. " + (pagesCreees ? "Les pages de widgets ont été recréées avec leur HTML/JS : recharge la page (F5)." : "Aucune page de widget recréée : ajoute le widget Émergence (Custom Widget Builder ou URL) si besoin."));
+    statut("sv-apercu", "Restitution terminée.", "ok");
+  } catch (e) { statut("sv-apercu", "Échec : " + e.message, "erreur"); journal(e.stack || e.message); }
+  $("btn-restituer").disabled = false;
+});
+
 })();
 
 // ===================== DÉSACTIVÉ (v0.238) : détection de version et mise à jour automatique =====================
