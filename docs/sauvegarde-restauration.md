@@ -1,0 +1,43 @@
+# Sauvegarde et restitution du site Émergence
+
+Le « site » Émergence = **(1)** les données (tables `Emergence_*`), **(2)** le document Grist (pages, vues, droits d'accès), **(3)** le code du widget (ce dépôt Git). Trois sauvegardes complémentaires :
+
+| Quoi | Comment | Restitue |
+|---|---|---|
+| Document complet | Grist → menu du document → **Télécharger → Grist (.grist)** | tables, données, pièces jointes, pages, vues, réglages des widgets, règles d'accès |
+| Données Émergence (portable) | widget `sauvegarde-restauration/` → fichier `.json` | structure + lignes + pièces jointes des tables Émergence uniquement |
+| Code | ce dépôt Git (`widget-emergence/`…) | le widget lui-même |
+
+## Recommandation
+- **Cas courant (autre compte, autre équipe, reprise après sinistre)** : télécharger le `.grist` (sauvegarde la plus fidèle), puis dans le compte cible **Ajouter nouveau → Importer un document** et choisir ce fichier. Les pages, vues et la configuration des widgets reviennent à l'identique ; il reste à rebrancher le widget (voir plus bas) si son hébergement a changé.
+- **Le `.json` sert** quand on ne veut restituer que les tables Émergence dans un document existant ou neuf (avec une autre organisation des pages), ou quand l'import `.grist` n'est pas possible.
+
+## Sauvegarde `.json`
+1. Dans le document, ajouter une page avec un widget **Personnalisé** ; coller `sauvegarde-restauration.html` + `.js` dans le *Custom Widget Builder*, accès **complet**.
+2. Section « Sauvegarder » : les tables Émergence sont cochées (les autres tables sont proposées, décochées). Laisser « pièces jointes » coché.
+3. **Télécharger la sauvegarde** → `sauvegarde-emergence-AAAA-MM-JJ.json` (les images et modèles .pptx sont inclus en base64 : le fichier peut être volumineux).
+4. À conserver hors Grist (ex. poste, NAS), avec une copie datée à chaque fois.
+
+Contenu : pour chaque table, colonnes (identifiant, libellé, type, formule, listes de choix et options, colonne affichée des références, formule de déclenchement) et lignes avec leurs **identifiants d'origine**, donc toutes les références entre tables restent valides.
+
+## Restitution `.json` (autre compte compris)
+1. Créer un document Grist **vide** dans le compte cible.
+2. Ajouter le widget `sauvegarde-restauration` (même procédure, accès complet).
+3. Section « Restituer » : choisir le fichier `.json`, vérifier l'aperçu, **Restituer**. Les tables absentes sont créées (colonnes simples → références → formules → colonne affichée), puis les lignes sont réimportées, puis les pièces jointes rechargées avec leurs nouveaux numéros.
+   - Une table déjà présente est **ignorée**, sauf si « vider ses lignes » est coché (ses lignes sont alors supprimées puis remplacées).
+4. Recréer les pages (voir ci-dessous), puis supprimer la page technique.
+
+## Ce que le `.json` ne contient pas (à refaire à la main)
+- **Pages et vues** : une page « Émergence » avec un widget Personnalisé (HTML/JS de `widget-emergence/`, accès complet) lié à la table `Emergence` ; les tables `Emergence_Acteurs`, `_Rida`, `_PJ`, `_BalInno`, `_Satisfaction`… doivent être *visibles dans le document* (le widget les lit par leur nom), mais n'ont pas besoin de page dédiée. Le formulaire de satisfaction : voir `docs/formulaire-satisfaction-grist.md`.
+- **Règles d'accès**, utilisateurs et partages du document.
+- **Webhooks, clés API et automatisations externes** (n8n, relève de la messagerie `Emergence_BalInno` : à reconfigurer dans les outils concernés).
+- Les colonnes-formules sont recréées avec leur formule mais pas leur ancien contenu (elles se recalculent).
+
+## Après une restitution : vérifier
+1. Ouvrir le widget : la liste des demandes, les acteurs et le RIDA se chargent.
+2. Paramètres ⚙ → listes/flags/statuts retrouvés (table `Emergence_Parametres` restituée).
+3. Une fiche avec pièce jointe / image / modèle .pptx s'ouvre.
+4. Comparer le nombre de lignes par table avec le journal de la sauvegarde.
+
+## Rythme conseillé
+Une sauvegarde `.grist` + une `.json` avant chaque évolution importante du widget, et au minimum une fois par semaine ; conserver les 4 dernières.

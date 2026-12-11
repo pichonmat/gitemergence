@@ -1,0 +1,38 @@
+<!-- Sauvegarde / restauration complète des données Émergence — widget Grist personnalisé (accès complet) -->
+<div class="conteneur">
+  <h1>Sauvegarde / restauration Émergence</h1>
+  <p class="intro">
+    Exporte la <b>structure</b> (tables, colonnes, types, formules, listes de choix) et les <b>données</b> (y compris les pièces jointes)
+    des tables Émergence dans un seul fichier JSON, et les restitue dans n'importe quel document Grist (même sur un autre compte).
+    Les pages et widgets ne sont pas dans ce fichier : voir la procédure de restitution (docs/sauvegarde-restauration.md).
+  </p>
+
+  <h2>1. Sauvegarder</h2>
+  <div id="liste-tables" class="statut">Lecture du document...</div>
+  <label class="opt"><input type="checkbox" id="opt-pj" checked> Inclure les pièces jointes (fichiers .pptx, PJ…)</label>
+  <div class="actions"><button id="btn-sauvegarder" type="button" class="principal" disabled>💾 Télécharger la sauvegarde (.json)</button></div>
+  <div id="res-sauvegarde" class="statut"></div>
+
+  <h2>2. Restituer</h2>
+  <p class="intro">À faire dans un document Grist <b>vide</b> (ou contenant déjà d'autres tables) où ce widget est ajouté en accès complet.
+  Une table déjà présente n'est jamais écrasée sans demande explicite.</p>
+  <input type="file" id="fichier" accept=".json,application/json">
+  <div id="apercu" class="statut"></div>
+  <label class="opt"><input type="checkbox" id="opt-remplacer"> Si une table existe déjà : <b>vider ses lignes</b> et les remplacer par celles de la sauvegarde</label>
+  <div class="actions"><button id="btn-restituer" type="button" class="principal" disabled>♻ Restituer</button></div>
+  <pre id="journal"></pre>
+</div>
+<style>
+  body { font-family: Arial, sans-serif; font-size: 13px; color: #222; margin: 0; }
+  .conteneur { padding: 12px 16px; max-width: 900px; }
+  h1 { font-size: 17px; margin: 0 0 8px; } h2 { font-size: 14px; margin: 18px 0 6px; border-bottom: 1px solid #ddd; padding-bottom: 3px; }
+  .intro { color: #555; margin: 0 0 10px; } .statut { margin: 6px 0; color: #444; }
+  .statut.erreur { color: #b91c1c; font-weight: bold; } .statut.ok { color: #166534; font-weight: bold; }
+  .opt { display: block; margin: 6px 0; } .tbl { display: inline-block; margin: 2px 12px 2px 0; }
+  .actions { display: flex; gap: 8px; margin: 8px 0; }
+  button { cursor: pointer; padding: 7px 12px; border-radius: 4px; border: 1px solid #bbb; background: #fff; font-size: 13px; }
+  .principal { background: #1e3a8a; color: #fff; border-color: #1e3a8a; font-weight: bold; } button:disabled { opacity: .5; cursor: default; }
+  #journal { background: #f8fafc; border: 1px solid #e5e7eb; padding: 8px; max-height: 260px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+</style>
+<script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+<script src="sauvegarde-restauration.js"></script>
