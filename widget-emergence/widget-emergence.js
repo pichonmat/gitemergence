@@ -1,6 +1,6 @@
-// Widget Emergence — v0.241
-// Numéro de release : <majeure>.<build> (0.241 = release majeure 0, build 207).
-const VERSION_WIDGET = "0.241";
+// Widget Emergence — v0.242
+// Numéro de release : <majeure>.<build> (0.242 = release majeure 0, build 208).
+const VERSION_WIDGET = "0.242";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12213,7 +12213,7 @@ function significationSigle(segment) {
         "<tr><td><input type='text' data-i='" + i + "' data-k='s' value=\"" + escapeHtml(e.s) + "\" style='width:100%;box-sizing:border-box;'" + (adm ? "" : " disabled") + "></td>" +
         "<td><input type='text' data-i='" + i + "' data-k='m' value=\"" + escapeHtml(e.m) + "\" style='width:100%;box-sizing:border-box;'" + (adm ? "" : " disabled") + "></td>" +
         "<td><button type='button' data-sup='" + i + "' class='btn-secondaire'" + (adm ? "" : " disabled") + ">✕</button></td></tr>").join("") + "</table>";
-    ["sg-ajouter", "sg-detecter", "sg-enregistrer"].forEach(id => { document.getElementById(id).disabled = !adm; });
+    ["sg-ajouter", "sg-detecter", "sg-enregistrer", "sg-ia"].forEach(id => { document.getElementById(id).disabled = !adm; });
   };
   window.__chargerSigles = () => { edition = siglesOrganisations().map(e => ({ s: e.s, m: e.m || "" })); msg(estAdmin() ? "" : "Lecture seule : réservé aux administrateurs."); rendre(); };
   liste.addEventListener("input", (e) => { const i = e.target.getAttribute("data-i"); if (i != null) edition[Number(i)][e.target.getAttribute("data-k")] = e.target.value; });
@@ -12228,7 +12228,31 @@ function significationSigle(segment) {
     }));
     [...nouveaux.values()].sort((a, b) => a.localeCompare(b, "fr")).forEach(s => edition.push({ s, m: "" }));
     msg(nouveaux.size ? nouveaux.size + " sigle(s) ajouté(s) : renseigner leur signification puis enregistrer." : "Aucun nouveau sigle."); rendre();
+    if (nouveaux.size && llmEstConfigure()) proposerParIa(true);
   });
+  // L'assistant IA configuré propose la signification des sigles encore vides (organisations de l'État français) ; à vérifier avant d'enregistrer.
+  async function proposerParIa(auto) {
+    if (!estAdmin()) return;
+    if (!llmEstConfigure()) { msg("Assistant IA non configuré (onglet « Assistant IA »).", true); return; }
+    const vides = edition.filter(e => e.s.trim() && !e.m.trim()).map(e => e.s.trim());
+    if (!vides.length) { if (!auto) msg("Aucun sigle sans signification."); return; }
+    const btn = document.getElementById("sg-ia"); btn.disabled = true; let trouves = 0;
+    try {
+      for (let i = 0; i < vides.length; i += 30) {
+        const lot = vides.slice(i, i + 30);
+        msg("⏳ IA : recherche de " + Math.min(i + 30, vides.length) + "/" + vides.length + " sigle(s)…");
+        const rep = await appelerLlm([
+          { role: "system", content: "Tu connais les administrations et organismes de l'État français (ministères, directions, services déconcentrés comme les DDT, préfectures, opérateurs, agences). On te donne des sigles d'organisations, pour la plupart françaises et publiques (ministère de l'Intérieur en priorité). Réponds uniquement par un objet JSON {\"SIGLE\": \"signification complète en français\"}. Si tu n'es pas raisonnablement certain, mets une chaîne vide : n'invente rien. Les numéros de département ont été retirés des sigles." },
+          { role: "user", content: JSON.stringify(lot) }]);
+        const m = rep.match(/\{[\s\S]*\}/); if (!m) continue;
+        let j; try { j = JSON.parse(m[0]); } catch (e) { continue; }
+        edition.forEach(e => { const v = j[e.s.trim()]; if (!e.m.trim() && typeof v === "string" && v.trim()) { e.m = v.trim(); trouves++; } });
+      }
+      msg("🤖 " + trouves + " signification(s) proposée(s) sur " + vides.length + " : à vérifier, puis enregistrer.");
+    } catch (e) { msg("⚠️ IA : " + e.message, true); }
+    rendre();
+  }
+  document.getElementById("sg-ia").addEventListener("click", () => proposerParIa(false));
   document.getElementById("sg-enregistrer").addEventListener("click", async () => {
     if (!estAdmin()) return;
     const net = edition.map(e => ({ s: e.s.trim(), m: e.m.trim() })).filter(e => e.s);
