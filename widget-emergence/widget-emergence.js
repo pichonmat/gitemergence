@@ -1,6 +1,6 @@
-// Widget Emergence — v0.245
-// Numéro de release : <majeure>.<build> (0.245 = release majeure 0, build 211).
-const VERSION_WIDGET = "0.245";
+// Widget Emergence — v0.246
+// Numéro de release : <majeure>.<build> (0.246 = release majeure 0, build 212).
+const VERSION_WIDGET = "0.246";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -3201,7 +3201,7 @@ const JALONS_APERCU = [
   { lib: "Date d'entrée", col: "Date_de_soumission" }, { lib: "Go/noGo SDID", col: "Date_Go_NoGo_SDID" }, { lib: "1er atelier", col: null },
   { lib: "MVP prévu", col: "Date_MVP_previsionnelle" }, { lib: "MVP réalisé", col: "Date_MVP_realisee" }, { lib: "Clôture", col: "Date_de_cloture" }
 ];
-function serpentinApercu(d) {
+function serpentinApercu(d, lectureSeule) {
   // 6 jalons en serpentin : 3 sur la première ligne (gauche → droite), 3 sur la seconde (droite → gauche)
   const X = [44, 128, 212], P = [[X[0], 5], [X[1], 5], [X[2], 5], [X[2], 60], [X[1], 60], [X[0], 60]];
   const dates = JALONS_APERCU.map(j => j.col ? ((typeof d[j.col] === "number" && d[j.col]) ? d[j.col] : 0) : (datePremierAtelier(d.id) || 0));
@@ -3212,7 +3212,7 @@ function serpentinApercu(d) {
   h += "<span class='ap-virage" + on(3) + "'></span>";
   h += "<span class='ap-tr" + on(4) + "' style='left:" + X[1] + "px;top:64px;width:84px'></span><span class='ap-tr" + on(5) + "' style='left:" + X[0] + "px;top:64px;width:84px'></span>";
   JALONS_APERCU.forEach((j, i) => {
-    const edit = j.col ? " ap-editable' data-ap-type='date' data-ap-champ='" + j.col + "' title='Cliquer pour modifier" : "' title='Calculé d\\'après les lignes RIDA « atelier » (texte « tenue d\\'un atelier » ou flag 🛠️)";
+    const edit = (j.col && lectureSeule) ? "' title='Modifiable dans le bandeau de la fiche" : j.col ? " ap-editable' data-ap-type='date' data-ap-champ='" + j.col + "' title='Cliquer pour modifier" : "' title='Calculé d\\'après les lignes RIDA « atelier » (texte « tenue d\\'un atelier » ou flag 🛠️)";
     h += "<span class='ap-pt" + (dates[i] ? " on" : "") + "' style='left:" + (P[i][0] - 5) + "px;top:" + P[i][1] + "px'></span>";
     h += "<span class='ap-et' style='left:" + (P[i][0] - 42) + "px;top:" + (P[i][1] + 14) + "px'>" + escapeHtml(j.lib) + "<b class='ap-v" + edit + "'>" + (formaterDate(dates[i]) || "—") + "</b></span>";
   });
@@ -3740,6 +3740,7 @@ function afficherFicheComplete(ligne) {
     <div class="tab-panel ${ongletActif === 'rida' ? 'active' : ''}" data-panel="rida">${ridaContenu}</div>
     <div class="tab-panel ${ongletActif === 'general' ? 'active' : ''}" data-panel="general">
       ${genererKpiFicheHtml(ligne)}
+      <div class="kpi-bloc fiche-jalons"><div class="champ-label">Jalons</div>${serpentinApercu(ligne, true)}</div>
       <div class="champ-editable">
         <div class="champ-label">Détail de la demande</div>
         ${champMarkdownHtml("detail", ligne.Detail_de_la_demande, "textarea-pleine-hauteur", "boite-pleine-hauteur")}
