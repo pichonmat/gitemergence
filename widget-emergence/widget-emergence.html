@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.249 -->
+<!-- Widget Emergence — v0.250 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -41,6 +41,7 @@
             <th data-col="Ref_Emergence" title="Référence de la demande (EMG-0123 = ligne 123)"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span> Réf. <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Priorite" data-filtre-champ="priorite" title="Priorité"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Prio. <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Statut" data-filtre-champ="statut"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Statut <span class="fleche"></span><span class="poignee"></span></th>
+            <th data-col="Etat" title="États de la demande (icônes configurables dans ⚙ Paramètres → États ; recherchables par la recherche globale)"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span> État <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Date_de_derniere_modification" data-filtre-champ="derniere-modif" title="Dernière modification de la demande (fiche ou ligne RIDA)"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Modifié le <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Activite_rida" title="Activité RIDA : avant · 8 à 30 jours · 7 derniers jours"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span> Activité <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Date_de_soumission"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span> Date d'entrée <span class="fleche"></span><span class="poignee"></span></th>
@@ -362,6 +363,7 @@
       <button type="button" class="param-onglet-btn" data-onglet="rida">RIDA</button>
       <button type="button" class="param-onglet-btn" data-onglet="ia">Assistant IA</button>
       <button type="button" class="param-onglet-btn" data-onglet="douleurs">Analyse IA</button>
+      <button type="button" class="param-onglet-btn" data-onglet="etats">États</button>
       <button type="button" class="param-onglet-btn" data-onglet="messages">Messages</button>
       <button type="button" class="param-onglet-btn" data-onglet="sigles">Sigles</button>
       <button type="button" class="param-onglet-btn" id="param-onglet-sauvegarde" data-onglet="sauvegarde" style="display:none;">💾 Sauvegarde</button>
@@ -407,6 +409,13 @@
     <label class="planning-chk"><input type="checkbox" id="sv-confirme"> Je confirme la restitution dans ce document</label><br>
     <button type="button" id="btn-restituer" class="btn-secondaire" disabled>♻ Restituer</button>
     <pre id="sv-journal" style="background:#f8fafc;border:1px solid #e5e7eb;padding:8px;max-height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;margin-top:8px;"></pre>
+    </div>
+    <div class="param-onglet-panneau" data-onglet="etats" style="display:none;">
+    <div style="font-weight:700;margin:6px 0;">États des demandes (colonne « État » de la liste)</div>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Chaque état a une icône et un libellé. Lié à un <b>statut</b>, il apparaît automatiquement pour les demandes qui ont ce statut ; sans statut (« manuel »), il se pose à la main en cliquant sur la cellule État de la liste (par exemple ❓ demande d'arbitrage). Les libellés et icônes sont recherchables avec la recherche globale. Liste partagée, modifiable par les administrateurs.</div>
+    <div id="param-et-liste" class="param-liste-scroll"></div>
+    <div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" id="param-et-ajouter" class="btn-secondaire">+ État</button><button type="button" id="param-et-defaut" class="btn-secondaire" title="Recharge les trois états proposés">États proposés</button><button type="button" id="param-et-enregistrer" class="btn-secondaire">💾 Enregistrer les états</button></div>
+    <div class="modale-msg" id="param-et-msg"></div>
     </div>
     <div class="param-onglet-panneau" data-onglet="messages" style="display:none;">
     <div style="font-weight:700;margin:6px 0;">Expéditeurs exclus (liste noire)</div>
@@ -1912,6 +1921,8 @@
   .msg-dbl-garde, .msg-dbl-copie { display: inline-block; font-size: 0.8em; font-weight: 700; border-radius: 4px; padding: 0 6px; margin-right: 6px; }
   .msg-dbl-garde { color: #166534; background: #dcfce7; } .msg-dbl-copie { color: #9a3412; background: #ffedd5; }
   tr[data-ancien] td { background: #f8fafc; color: #6b7280; }
+  .etat-icone { font-size: 17px; margin-right: 3px; line-height: 1; }
+  td.cellule-etat { white-space: nowrap; } td.cellule-etat .texte-cellule-edit { display: block; min-height: 22px; } .ap-etats { font-size: 16px; letter-spacing: 2px; }
 </style>
 
 <div class="modale-fond" id="modale-ppt-fond" style="display:none;">

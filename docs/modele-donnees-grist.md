@@ -186,3 +186,9 @@ L'ancienne table `Emergence_Douleurs` (état et note par point de douleur, v0.19
 ## Table `Emergence_Satisfaction` (v0.212)
 
 Réponses du formulaire de satisfaction (formulaire Grist natif, voir `docs/formulaire-satisfaction-grist.md`) : `Demandeur` (Ref:Emergence_Acteurs), `Projet` (Ref:Emergence), `Satisfaction` (Choice : Résolu, Partiellement résolu, Non résolu), `Irritants_non_resolus` (Text), `Date_reponse` (Date, `TODAY()` à la création), `Demandeur` calculé (`$Projet.Sponsor`). Créée par `migration-satisfaction/`. Le widget affiche, dans la fiche, les réponses dont `Projet` est la demande (lecture seule).
+
+## États des demandes (v0.250)
+
+- Paramètre `etats_demandes` (table `Emergence_Parametres`) : liste JSON `{ id, icone, libelle, statut }`. Un état avec `statut` s'affiche automatiquement pour les demandes ayant ce statut ; sans statut, il est manuel.
+- Colonne `Etats` (Choice List, créée par le widget au premier état manuel posé) de la table `Emergence` : identifiants des états manuels.
+- Colonne « État » de la liste (⚙ Paramètres → États) ; libellés et icônes recherchables via la recherche globale.

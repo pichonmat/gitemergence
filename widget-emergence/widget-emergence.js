@@ -1,6 +1,6 @@
-// Widget Emergence — v0.249
-// Numéro de release : <majeure>.<build> (0.249 = release majeure 0, build 215).
-const VERSION_WIDGET = "0.249";
+// Widget Emergence — v0.250
+// Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
+const VERSION_WIDGET = "0.250";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -602,6 +602,7 @@ async function chargerMetaTypologie() {
 let largeursColonnes = {
   "Ppt": 126,
   "Statut": 110,
+  "Etat": 84,
   "Date_de_derniere_modification": 120,
   "Activite_rida": 90,
   "Priorite": 84,
@@ -624,7 +625,7 @@ let largeursColonnes = {
 };
 
 const ORDRE_COLONNES = [
-  "Ppt", "Ref_Emergence", "Priorite", "Statut", "Date_de_derniere_modification", "Activite_rida", "Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation", "Sponsor", "Porteurs",
+  "Ppt", "Ref_Emergence", "Priorite", "Statut", "Etat", "Date_de_derniere_modification", "Activite_rida", "Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation", "Sponsor", "Porteurs",
   "Titre", "Ref_BRM", "Typologie_de_la_demande", "Tag", "Offres_Services", "Parties_prenantes_concernees", "Action_ouverte"
 ];
 
@@ -694,6 +695,7 @@ const LIBELLES_COLONNES = {
   "Ppt": "Icône PowerPoint",
   "Priorite": "Priorité",
   "Statut": "Statut",
+  "Etat": "État",
   "Date_de_derniere_modification": "Dernière modification",
   "Activite_rida": "Activité RIDA",
   "Date_de_soumission": "Date d'entrée",
@@ -1412,6 +1414,7 @@ function cleIgnoreeRecherche(cle) {
 
 function texteRechercheLigne(ligne, ridaDeLaLigne) {
   const morceaux = [normaliserTexteRecherche(refDemande(ligne.id))];
+  etatsDeLigne(ligne).forEach(e => morceaux.push(normaliserTexteRecherche(e.libelle + " " + e.icone))); // v0.250 : colonne État (libellés et icônes)
   for (const cle in ligne) {
     if (cleIgnoreeRecherche(cle)) continue;
     const t = valeurVersTexteRecherche(cle, ligne[cle]);
@@ -1430,7 +1433,7 @@ function texteRechercheLigne(ligne, ridaDeLaLigne) {
 
 function indexRechercheGlobaleAJour() {
   const idx = indexRechercheGlobale;
-  if (idx.lignes === lignesEmergence && idx.rida === ridaToutes && idx.acteurs === acteursParId) return idx.textes;
+  if (idx.lignes === lignesEmergence && idx.rida === ridaToutes && idx.acteurs === acteursParId && idx.param === parametres) return idx.textes;
   const ridaParDemande = new Map();
   ridaToutes.forEach(r => {
     const id = idDepuisRef(r.ID2);
@@ -1439,7 +1442,7 @@ function indexRechercheGlobaleAJour() {
   });
   const textes = new Map();
   lignesEmergence.forEach(l => textes.set(l.id, texteRechercheLigne(l, ridaParDemande.get(l.id) || [])));
-  indexRechercheGlobale = { lignes: lignesEmergence, rida: ridaToutes, acteurs: acteursParId, textes };
+  indexRechercheGlobale = { lignes: lignesEmergence, rida: ridaToutes, acteurs: acteursParId, param: parametres, textes };
   return textes;
 }
 
@@ -2035,6 +2038,10 @@ function trierLignes(lignes) {
       vA = osDeLigne(a).join(", ");
       vB = osDeLigne(b).join(", ");
     }
+    if (colonneTri === "Etat") {
+      vA = etatsDeLigne(a).map(e => e.libelle).join(", ");
+      vB = etatsDeLigne(b).map(e => e.libelle).join(", ");
+    }
     if (colonneTri === "Statut") {
       vA = rangStatut(a.Statut);
       vB = rangStatut(b.Statut);
@@ -2139,7 +2146,7 @@ function afficherListe() {
   mettreAJourCompteurRechercheGlobale(lignesTriees.length);
 
   if (lignesTriees.length === 0) {
-    corps.innerHTML = "<tr><td colspan='19' class='chargement'>Aucune ligne trouvée.</td></tr>";
+    corps.innerHTML = "<tr><td colspan='20' class='chargement'>Aucune ligne trouvée.</td></tr>";
     return;
   }
   let html = "";
@@ -2184,6 +2191,7 @@ function afficherListe() {
       "<td class='cellule-ref-emergence' title=\"" + escapeHtml(refDemande(ligne.id)) + "\">" + escapeHtml(refDemande(ligne.id)) + "</td>" +
       "<td class='cellule-priorite cellule-liste-editable' data-edit='priorite' title='Cliquer sur l\'icône pour modifier la priorité'><span class='texte-cellule-edit'>" + iconePriorite(ligne.Priorite) + "</span></td>" +
       "<td class='cellule-statut-modifiable' title='Cliquer pour changer le statut'>" + badgeStatut(ligne.Statut) + (estArchivee(ligne) ? " <span title='Demande clôturée" + (ligne[COLONNE_STATUT_CLOTURE] ? " : " + escapeHtml(ligne[COLONNE_STATUT_CLOTURE]) : "") + "'>🗄</span>" : "") + "</td>" +
+      celluleEtatHtml(ligne) +
       "<td class='cellule-derniere-modif' title='Dernière modification de la demande (fiche ou lignes RIDA)'>" + (formaterDerniereModifDemande(ligne.id) || "—") + "</td>" +
       "<td class='cellule-activite'>" + activiteRidaHtml(activiteRidaCache.get(ligne.id)) + "</td>" +
       "<td class='cellule-liste-editable' data-edit='date' data-champ='Date_de_soumission' title=\"" + escapeHtml(formaterDate(ligne.Date_de_soumission) || "") + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (formaterDate(ligne.Date_de_soumission) || "—") + "</span></td>" +
@@ -2504,6 +2512,7 @@ function activerEditionCellulesListe(corps) {
       if (!ligne) return;
       if (type === "pp") { ouvrirPopupPartiesPrenantesListe(td, ligneId); return; }
       if (type === "typologie") { ouvrirPopupTypologie(td, ligneId); return; }
+      if (type === "etat") { ouvrirPopupEtats(td, ligneId); return; }
       if (type === "tag") { ouvrirPopupTags(td, ligneId); return; }
       if (type === "os") { ouvrirPopupOs(td, ligneId); return; }
       let champ, valeurInitiale, element;
@@ -3258,6 +3267,7 @@ function afficherApercu(ligne) {
     "<div class='ap-tete'><span class='ap-ref'>" + escapeHtml(refDemande(d.id)) + "</span>" +
       "<h2 class='ap-editable' data-ap-type='ligne' data-ap-champ='Titre' title='Cliquer pour modifier le titre'>" + (texteChamp(d, "Titre") ? escapeHtml(texteChamp(d, "Titre")) : "(sans titre)") + "</h2>" +
       "<span class='ap-badge ap-editable' data-ap-type='statut' title='Cliquer pour changer le statut'>" + escapeHtml(d.Statut || "Statut ?") + "</span>" +
+      etatsApercuHtml(d) +
       "<span class='ap-badge prio ap-editable' data-ap-type='priorite' title='Cliquer pour changer la priorité'>" + escapeHtml(d.Priorite ? String(d.Priorite).trim().slice(0, 2).toUpperCase() : "P ?") + "</span>" +
       "<span class='ap-droite'>" + boutonsExportHtml(d.id, "ap-btn-exp") +
       "<button type='button' class='ap-btn' data-action='ouvrir-fiche' data-id='" + d.id + "'>Ouvrir la fiche ↗</button>" +
@@ -7466,6 +7476,7 @@ function valeurCsvColonne(ligne, col) {
   switch (col) {
     case "Priorite": return ligne.Priorite || "";
     case "Statut": return ligne.Statut || "";
+    case "Etat": return etatsDeLigne(ligne).map(e => e.icone + " " + e.libelle).join(", ");
     case "Date_de_derniere_modification": { const t = epochDerniereModifDemande(ligne.id); return t === null ? "" : formaterDate(t); }
     case "Activite_rida": { const a = (activiteRidaCache && activiteRidaCache.get(ligne.id)) || { sem: 0, mois: 0, avant: 0 };
       return "7 j : " + a.sem + " / 8-30 j : " + a.mois + " / avant : " + a.avant; }
@@ -10756,6 +10767,7 @@ document.addEventListener("click", (e) => {
 // --- Paramètres : onglets (v0.118) ---
 function afficherOngletParametres(nom) {
   if (nom === "sigles" && window.__chargerSigles) window.__chargerSigles();
+  if (nom === "etats") initialiserEditeurEtats();
   if (nom === "messages" && window.__chargerBlacklist) window.__chargerBlacklist();
   document.querySelectorAll("#param-onglets .param-onglet-btn").forEach(b => b.classList.toggle("actif", b.getAttribute("data-onglet") === nom));
   document.querySelectorAll("#modale-parametres-fond .param-onglet-panneau").forEach(p => { p.style.display = p.getAttribute("data-onglet") === nom ? "" : "none"; });
@@ -12350,6 +12362,109 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
 });
 
 
+
+
+// ===================== États des demandes (v0.250) : colonne « État » de la liste =====================
+// Icônes configurables (⚙ Paramètres → États, clé « etats_demandes » : { id, icone, libelle, statut }). Un état lié à un statut
+// s'affiche automatiquement quand la demande a ce statut ; un état sans statut est posé à la main (clic sur la cellule), dans la
+// colonne Choice List « Etats » de la table Emergence (créée au premier usage). Libellés et icônes sont inclus dans la recherche globale.
+const PARAM_ETATS = "etats_demandes", COLONNE_ETATS = "Etats";
+const ETATS_DEFAUT = [
+  { id: "action-demandeur", icone: "⏳", libelle: "Action demandeur en cours", statut: "" },
+  { id: "action-porteur", icone: "⚠️", libelle: "Action porteur en cours", statut: "" },
+  { id: "arbitrage", icone: "❓", libelle: "Demande d'arbitrage", statut: "" }
+];
+function etatsDefinis() {
+  const l = lireParametreJson(PARAM_ETATS, null), src = Array.isArray(l) ? l : ETATS_DEFAUT;
+  return src.filter(e => e && e.id).map(e => ({ id: String(e.id), icone: String(e.icone || ""), libelle: String(e.libelle || ""), statut: String(e.statut || "") }));
+}
+function etatsManuelsIds(l) { return typologiesDeValeur(l && l[COLONNE_ETATS]); }
+function etatsDeLigne(l) {
+  const man = new Set(etatsManuelsIds(l));
+  return etatsDefinis().map(d => { const auto = !!d.statut && l.Statut === d.statut; return (auto || man.has(d.id)) ? Object.assign({}, d, { auto, manuel: man.has(d.id) }) : null; }).filter(Boolean);
+}
+function celluleEtatHtml(l) {
+  const e = etatsDeLigne(l), titre = e.length ? e.map(x => x.icone + " " + x.libelle + (x.auto ? " (selon le statut)" : "")).join("\n") : "Aucun état";
+  return "<td class='cellule-etat cellule-liste-editable' data-edit='etat' title=\"" + escapeHtml(titre + "\n(cliquer pour modifier)") + "\"><span class='texte-cellule-edit'>" +
+    (e.length ? e.map(x => "<span class='etat-icone" + (x.auto ? " etat-auto" : "") + "'>" + escapeHtml(x.icone || "•") + "</span>").join("") : "<span style='color:#bbb;'>—</span>") + "</span></td>";
+}
+function etatsApercuHtml(d) {
+  const e = etatsDeLigne(d); if (!e.length) return "";
+  return "<span class='ap-etats' title=\"" + escapeHtml(e.map(x => x.icone + " " + x.libelle).join("\n")) + "\">" + e.map(x => escapeHtml(x.icone || "•")).join(" ") + "</span>";
+}
+function fermerPopupEtats() { document.querySelectorAll(".popup-etats").forEach(p => p.remove()); }
+function ouvrirPopupEtats(ancre, ligneId) {
+  fermerPopupEtats(); fermerPopupListe();
+  const ligne = lignesEmergence.find(l => l.id === ligneId); if (!ligne) return;
+  const defs = etatsDefinis(), man = new Set(etatsManuelsIds(ligne));
+  const popup = document.createElement("div"); popup.className = "popup-typologie popup-etats";
+  popup.innerHTML = defs.length ? defs.map(d => {
+    const auto = !!d.statut && ligne.Statut === d.statut;
+    return "<label title=\"" + (d.statut ? "Lié au statut « " + escapeHtml(d.statut) + " »" : "État manuel") + "\"><input type='checkbox' value=\"" + escapeHtml(d.id) + "\"" + (auto || man.has(d.id) ? " checked" : "") + (auto ? " disabled" : "") + ">" +
+      escapeHtml(d.icone) + " " + escapeHtml(d.libelle) + (d.statut ? " <span style='color:#888;font-size:11px;'>(statut « " + escapeHtml(d.statut) + " »" + (auto ? " : actif" : "") + ")</span>" : "") + "</label>";
+  }).join("") : "<div class='popup-typologie-note'>Aucun état défini : ⚙ Paramètres → États.</div>";
+  document.body.appendChild(popup);
+  const r = ancre.getBoundingClientRect(), l = popup.offsetWidth, h = popup.offsetHeight;
+  popup.style.left = Math.max(4, Math.min(r.left, window.innerWidth - l - 8)) + "px";
+  popup.style.top = (r.bottom + 4 + h > window.innerHeight - 8 ? Math.max(4, r.top - h - 4) : r.bottom + 4) + "px";
+  popup.addEventListener("change", async () => {
+    const ids = [...popup.querySelectorAll("input:checked:not(:disabled)")].map(i => i.value);
+    const actions = [];
+    if (!(COLONNE_ETATS in (lignesEmergence[0] || {}))) actions.push(["AddColumn", TABLE_PRINCIPALE, COLONNE_ETATS, { type: "ChoiceList", label: "États", isFormula: false }]);
+    actions.push(["UpdateRecord", TABLE_PRINCIPALE, ligneId, { [COLONNE_ETATS]: ids.length ? ["L"].concat(ids) : null }]);
+    try { await appliquerActions(actions); await rechargerEmergenceEtRafraichir(ligneId === ligneSelectionneeId ? ligneId : null); }
+    catch (err) { alert("Erreur lors de l'enregistrement de l'état : " + err.message); }
+  });
+  const fermer = (e) => {
+    if (e.type === "keydown" ? e.key === "Escape" : !popup.contains(e.target) && e.target !== ancre) {
+      fermerPopupEtats(); document.removeEventListener("mousedown", fermer, true); document.removeEventListener("keydown", fermer, true);
+    }
+  };
+  setTimeout(() => { document.addEventListener("mousedown", fermer, true); document.addEventListener("keydown", fermer, true); }, 0);
+}
+// --- Paramètres → États ---
+let etEdition = [];
+function initialiserEditeurEtats() { etEdition = etatsDefinis(); rendreEditeurEtats(); const m = document.getElementById("param-et-msg"); if (m) m.textContent = ""; }
+function rendreEditeurEtats() {
+  const zone = document.getElementById("param-et-liste"); if (!zone) return;
+  const adm = estAdmin(), noms = STATUTS.map(s => s.nom);
+  zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Icône</th><th>Libellé</th><th title='Si un statut est choisi, l&#39;état s&#39;affiche automatiquement pour les demandes ayant ce statut ; sinon il se pose à la main'>Lié au statut</th><th>Demandes</th><th></th></tr></thead><tbody>" +
+    etEdition.map((e, i) => {
+      const nb = lignesEmergence.filter(l => etatsDeLigne(l).some(x => x.id === e.id)).length, dis = adm ? "" : " disabled";
+      const opts = "<option value=''>— manuel —</option>" + noms.concat(e.statut && !noms.includes(e.statut) ? [e.statut] : []).map(n => "<option value=\"" + escapeHtml(n) + "\"" + (n === e.statut ? " selected" : "") + ">" + escapeHtml(n) + "</option>").join("");
+      return "<tr data-i='" + i + "'><td style='white-space:nowrap;'><button type='button' class='et-haut'" + dis + ">▲</button><button type='button' class='et-bas'" + dis + ">▼</button></td>" +
+        "<td><input type='text' class='et-icone' value=\"" + escapeHtml(e.icone) + "\" style='width:56px;text-align:center;font-size:18px;'" + dis + "></td>" +
+        "<td><input type='text' class='et-libelle' value=\"" + escapeHtml(e.libelle) + "\" style='width:240px;'" + dis + "></td>" +
+        "<td><select class='et-statut'" + dis + ">" + opts + "</select></td><td style='text-align:right;'>" + nb + "</td>" +
+        "<td><button type='button' class='et-suppr' title='Supprimer cet état (les demandes concernées le perdent)'" + dis + ">✕</button></td></tr>";
+    }).join("") + "</tbody></table>";
+}
+function lireChampsEditeurEtats() {
+  document.querySelectorAll("#param-et-liste tbody tr").forEach(tr => {
+    const e = etEdition[Number(tr.getAttribute("data-i"))]; if (!e) return;
+    e.icone = tr.querySelector(".et-icone").value.trim(); e.libelle = tr.querySelector(".et-libelle").value; e.statut = tr.querySelector(".et-statut").value;
+  });
+}
+(function brancherEditeurEtats() {
+  const zone = document.getElementById("param-et-liste"); if (!zone) return;
+  const msg = (t, err) => { const m = document.getElementById("param-et-msg"); m.textContent = t; m.className = "modale-msg" + (err ? " erreur" : ""); };
+  zone.addEventListener("click", (ev) => {
+    const tr = ev.target.closest("tr[data-i]"); if (!tr || !estAdmin()) return;
+    lireChampsEditeurEtats(); const i = Number(tr.getAttribute("data-i"));
+    if (ev.target.closest(".et-haut") && i > 0) { [etEdition[i - 1], etEdition[i]] = [etEdition[i], etEdition[i - 1]]; rendreEditeurEtats(); }
+    else if (ev.target.closest(".et-bas") && i < etEdition.length - 1) { [etEdition[i + 1], etEdition[i]] = [etEdition[i], etEdition[i + 1]]; rendreEditeurEtats(); }
+    else if (ev.target.closest(".et-suppr")) { etEdition.splice(i, 1); rendreEditeurEtats(); }
+  });
+  document.getElementById("param-et-ajouter").addEventListener("click", () => { if (!estAdmin()) return; lireChampsEditeurEtats(); etEdition.push({ id: "e" + Date.now().toString(36), icone: "🔵", libelle: "", statut: "" }); rendreEditeurEtats(); });
+  document.getElementById("param-et-defaut").addEventListener("click", () => { if (!estAdmin()) return; etEdition = ETATS_DEFAUT.map(e => Object.assign({}, e)); rendreEditeurEtats(); msg("États proposés rechargés : à enregistrer."); });
+  document.getElementById("param-et-enregistrer").addEventListener("click", async () => {
+    if (!estAdmin()) return; lireChampsEditeurEtats();
+    if (etEdition.some(e => !e.icone || !e.libelle.trim())) { msg("Chaque état doit avoir une icône et un libellé.", true); return; }
+    try { await ecrireParametreJson(PARAM_ETATS, etEdition.map(e => ({ id: e.id, icone: e.icone, libelle: e.libelle.trim(), statut: e.statut })), "États des demandes (icône, libellé, statut lié)");
+      initialiserEditeurEtats(); afficherListe(); msg("✅ États enregistrés (" + etEdition.length + ")."); }
+    catch (err) { msg("⚠️ " + err.message, true); }
+  });
+})();
 
 // ===================== Paramètres : liste noire des expéditeurs (v0.243) =====================
 (function initBlacklistMessages() {
