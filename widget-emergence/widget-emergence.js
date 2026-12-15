@@ -1,6 +1,6 @@
-// Widget Emergence — v0.248
-// Numéro de release : <majeure>.<build> (0.248 = release majeure 0, build 214).
-const VERSION_WIDGET = "0.248";
+// Widget Emergence — v0.249
+// Numéro de release : <majeure>.<build> (0.249 = release majeure 0, build 215).
+const VERSION_WIDGET = "0.249";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -11391,8 +11391,9 @@ function segmentsOrganisation(o) { return new Set(String(o || "").split("/").map
 function acteurInterne(id) { const a = acteursParId[id]; return !!a && /sdid/i.test(String(a.Organisation || "") + " " + String(a.Organisation_Path || "")); }
 function suggestionParPersonnes(m) {
   const sortant = m.sens === "sortant";
-  const principaux = acteursDeEmails(sortant ? m.destinataires : m.expediteur);
-  const secondaires = acteursDeEmails(sortant ? "" : m.destinataires).filter(id => !principaux.includes(id));
+  // v0.249 : les personnes de la SDID (équipe interne) sont exclues du calcul : présentes partout, elles ne discriminent aucune demande.
+  const principaux = acteursDeEmails(sortant ? m.destinataires : m.expediteur).filter(id => !acteurInterne(id));
+  const secondaires = acteursDeEmails(sortant ? "" : m.destinataires).filter(id => !principaux.includes(id) && !acteurInterne(id));
   if (!principaux.length && !secondaires.length) return { ids: [], etat: "inconnu" };
   const texte = normaliserTexteRecherche(m.sujet + " " + String(m.message || "").slice(0, 3000));
   const notes = lignesEmergence.map(l => {
@@ -11400,12 +11401,12 @@ function suggestionParPersonnes(m) {
     const noms = id => normaliserTexteRecherche(nomActeurParId(id));
     const poids = id => id === sp ? 4 : (l.Porteurs && normaliserTexteRecherche(l.Porteurs) === noms(id)) ? 3 : pp.includes(id) ? 2 : 0;
     let s = 0;
-    principaux.forEach(id => { const w = poids(id); s += acteurInterne(id) ? w * 0.25 : w; }); // l'équipe interne est partout : poids réduit
-    secondaires.forEach(id => { s += poids(id) * (acteurInterne(id) ? 0.1 : 0.5); });
+    principaux.forEach(id => { s += poids(id); });
+    secondaires.forEach(id => { s += poids(id) * 0.5; });
     if (s <= 0) return { l, s: 0 };
     // organisation : un expéditeur dont l'organisation recoupe celle de la demande
     const segD = segmentsOrganisation(l.Organisation);
-    if (segD.size && principaux.some(id => { const a = acteursParId[id]; return a && !acteurInterne(id) && [...segmentsOrganisation((a.Organisation || "") + "/" + (a.Organisation_Path || ""))].some(x => segD.has(x)); })) s += 1;
+    if (segD.size && principaux.some(id => { const a = acteursParId[id]; return a && [...segmentsOrganisation((a.Organisation || "") + "/" + (a.Organisation_Path || ""))].some(x => segD.has(x)); })) s += 1;
     if (estDemandeFermee(l)) s -= 2; else s += 1.5;
     const t = normaliserTexteRecherche(l.Titre || ""), sim = (t.length >= 4 && texte.includes(t)) ? 1 : similariteTitre(m.sujet + " " + String(m.message || "").slice(0, 500), l.Titre);
     s += sim >= 0.6 ? 3 * sim : 0;
