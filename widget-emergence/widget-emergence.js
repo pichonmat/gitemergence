@@ -1,6 +1,6 @@
-// Widget Emergence — v0.256
+// Widget Emergence — v0.257
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.256";
+const VERSION_WIDGET = "0.257";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12479,7 +12479,7 @@ function ouvrirPopupEtats(ancre, ligneId) {
   const ligne = lignesEmergence.find(l => l.id === ligneId); if (!ligne) return;
   const defs = etatsDefinis(), man = new Set(etatsManuelsIds(ligne));
   const popup = document.createElement("div"); popup.className = "popup-typologie popup-etats";
-  popup.innerHTML = defs.length ? defs.map(d => {
+  popup.innerHTML = defs.length ? defs.filter(d => !d.statut).map(d => {
     const auto = etatAutoActif(d, ligne);
     return "<label title=\"" + (d.statut ? "Automatique : " + escapeHtml(libelleLienEtat(d.statut)) : "État manuel") + "\"><input type='checkbox' value=\"" + escapeHtml(d.id) + "\"" + (auto || (!d.statut && man.has(d.id)) ? " checked" : "") + (d.statut ? " disabled" : "") + ">" +
       escapeHtml(d.icone) + " " + escapeHtml(d.libelle) + (d.statut ? " <span style='color:#888;font-size:11px;'>(automatique : " + escapeHtml(libelleLienEtat(d.statut)) + (auto ? " : actif" : "") + ")</span>" : "") + "</label>";
