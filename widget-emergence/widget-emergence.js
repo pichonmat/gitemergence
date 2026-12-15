@@ -1,6 +1,6 @@
-// Widget Emergence — v0.253
+// Widget Emergence — v0.254
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.253";
+const VERSION_WIDGET = "0.254";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12398,7 +12398,41 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
 // s'affiche automatiquement quand la demande a ce statut ; un état sans statut est posé à la main (clic sur la cellule), dans la
 // colonne Choice List « Etats » de la table Emergence (créée au premier usage). Libellés et icônes sont inclus dans la recherche globale.
 const PARAM_ETATS = "etats_demandes", COLONNE_ETATS = "Etats";
-const STATUT_ACTION_DEMANDEUR = "Action du demandeur en cours", STATUT_ACTION_PORTEUR = "Action du porteur en cours";
+// v0.254 : « Action du demandeur / du porteur en cours » ne dépend plus du statut mais des lignes RIDA de type Action non closes (en retard ou non).
+const STATUT_ACTION_DEMANDEUR = "@rida:demandeur", STATUT_ACTION_PORTEUR = "@rida:porteur";
+const LIBELLES_LIENS_RIDA = { "@rida:demandeur": "Action RIDA ouverte du demandeur", "@rida:porteur": "Action RIDA ouverte du porteur" };
+const LIENS_RIDA_ANCIENS = { "Action du demandeur en cours": "@rida:demandeur", "Action du porteur en cours": "@rida:porteur" };
+let cacheActionsEtats = { rida: null, acteurs: null, lignes: null, map: null };
+function coteActionRida(r, ligne) {
+  const ids = refListVersIds(r.Porteur);
+  if (ids.length) { const interne = ids.some(id => acteurInterne(id)), externe = ids.some(id => !acteurInterne(id)); return { porteur: interne, demandeur: externe }; }
+  const t = normaliserTexteRecherche(typeof r.Porteur === "string" ? r.Porteur : ""); if (!t) return { porteur: false, demandeur: false };
+  const dem = normaliserTexteRecherche(personnesTexte(ligne && ligne.Sponsor)), por = normaliserTexteRecherche(String((ligne && ligne.Porteurs) || ""));
+  if (dem && (t === dem || dem.indexOf(t) !== -1)) return { porteur: false, demandeur: true };
+  if (/sdid/.test(t) || (por && (t === por || por.indexOf(t) !== -1))) return { porteur: true, demandeur: false };
+  return { porteur: false, demandeur: false };
+}
+function actionsOuvertesParDemande() {
+  const c = cacheActionsEtats;
+  if (c.rida === ridaToutes && c.acteurs === acteursParId && c.lignes === lignesEmergence) return c.map;
+  const parId = new Map(lignesEmergence.map(l => [l.id, l])), map = new Map();
+  ridaToutes.forEach(r => {
+    if (r.RIDA !== "A" || r.Fait_le) return;
+    const id = idDepuisRef(r.ID2), cote = coteActionRida(r, parId.get(id));
+    if (!cote.porteur && !cote.demandeur) return;
+    const e = map.get(id) || { porteur: false, demandeur: false };
+    if (cote.porteur) e.porteur = true; if (cote.demandeur) e.demandeur = true;
+    map.set(id, e);
+  });
+  cacheActionsEtats = { rida: ridaToutes, acteurs: acteursParId, lignes: lignesEmergence, map: map };
+  return map;
+}
+function etatAutoActif(d, l) {
+  if (!d.statut) return false;
+  if (d.statut.charAt(0) === "@") { const e = actionsOuvertesParDemande().get(l.id); return !!e && !!e[d.statut.slice(6)]; }
+  return l.Statut === d.statut;
+}
+function libelleLienEtat(statut) { return LIBELLES_LIENS_RIDA[statut] || ("statut « " + statut + " »"); }
 const ETATS_DEFAUT = [
   { id: "action-demandeur", icone: "⏳", libelle: "Action demandeur en cours", statut: STATUT_ACTION_DEMANDEUR },
   { id: "action-porteur", icone: "⚠️", libelle: "Action porteur en cours", statut: STATUT_ACTION_PORTEUR },
@@ -12406,12 +12440,12 @@ const ETATS_DEFAUT = [
 ];
 function etatsDefinis() {
   const l = lireParametreJson(PARAM_ETATS, null), src = Array.isArray(l) ? l : ETATS_DEFAUT;
-  return src.filter(e => e && e.id).map(e => ({ id: String(e.id), icone: String(e.icone || ""), libelle: String(e.libelle || ""), statut: String(e.statut || "") }));
+  return src.filter(e => e && e.id).map(e => ({ id: String(e.id), icone: String(e.icone || ""), libelle: String(e.libelle || ""), statut: LIENS_RIDA_ANCIENS[String(e.statut || "")] || String(e.statut || "") }));
 }
 function etatsManuelsIds(l) { return typologiesDeValeur(l && l[COLONNE_ETATS]); }
 function etatsDeLigne(l) {
   const man = new Set(etatsManuelsIds(l));
-  return etatsDefinis().map(d => { const auto = !!d.statut && l.Statut === d.statut, manuel = !d.statut && man.has(d.id); return (auto || manuel) ? Object.assign({}, d, { auto, manuel }) : null; }).filter(Boolean);
+  return etatsDefinis().map(d => { const auto = etatAutoActif(d, l), manuel = !d.statut && man.has(d.id); return (auto || manuel) ? Object.assign({}, d, { auto, manuel }) : null; }).filter(Boolean);
 }
 function celluleEtatHtml(l) {
   const e = etatsDeLigne(l), titre = e.length ? e.map(x => x.icone + " " + x.libelle + (x.auto ? " (selon le statut)" : "")).join("\n") : "Aucun état";
@@ -12429,9 +12463,9 @@ function ouvrirPopupEtats(ancre, ligneId) {
   const defs = etatsDefinis(), man = new Set(etatsManuelsIds(ligne));
   const popup = document.createElement("div"); popup.className = "popup-typologie popup-etats";
   popup.innerHTML = defs.length ? defs.map(d => {
-    const auto = !!d.statut && ligne.Statut === d.statut;
-    return "<label title=\"" + (d.statut ? "Lié au statut « " + escapeHtml(d.statut) + " »" : "État manuel") + "\"><input type='checkbox' value=\"" + escapeHtml(d.id) + "\"" + (auto || (!d.statut && man.has(d.id)) ? " checked" : "") + (d.statut ? " disabled" : "") + ">" +
-      escapeHtml(d.icone) + " " + escapeHtml(d.libelle) + (d.statut ? " <span style='color:#888;font-size:11px;'>(automatique, statut « " + escapeHtml(d.statut) + " »" + (auto ? " : actif" : "") + ")</span>" : "") + "</label>";
+    const auto = etatAutoActif(d, ligne);
+    return "<label title=\"" + (d.statut ? "Automatique : " + escapeHtml(libelleLienEtat(d.statut)) : "État manuel") + "\"><input type='checkbox' value=\"" + escapeHtml(d.id) + "\"" + (auto || (!d.statut && man.has(d.id)) ? " checked" : "") + (d.statut ? " disabled" : "") + ">" +
+      escapeHtml(d.icone) + " " + escapeHtml(d.libelle) + (d.statut ? " <span style='color:#888;font-size:11px;'>(automatique : " + escapeHtml(libelleLienEtat(d.statut)) + (auto ? " : actif" : "") + ")</span>" : "") + "</label>";
   }).join("") : "<div class='popup-typologie-note'>Aucun état défini : ⚙ Paramètres → États.</div>";
   document.body.appendChild(popup);
   const r = ancre.getBoundingClientRect(), l = popup.offsetWidth, h = popup.offsetHeight;
@@ -12502,11 +12536,12 @@ function initialiserEditeurEtats() { etEdition = etatsDefinis(); rendreEditeurEt
 function rendreEditeurEtats() {
   const zone = document.getElementById("param-et-liste"); if (!zone) return;
   const adm = estAdmin(), noms = STATUTS.map(s => s.nom);
-  [STATUT_ACTION_DEMANDEUR, STATUT_ACTION_PORTEUR].forEach(n => { if (!noms.includes(n)) noms.push(n); });
-  zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Icône</th><th>Libellé</th><th title='Si un statut est choisi, l&#39;état est attribué automatiquement aux demandes ayant ce statut (non modifiable à la main) ; sinon il se pose à la main'>Lié au statut</th><th>Demandes</th><th></th></tr></thead><tbody>" +
+  zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Icône</th><th>Libellé</th><th title='L&#39;état est attribué automatiquement (non modifiable à la main) selon une action RIDA ouverte (en retard ou non) du demandeur ou du porteur, ou selon le statut ; sinon il se pose à la main'>Lié au statut</th><th>Demandes</th><th></th></tr></thead><tbody>" +
     etEdition.map((e, i) => {
       const nb = lignesEmergence.filter(l => etatsDeLigne(l).some(x => x.id === e.id)).length, dis = adm ? "" : " disabled";
-      const opts = "<option value=''>— manuel —</option>" + noms.concat(e.statut && !noms.includes(e.statut) ? [e.statut] : []).map(n => "<option value=\"" + escapeHtml(n) + "\"" + (n === e.statut ? " selected" : "") + ">" + escapeHtml(n) + "</option>").join("");
+      const opts = "<option value=''>— manuel —</option>" +
+        "<optgroup label='Selon les actions RIDA ouvertes'>" + Object.keys(LIBELLES_LIENS_RIDA).map(n => "<option value=\"" + n + "\"" + (n === e.statut ? " selected" : "") + ">" + escapeHtml(LIBELLES_LIENS_RIDA[n]) + "</option>").join("") + "</optgroup>" +
+        "<optgroup label='Selon le statut'>" + noms.concat(e.statut && e.statut.charAt(0) !== "@" && !noms.includes(e.statut) ? [e.statut] : []).map(n => "<option value=\"" + escapeHtml(n) + "\"" + (n === e.statut ? " selected" : "") + ">" + escapeHtml(n) + "</option>").join("") + "</optgroup>";
       return "<tr data-i='" + i + "'><td style='white-space:nowrap;'><button type='button' class='et-haut'" + dis + ">▲</button><button type='button' class='et-bas'" + dis + ">▼</button></td>" +
         "<td><input type='text' class='et-icone' value=\"" + escapeHtml(e.icone) + "\" style='width:56px;text-align:center;font-size:18px;'" + dis + "></td>" +
         "<td><input type='text' class='et-libelle' value=\"" + escapeHtml(e.libelle) + "\" style='width:240px;'" + dis + "></td>" +
