@@ -1,6 +1,6 @@
-// Widget Emergence — v0.247
-// Numéro de release : <majeure>.<build> (0.247 = release majeure 0, build 213).
-const VERSION_WIDGET = "0.247";
+// Widget Emergence — v0.248
+// Numéro de release : <majeure>.<build> (0.248 = release majeure 0, build 214).
+const VERSION_WIDGET = "0.248";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -3132,10 +3132,14 @@ function genererTableauRidaEditable(ridaLies) {
   // Liseré rouge entre le réalisé (« Fait le » renseigné ; les informations le sont d'office) et ce qui reste à faire.
   // Chaque groupe garde l'ordre courant (tri sur « Pour le » compris) ; pas de liseré si l'un des groupes est vide.
   const faites = ridaLies.filter(r => r.Fait_le || r.RIDA === "I"), aFaire = ridaLies.filter(r => !(r.Fait_le || r.RIDA === "I"));
-  const ordonnees = (faites.length && aFaire.length) ? faites.concat(aFaire) : ridaLies;
+  // v0.248 : tri décroissant → l'« à faire » (le plus récent) vient en premier, puis le liseré, puis le réalisé : l'ordre reste chronologique de bout en bout.
+  const decroit = triRidaColonne === "Pour_le" && triRidaSens === "desc";
+  const deuxGroupes = faites.length && aFaire.length;
+  const ordonnees = deuxGroupes ? (decroit ? aFaire.concat(faites) : faites.concat(aFaire)) : ridaLies;
+  const coupure = deuxGroupes ? (decroit ? aFaire.length : faites.length) : -1;
   ordonnees.forEach((r, i) => {
-    if (faites.length && aFaire.length && i === faites.length) {
-      lignesHtml += "<tr class='rida-separateur' aria-hidden='true'><td colspan='8'><span>▼ à faire</span></td></tr>";
+    if (i === coupure) {
+      lignesHtml += "<tr class='rida-separateur' aria-hidden='true'><td colspan='8'><span>" + (decroit ? "▼ réalisé" : "▼ à faire") + "</span></td></tr>";
     }
     lignesHtml += genererLigneRidaEditable(r);
   });
@@ -11341,58 +11345,89 @@ function acteurImpliqueDansDemande(l, ids) { // nombre d'acteurs de ids impliqu�
   const pp = refListVersIds(l.Parties_prenantes_concernees).map(Number), sp = Number(idDepuisRef(l.Sponsor));
   return ids.filter((id, k) => id === sp || pp.includes(id) || (l.Porteurs && normaliserTexteRecherche(l.Porteurs) === noms[k])).length;
 }
-// Suggestion de demandes pour un message : acteurs dont le mail correspond à l'expéditeur (à défaut, aux destinataires), puis
-// demandes où ils sont sponsor, porteur ou partie prenante. S'il y en a plusieurs, on affine d'abord avec le titre (présent dans
-// le sujet ou le début du message), puis avec les destinataires (demandes impliquant le plus de destinataires connus).
-// Référence « EMG-0123 » (v0.243) : si le sujet ou le message cite une référence de demande existante, elle prévaut sur toute autre règle.
-function demandesParReference(m) {
-  const texte = String(m.sujet || "") + "\n" + String(m.message || "");
-  const ids = [...new Set([...texte.matchAll(/\bEMG[\s_-]?(\d{1,6})\b/gi)].map(x => Number(x[1])))];
+// ---------- Rattachement d'un message à une demande (v0.248) : cascade ordonnée ----------
+// 1. référence « EMG-0123 » dans le sujet (puis dans le texte) : prévaut sur tout le reste ;
+// 2. fil de discussion : un message du même fil (même sujet hors « Re: ») déjà rattaché à des demandes ;
+// 3. titre : le sujet du mail est identique ou proche du titre (ou de l'objet) d'une demande ;
+// 4. personnes : notation par demande (demandeur > porteur > partie prenante, organisation, ouverte/clôturée, mention du titre),
+//    avec un seuil et un écart minimal avec la 2e : sinon « ambigu » (aucun lien posé automatiquement).
+function refsDansTexte(texte) {
+  const ids = [...new Set([...String(texte || "").matchAll(/\bEMG[\s_-]?(\d{1,6})\b/gi)].map(x => Number(x[1])))];
   return ids.filter(id => lignesEmergence.some(l => l.id === id));
+}
+function demandesParReference(m) {
+  const sujet = refsDansTexte(m.sujet);
+  return sujet.length ? sujet : refsDansTexte(m.message);
+}
+const MOTS_VIDES_TITRE = new Set("les des une aux par pour sur dans avec sans que qui est son ses leur leurs cette ces mise place projet demande besoin dune dun mon nos vos plus tres etre fait faire the and".split(" "));
+function motsSignificatifs(texte) {
+  return normaliserTexteRecherche(String(texte || "")).replace(/[^a-z0-9à-ÿ]+/g, " ").split(" ").filter(w => w.length >= 3 && !MOTS_VIDES_TITRE.has(w) && !/^\d+$/.test(w));
+}
+function sujetSansRef(m) { return String(m.sujet || "").replace(/\bEMG[\s_-]?\d{1,6}\b/gi, " "); }
+// Similarité sujet ↔ titre : 1 = inclusion exacte, sinon coefficient de Dice sur les mots significatifs (≥ 2 mots communs).
+function similariteTitre(sujet, titre) {
+  const s = sujetConversation(sujet), t = normaliserTexteRecherche(titre || "").replace(/\s+/g, " ").trim();
+  if (t.length >= 6 && s.length >= 6 && (s === t || s.includes(t) || (t.includes(s) && s.length >= 12))) return 1;
+  const A = new Set(motsSignificatifs(s)), B = new Set(motsSignificatifs(t));
+  if (A.size < 2 || B.size < 2) return 0;
+  let c = 0; A.forEach(w => { if (B.has(w)) c++; });
+  return c >= 2 ? (2 * c) / (A.size + B.size) : 0;
+}
+function demandesParFil(m) {
+  const c = sujetConversation(m.sujet); if (!c || c.length < 6) return [];
+  const ids = new Set();
+  messagesBrut.forEach(x => { if (x.id !== m.id && x.demandes.length && sujetConversation(x.sujet) === c) x.demandes.forEach(d => ids.add(d)); });
+  return [...ids].filter(id => lignesEmergence.some(l => l.id === id));
+}
+function demandesParTitre(m) {
+  const sujet = sujetSansRef(m);
+  const notes = lignesEmergence.map(l => ({ l, s: Math.max(similariteTitre(sujet, l.Titre), similariteTitre(sujet, l.Objet_de_la_demande) * 0.95) })).filter(x => x.s >= 0.6).sort((a, b) => b.s - a.s);
+  if (!notes.length) return { ids: [], etat: "aucune" };
+  const tete = notes.filter(x => x.s >= notes[0].s - 0.1), ouvertes = preferesOuvertes(tete.map(x => x.l));
+  if (ouvertes.length === 1 || (notes[0].s === 1 && ouvertes.length <= 2)) return { ids: ouvertes.map(l => l.id), etat: "titre" };
+  return { ids: [], etat: "ambigu", candidats: ouvertes.map(l => l.id) };
+}
+function segmentsOrganisation(o) { return new Set(String(o || "").split("/").map(x => normaliserTexteRecherche(x).trim()).filter(x => x.length >= 2 && x !== "mi")); }
+function acteurInterne(id) { const a = acteursParId[id]; return !!a && /sdid/i.test(String(a.Organisation || "") + " " + String(a.Organisation_Path || "")); }
+function suggestionParPersonnes(m) {
+  const sortant = m.sens === "sortant";
+  const principaux = acteursDeEmails(sortant ? m.destinataires : m.expediteur);
+  const secondaires = acteursDeEmails(sortant ? "" : m.destinataires).filter(id => !principaux.includes(id));
+  if (!principaux.length && !secondaires.length) return { ids: [], etat: "inconnu" };
+  const texte = normaliserTexteRecherche(m.sujet + " " + String(m.message || "").slice(0, 3000));
+  const notes = lignesEmergence.map(l => {
+    const sp = Number(idDepuisRef(l.Sponsor)), pp = refListVersIds(l.Parties_prenantes_concernees).map(Number);
+    const noms = id => normaliserTexteRecherche(nomActeurParId(id));
+    const poids = id => id === sp ? 4 : (l.Porteurs && normaliserTexteRecherche(l.Porteurs) === noms(id)) ? 3 : pp.includes(id) ? 2 : 0;
+    let s = 0;
+    principaux.forEach(id => { const w = poids(id); s += acteurInterne(id) ? w * 0.25 : w; }); // l'équipe interne est partout : poids réduit
+    secondaires.forEach(id => { s += poids(id) * (acteurInterne(id) ? 0.1 : 0.5); });
+    if (s <= 0) return { l, s: 0 };
+    // organisation : un expéditeur dont l'organisation recoupe celle de la demande
+    const segD = segmentsOrganisation(l.Organisation);
+    if (segD.size && principaux.some(id => { const a = acteursParId[id]; return a && !acteurInterne(id) && [...segmentsOrganisation((a.Organisation || "") + "/" + (a.Organisation_Path || ""))].some(x => segD.has(x)); })) s += 1;
+    if (estDemandeFermee(l)) s -= 2; else s += 1.5;
+    const t = normaliserTexteRecherche(l.Titre || ""), sim = (t.length >= 4 && texte.includes(t)) ? 1 : similariteTitre(m.sujet + " " + String(m.message || "").slice(0, 500), l.Titre);
+    s += sim >= 0.6 ? 3 * sim : 0;
+    return { l, s };
+  }).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
+  if (!notes.length) return { ids: [], etat: "aucune" };
+  const [premier, second] = notes;
+  if (!second) return premier.s >= 2 ? { ids: [premier.l.id], etat: "unique" } : { ids: [], etat: "ambigu", candidats: [premier.l.id] };
+  if (premier.s >= 3 && premier.s - second.s >= 1.5) return { ids: [premier.l.id], etat: "affine" };
+  return { ids: [], etat: "ambigu", candidats: notes.filter(x => x.s >= premier.s - 1.5).slice(0, 6).map(x => x.l.id) };
 }
 function suggestionDemandesMessage(m) {
   const parRef = demandesParReference(m);
   if (parRef.length) return { ids: parRef, etat: "reference" };
-  if (m.sens === "sortant") return suggestionDemandesMessageSortant(m);
-  const expediteurs = acteursDeEmails(m.expediteur);
-  const destinataires = acteursDeEmails(m.destinataires).filter(id => !expediteurs.includes(id));
-  const base = expediteurs.length ? expediteurs : destinataires;
-  if (!base.length) return { ids: [], etat: "inconnu" };
-  let cand = preferesOuvertes(lignesEmergence.filter(l => acteurImpliqueDansDemande(l, base) > 0)).map(l => l.id);
-  if (!cand.length) return { ids: [], etat: "aucune" };
-  if (cand.length === 1) return { ids: cand, etat: "unique" };
-  let etat = "affine";
-  const texte = normaliserTexteRecherche(m.sujet + " " + m.message.slice(0, 3000));
-  const parTitre = cand.filter(id => { const t = normaliserTexteRecherche(titreDemande(id)); return t.length >= 4 && texte.includes(t); });
-  if (parTitre.length) cand = parTitre;
-  if (cand.length === 1) return { ids: cand, etat };
-  // destinataires : seulement s'ils ont servi à autre chose que de base (expéditeur connu)
-  if (expediteurs.length && destinataires.length) {
-    const score = id => acteurImpliqueDansDemande(lignesEmergence.find(l => l.id === id), destinataires);
-    const best = Math.max(...cand.map(score));
-    if (best > 0) { const top = cand.filter(id => score(id) === best); if (top.length < cand.length) cand = top; }
-    if (cand.length === 1) return { ids: cand, etat: "affine-destinataires" };
-  }
-  if (parTitre.length) return { ids: cand, etat: "affine" }; // le titre figure dans le message : lien probable avec chacune de ces demandes
-  return { ids: [], etat: "ambigu", candidats: cand };
-}
-// Message envoyé : le rattachement se fait uniquement sur les destinataires (acteurs dont le mail correspond), puis titre,
-// puis nombre de destinataires impliqués dans la demande.
-function suggestionDemandesMessageSortant(m) {
-  const dest = acteursDeEmails(m.destinataires);
-  if (!dest.length) return { ids: [], etat: "inconnu" };
-  const score = l => acteurImpliqueDansDemande(l, dest);
-  let cand = preferesOuvertes(lignesEmergence.filter(l => score(l) > 0));
-  if (!cand.length) return { ids: [], etat: "aucune" };
-  if (cand.length === 1) return { ids: [cand[0].id], etat: "unique" };
-  const texte = normaliserTexteRecherche(m.sujet + " " + m.message.slice(0, 3000));
-  const parTitre = cand.filter(l => { const t = normaliserTexteRecherche(titreDemande(l.id)); return t.length >= 4 && texte.includes(t); });
-  if (parTitre.length) { cand = parTitre; if (cand.length === 1) return { ids: [cand[0].id], etat: "affine" }; }
-  const best = Math.max(...cand.map(score));
-  const top = cand.filter(l => score(l) === best);
-  if (top.length === 1) return { ids: [top[0].id], etat: "affine-destinataires" };
-  if (parTitre.length) return { ids: top.map(l => l.id), etat: "affine" };
-  return { ids: [], etat: "ambigu", candidats: top.map(l => l.id) };
+  const parFil = demandesParFil(m);
+  if (parFil.length) return { ids: parFil, etat: "fil" };
+  const parTitre = demandesParTitre(m);
+  if (parTitre.ids.length) return parTitre;
+  const parPersonnes = suggestionParPersonnes(m);
+  if (parPersonnes.ids.length) return parPersonnes;
+  if (parTitre.etat === "ambigu") return parTitre; // titre proche de plusieurs demandes : on les propose
+  return parPersonnes;
 }
 async function enregistrerDemandesMessage(msgId, ids) {
   await grist.docApi.applyUserActions([["UpdateRecord", TABLE_MESSAGES, msgId, { Demandes: ids.length ? ["L"].concat(ids) : null }]]);
@@ -11521,7 +11556,7 @@ function celluleDemandesMessageHtml(m) {
     return "<td title=\"" + escapeHtml(noms.join("\n")) + "\"><span class='msg-lien-demande'>" + escapeHtml(noms.join(", ")) + "</span></td>";
   }
   const sg = suggestionDemandesMessage(m);
-  if (sg.ids.length) return "<td class='msg-suggestion' title=\"" + (sg.etat === "reference" ? "Référence EMG- trouvée dans le message" : "Suggestion d'après l'expéditeur") + " (pas encore enregistrée)\">≈ " + escapeHtml(sg.ids.map(titreDemande).join(", ")) + "</td>";
+  if (sg.ids.length) return "<td class='msg-suggestion' title=\"" + ({ reference: "Référence EMG- trouvée dans le message", fil: "Même fil de discussion qu'un message déjà rattaché", titre: "Sujet proche du titre de la demande" }[sg.etat] || "Suggestion d'après l'expéditeur") + " (pas encore enregistrée)\">≈ " + escapeHtml(sg.ids.map(titreDemande).join(", ")) + "</td>";
   if (sg.etat === "ambigu") return "<td class='msg-suggestion' title=\"" + escapeHtml("Plusieurs demandes possibles :\n" + sg.candidats.map(titreDemande).join("\n")) + "\">? " + sg.candidats.length + " demandes possibles</td>";
   return "<td></td>";
 }
@@ -11899,7 +11934,7 @@ function rendreBlocDemandesMessage() {
     "<span class='chip'><span class='chip-texte' data-ouvrir-demande='" + id + "' style='cursor:pointer;' title='Ouvrir la demande'>" + escapeHtml(titreDemande(id)) + "</span>" +
     "<button type='button' class='chip-retirer' data-retirer-demande='" + id + "' title='Supprimer ce lien'>×</button></span>").join("") : "<span style='color:#888;'>Aucune demande liée</span>";
   const sg = m.demandes.length ? { ids: [] } : suggestionDemandesMessage(m);
-  const sug = sg.ids.length ? "<div class='msg-sugg'>" + (sg.etat === "reference" ? "Référence EMG- citée dans le message : " : "Suggestion d'après l'expéditeur : ") + sg.ids.map(id => "<button type='button' class='btn-secondaire' data-lier-demande='" + id + "'>+ " + escapeHtml(titreDemande(id)) + "</button>").join(" ") + "</div>"
+  const sug = sg.ids.length ? "<div class='msg-sugg'>" + ({ reference: "Référence EMG- citée dans le message : ", fil: "Même fil qu'un message déjà rattaché : ", titre: "Sujet proche du titre : " }[sg.etat] || "Suggestion d'après l'expéditeur : ") + sg.ids.map(id => "<button type='button' class='btn-secondaire' data-lier-demande='" + id + "'>+ " + escapeHtml(titreDemande(id)) + "</button>").join(" ") + "</div>"
     : (sg.etat === "ambigu" ? "<div class='msg-sugg'>Plusieurs demandes possibles pour cet expéditeur : " + sg.candidats.map(id => "<button type='button' class='btn-secondaire' data-lier-demande='" + id + "'>+ " + escapeHtml(titreDemande(id)) + "</button>").join(" ") + "</div>" : "");
   zone.innerHTML = "<div><b>Demandes liées</b> <span class='chips-conteneur' style='display:inline-flex;'>" + chips + "</span></div>" + sug +
     "<div class='ajout-pp-conteneur' style='margin-top:4px;'><input type='text' id='msg-demande-saisie' list='msg-demandes-datalist' placeholder='Lier à une demande (titre ou n°)…'><datalist id='msg-demandes-datalist'>" + optionsDemandesDatalist() + "</datalist><button type='button' id='msg-demande-ajouter' title='Ajouter ce lien'>+</button></div>";
@@ -12097,7 +12132,7 @@ function ouvrirMessage(index) {
     if (!colonneDemandesMessagesPresente) { alert("La colonne « Demandes » n'existe pas dans " + TABLE_MESSAGES + " : lancez l'outil de migration de structure."); return; }
     const aLier = messagesBrut.filter(m => !m.demandes.length).map(m => ({ m, sg: suggestionDemandesMessage(m) })).filter(x => x.sg.ids.length);
     if (!aLier.length) { alert("Aucun message sans demande ne peut être rattaché automatiquement (expéditeur inconnu des acteurs, ou plusieurs demandes possibles)."); return; }
-    if (!window.confirm(aLier.length + " message(s) sans demande vont être rattachés d'après l'expéditeur (acteur dont l'e-mail correspond ; si plusieurs demandes, celle dont le titre figure dans le message).\nLes messages déjà rattachés ne sont pas modifiés. Continuer ?")) return;
+    if (!window.confirm(aLier.length + " message(s) sans demande vont être rattachés selon, dans l'ordre : la référence EMG-xxxx, le fil de discussion, la proximité du sujet avec un titre de demande, puis les demandeurs / porteurs / parties prenantes (et leur organisation) ; les cas ambigus ne sont pas rattachés.\nLes messages déjà rattachés ne sont pas modifiés. Continuer ?")) return;
     await grist.docApi.applyUserActions(aLier.map(x => ["UpdateRecord", TABLE_MESSAGES, x.m.id, { Demandes: ["L"].concat(x.sg.ids) }]));
     aLier.forEach(x => { x.m.demandes = x.sg.ids.slice(); });
     rafraichirApresChangementLiens();
@@ -12269,13 +12304,15 @@ function insererMessagesDansRida(lies) {
   const dateLigne = (tr) => { const r = ridaToutes.find(x => x.id === Number(tr.getAttribute("data-rida-id"))); return r ? (Number(r.Pour_le) || 0) : 0; };
   const messages = lies.slice().sort((a, b) => croissant ? a.recu - b.recu : b.recu - a.recu);
   // Les messages sont du « réalisé » : s'il n'y a pas encore de liseré mais des lignes à faire, on le crée avant la 1re d'entre elles.
+  const decroit = trie && triRidaSens === "desc";
   if (messages.length && !tbody.querySelector("tr.rida-separateur")) {
-    const premiereAFaire = [...tbody.querySelectorAll("tr[data-rida-id]")].find(tr => { const r = ridaToutes.find(x => x.id === Number(tr.getAttribute("data-rida-id"))); return r && !(r.Fait_le || r.RIDA === "I"); });
+    const lignesRida = [...tbody.querySelectorAll("tr[data-rida-id]")];
+    const premiereAFaire = lignesRida.find(tr => { const r = ridaToutes.find(x => x.id === Number(tr.getAttribute("data-rida-id"))); return r && !(r.Fait_le || r.RIDA === "I"); });
     if (premiereAFaire) {
       const sep = document.createElement("tr");
       sep.className = "rida-separateur rida-separateur-msg"; sep.setAttribute("aria-hidden", "true");
-      sep.innerHTML = "<td colspan='8'><span>▼ à faire</span></td>";
-      tbody.insertBefore(sep, tbody.querySelector("tr[data-rida-id]"));
+      sep.innerHTML = "<td colspan='8'><span>" + (decroit ? "▼ réalisé" : "▼ à faire") + "</span></td>";
+      if (decroit) tbody.appendChild(sep); else tbody.insertBefore(sep, lignesRida[0]); // tout est « à faire » : liseré avant (croissant) ou après (décroissant)
     }
   }
   const separateur = tbody.querySelector("tr.rida-separateur");
@@ -12293,13 +12330,14 @@ function insererMessagesDansRida(lies) {
       "<div class='rida-message-meta'>" + (m.sens === "sortant" ? "à " : "de ") + escapeHtml(correspondant) + "</div></td>" +
       "<td class='rida-message-lire'>Lire ›</td>";
     // position : parmi le réalisé (avant le liseré « à faire »), selon la date « Pour le » (ordre courant du tableau)
+    // croissant : le réalisé est avant le liseré ; décroissant : après le liseré (jusqu'à la fin du tableau)
     let ref = null;
-    for (let ligne = tbody.firstElementChild; ligne && ligne !== separateur; ligne = ligne.nextElementSibling) {
+    for (let ligne = decroit && separateur ? separateur.nextElementSibling : tbody.firstElementChild; ligne && ligne !== separateur; ligne = ligne.nextElementSibling) {
       if (!ligne.hasAttribute("data-rida-id")) continue;
       const dl = dateLigne(ligne);
       if (trie && (croissant ? dl > m.recu : dl < m.recu)) { ref = ligne; break; }
     }
-    tbody.insertBefore(tr, ref || separateur);
+    if (ref) tbody.insertBefore(tr, ref); else if (decroit) tbody.appendChild(tr); else tbody.insertBefore(tr, separateur);
   });
 }
 document.getElementById("fiche-container").addEventListener("click", (e) => {
