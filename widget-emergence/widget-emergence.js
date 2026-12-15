@@ -1,6 +1,6 @@
-// Widget Emergence — v0.255
+// Widget Emergence — v0.256
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.255";
+const VERSION_WIDGET = "0.256";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12415,13 +12415,19 @@ function equipeSdidIds() {
   cacheEquipeSdid = { acteurs: acteursParId, lignes: lignesEmergence, ids: ids }; return ids;
 }
 function coteActionRida(r, ligne) {
-  const ids = refListVersIds(r.Porteur), equipe = equipeSdidIds();
+  const equipe = equipeSdidIds(), ids = refListVersIds(r.Porteur).filter(id => acteursParId[id]);
   if (ids.length) { const interne = ids.some(id => equipe.has(Number(id))), externe = ids.some(id => !equipe.has(Number(id))); return { porteur: interne, demandeur: externe }; }
+  // Porteur saisi en texte libre : on cherche les acteurs nommés ; sans correspondance, l'action est comptée côté porteur (équipe).
   const t = normaliserTexteRecherche(typeof r.Porteur === "string" ? r.Porteur : ""); if (!t) return { porteur: false, demandeur: false };
-  const dem = normaliserTexteRecherche(personnesTexte(ligne && ligne.Sponsor)), por = normaliserTexteRecherche(String((ligne && ligne.Porteurs) || ""));
-  if (dem && (t === dem || dem.indexOf(t) !== -1)) return { porteur: false, demandeur: true };
-  if (/sdid/.test(t) || (por && (t === por || por.indexOf(t) !== -1))) return { porteur: true, demandeur: false };
-  return { porteur: false, demandeur: false };
+  let porteur = /sdid/.test(t), demandeur = false;
+  const dem = normaliserTexteRecherche(personnesTexte(ligne && ligne.Sponsor));
+  if (dem && (t === dem || dem.indexOf(t) !== -1 || t.indexOf(dem) !== -1)) demandeur = true;
+  Object.keys(acteursParId).forEach(k => {
+    const nom = normaliserTexteRecherche(acteursParId[k].Nom_et_Prenom || ""); if (nom.length < 4 || t.indexOf(nom) === -1) return;
+    if (equipe.has(Number(k))) porteur = true; else demandeur = true;
+  });
+  if (!porteur && !demandeur) porteur = true;
+  return { porteur: porteur, demandeur: demandeur };
 }
 function actionsOuvertesParDemande() {
   const c = cacheActionsEtats;
@@ -12431,8 +12437,8 @@ function actionsOuvertesParDemande() {
     if (r.RIDA !== "A" || r.Fait_le) return;
     const id = idDepuisRef(r.ID2), cote = coteActionRida(r, parId.get(id));
     if (!cote.porteur && !cote.demandeur) return;
-    const e = map.get(id) || { porteur: false, demandeur: false };
-    if (cote.porteur) e.porteur = true; if (cote.demandeur) e.demandeur = true;
+    const e = map.get(id) || { porteur: false, demandeur: false, nbP: 0, nbD: 0 };
+    if (cote.porteur) { e.porteur = true; e.nbP++; } if (cote.demandeur) { e.demandeur = true; e.nbD++; }
     map.set(id, e);
   });
   cacheActionsEtats = { rida: ridaToutes, acteurs: acteursParId, lignes: lignesEmergence, map: map };
@@ -12477,7 +12483,7 @@ function ouvrirPopupEtats(ancre, ligneId) {
     const auto = etatAutoActif(d, ligne);
     return "<label title=\"" + (d.statut ? "Automatique : " + escapeHtml(libelleLienEtat(d.statut)) : "État manuel") + "\"><input type='checkbox' value=\"" + escapeHtml(d.id) + "\"" + (auto || (!d.statut && man.has(d.id)) ? " checked" : "") + (d.statut ? " disabled" : "") + ">" +
       escapeHtml(d.icone) + " " + escapeHtml(d.libelle) + (d.statut ? " <span style='color:#888;font-size:11px;'>(automatique : " + escapeHtml(libelleLienEtat(d.statut)) + (auto ? " : actif" : "") + ")</span>" : "") + "</label>";
-  }).join("") : "<div class='popup-typologie-note'>Aucun état défini : ⚙ Paramètres → États.</div>";
+  }).join("") + (() => { const e = actionsOuvertesParDemande().get(ligne.id); return "<div class='popup-typologie-note'>Actions RIDA ouvertes détectées : porteur " + (e ? e.nbP : 0) + " · demandeur " + (e ? e.nbD : 0) + "</div>"; })() : "<div class='popup-typologie-note'>Aucun état défini : ⚙ Paramètres → États.</div>";
   document.body.appendChild(popup);
   const r = ancre.getBoundingClientRect(), l = popup.offsetWidth, h = popup.offsetHeight;
   popup.style.left = Math.max(4, Math.min(r.left, window.innerWidth - l - 8)) + "px";
