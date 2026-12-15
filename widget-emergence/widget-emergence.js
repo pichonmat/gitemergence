@@ -1,6 +1,6 @@
-// Widget Emergence — v0.258
+// Widget Emergence — v0.259
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.258";
+const VERSION_WIDGET = "0.259";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -868,6 +868,7 @@ const DELAI_DOUBLE_CLIC_MS = 400;
 let timerEditionListe = null; // édition en place différée : annulée si un double clic suit
 let filtrePrioriteSelection = new Set();      // vide = toutes les priorités (valeur "" = sans priorité)
 let filtreTypologieSelection = new Set();    // vide = toutes les typologies
+let filtreEtatSelection = new Set();          // ids d'états ("" = sans état) ; vide = tous (v0.259)
 let filtreOsSelection = new Set();           // vide = toutes les offres & services (v0.166)
 let filtreTagSelection = new Set();          // vide = tous les tags (v0.166)
 let filtreOrganisationSelection = new Set(); // vide = toutes les organisations
@@ -1531,6 +1532,7 @@ function appliquerFiltres(lignes) {
     if (filtrePrioriteSelection.size > 0 && !filtrePrioriteSelection.has(l.Priorite || "")) return false;
     if (filtreTypologieSelection.size > 0 && !typologiesDeLigne(l).some(t => filtreTypologieSelection.has(t))) return false;
     if (filtreTagSelection.size > 0 && !tagsDeLigne(l).some(t => filtreTagSelection.has(t))) return false;
+    if (filtreEtatSelection.size > 0) { const ids = etatsDeLigne(l).map(e => e.id); if (!(ids.length ? ids.some(i => filtreEtatSelection.has(i)) : filtreEtatSelection.has(""))) return false; }
     if (filtreOsSelection.size > 0 && !osDeLigne(l).some(t => filtreOsSelection.has(t))) return false;
     if (filtreOrganisationSelection.size > 0 && !filtreOrganisationSelection.has(l.Organisation)) return false;
     if (filtreSponsorTexte) {
@@ -1634,6 +1636,7 @@ function filtreListeColonneEstActif(champ) {
   if (champ === "typologie") return filtreTypologieSelection.size > 0;
   if (champ === "tag") return filtreTagSelection.size > 0;
   if (champ === "os") return filtreOsSelection.size > 0;
+  if (champ === "etat") return filtreEtatSelection.size > 0;
   if (champ === "organisation") return filtreOrganisationSelection.size > 0;
   if (champ === "sponsor") return !!filtreSponsorTexte;
   if (champ === "porteur") return !!filtrePorteurTexte;
@@ -1658,6 +1661,7 @@ function effacerFiltreListeColonne(champ) {
   else if (champ === "typologie") { filtreTypologieSelection.clear(); }
   else if (champ === "tag") filtreTagSelection.clear();
   else if (champ === "os") filtreOsSelection.clear();
+  else if (champ === "etat") filtreEtatSelection.clear();
   else if (champ === "organisation") filtreOrganisationSelection.clear();
   else if (champ === "sponsor") filtreSponsorTexte = "";
   else if (champ === "porteur") filtrePorteurTexte = "";
@@ -1738,6 +1742,11 @@ function construireContenuPopupFiltreListeColonne(champ) {
     return Object.keys(COULEURS_STATUT).map(s =>
       "<label title=\"" + escapeHtml(descriptionStatut(s)) + "\"><input type='checkbox' class='case-filtre-liste-statut' value=\"" + escapeHtml(s) + "\"" +
       (filtreStatutSelection.has(s) ? " checked" : "") + ">" + escapeHtml(s) + "</label>"
+    ).join("");
+  }
+  if (champ === "etat") {
+    return etatsDefinis().map(d => [d.id, d.icone + " " + d.libelle]).concat([["", "Sans état"]]).map(([v, lib]) =>
+      "<label><input type='checkbox' class='case-filtre-liste-etat' value=\"" + escapeHtml(v) + "\"" + (filtreEtatSelection.has(v) ? " checked" : "") + ">" + escapeHtml(lib) + "</label>"
     ).join("");
   }
   if (champ === "priorite") {
@@ -1896,6 +1905,14 @@ function ouvrirPopupFiltreListeColonne(th, icone) {
       mettreAJourIconesFiltreListe();
     });
   });
+  popup.querySelectorAll(".case-filtre-liste-etat").forEach(cb => {
+    cb.addEventListener("change", () => {
+      if (cb.checked) filtreEtatSelection.add(cb.value);
+      else filtreEtatSelection.delete(cb.value);
+      afficherListe();
+      mettreAJourIconesFiltreListe();
+    });
+  });
   popup.querySelectorAll(".case-filtre-liste-os").forEach(cb => {
     cb.addEventListener("change", () => {
       if (cb.checked) filtreOsSelection.add(cb.value);
@@ -1963,6 +1980,7 @@ document.getElementById("btn-reset-filtres").addEventListener("click", () => {
   filtreArchivees = "masquees"; { const sa = document.getElementById("filtre-archivees"); if (sa) sa.value = "masquees"; }
   filtreTagSelection = new Set();
   filtreOsSelection = new Set();
+  filtreEtatSelection = new Set();
   filtreOrganisationSelection = new Set();
   filtreSponsorTexte = "";
   filtrePorteurTexte = "";
