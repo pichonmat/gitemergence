@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.246 -->
+<!-- Widget Emergence — v0.247 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -284,6 +284,8 @@
     <label class="msg-lib-date">au <input type="date" id="msg-date-fin"></label>
     <button type="button" id="msg-reinit" class="btn-secondaire" title="Efface tous les filtres">Effacer les filtres</button>
     <button type="button" id="msg-mapping-auto" class="btn-secondaire" title="Rattache aux demandes les messages qui n'en ont pas encore, d'après l'expéditeur">⚡ Mapping automatique</button>
+    <button type="button" id="msg-doublons" class="btn-secondaire" title="Détecte les doublons (même expéditeur, sujet, jour et contenu) : les copies sont sélectionnées, un exemplaire par groupe reste désélectionné">🧹 Doublons</button>
+    <button type="button" id="msg-conv" class="btn-secondaire" title="Mode conversation : ne garde que le dernier message de chaque fil (même sujet, « Re: » ignoré) ; cliquer sur 💬 n déplie le fil">💬 Conversations</button>
     <div class="filtre-multi-conteneur" id="conteneur-config-colonnes-messages">
       <button type="button" id="btn-config-colonnes-messages" class="btn-filtre-multi btn-config-colonnes" title="Afficher / masquer, réinitialiser les colonnes">⚙</button>
       <div class="popup-filtre-multi" id="popup-config-colonnes-messages" style="display:none;"></div>
@@ -1904,6 +1906,12 @@
   .poignee-redimension { display: flex; align-items: center; justify-content: center; background: #3b5bdb; border-color: #3b5bdb; color: #fff; padding: 3px 26px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
   .poignee-redimension:hover { background: #2f4ac0; color: #fff; border-color: #2f4ac0; }
   .poignee-redimension .fleche-plate { font-size: calc(16px * var(--echelle-texte)); transform: scaleY(0.7); }
+  #msg-doublons.actif-mode, #msg-conv.actif-mode { background: #3b5bdb; border-color: #3b5bdb; color: #fff; }
+  .msg-conv-badge { display: inline-block; cursor: pointer; font-size: 0.85em; font-weight: 700; color: #1e40af; background: #dbeafe; border-radius: 10px; padding: 0 7px; margin-right: 6px; }
+  .msg-conv-badge:hover { background: #bfdbfe; }
+  .msg-dbl-garde, .msg-dbl-copie { display: inline-block; font-size: 0.8em; font-weight: 700; border-radius: 4px; padding: 0 6px; margin-right: 6px; }
+  .msg-dbl-garde { color: #166534; background: #dcfce7; } .msg-dbl-copie { color: #9a3412; background: #ffedd5; }
+  tr[data-ancien] td { background: #f8fafc; color: #6b7280; }
 </style>
 
 <div class="modale-fond" id="modale-ppt-fond" style="display:none;">

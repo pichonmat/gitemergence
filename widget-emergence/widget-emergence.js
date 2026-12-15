@@ -1,6 +1,6 @@
-// Widget Emergence — v0.246
-// Numéro de release : <majeure>.<build> (0.246 = release majeure 0, build 212).
-const VERSION_WIDGET = "0.246";
+// Widget Emergence — v0.247
+// Numéro de release : <majeure>.<build> (0.247 = release majeure 0, build 213).
+const VERSION_WIDGET = "0.247";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -11538,7 +11538,7 @@ function deplacerColonneMessages(col, cible, avant) {
 function afficherMessages() {
   appliquerDispositionMessages();
   const corps = document.getElementById("corps-messages");
-  messagesAffiches = messagesFiltresTries();
+  messagesAffiches = appliquerModesMessages(messagesFiltresTries());
   [...msgSelection].forEach(id => { if (!messagesBrut.some(m => m.id === id)) msgSelection.delete(id); });
   majBarreSelectionMessages();
   document.querySelectorAll("#table-messages th[data-col-msg]").forEach(th => {
@@ -11546,7 +11546,7 @@ function afficherMessages() {
     if (f) f.textContent = th.getAttribute("data-col-msg") === triMessages.col ? (triMessages.sens === "asc" ? "▲" : "▼") : "";
   });
   document.getElementById("msg-compteur").textContent = messagesErreur ? "" :
-    messagesAffiches.length + " message" + (messagesAffiches.length > 1 ? "s" : "") + (messagesAffiches.length !== messagesBrut.length ? " sur " + messagesBrut.length : "");
+    messagesAffiches.length + " message" + (messagesAffiches.length > 1 ? "s" : "") + (messagesAffiches.length !== messagesBrut.length ? " sur " + messagesBrut.length : "") + (modeDoublonsMsg ? " · doublons : " + msgSelection.size + " copie(s) sélectionnée(s), un exemplaire conservé par groupe" : modeConversationMsg ? " · mode conversation (dernier message de chaque fil)" : "");
   if (messagesErreur) { corps.innerHTML = "<tr><td colspan='8' class='msg-vide'>" + escapeHtml(messagesErreur) + "</td></tr>"; return; }
   if (!messagesAffiches.length) { corps.innerHTML = "<tr><td colspan='8' class='msg-vide'>Aucun message.</td></tr>"; return; }
   corps.innerHTML = messagesAffiches.map((m, i) => {
@@ -11555,11 +11555,11 @@ function afficherMessages() {
       Sens: "<td title='" + (m.sens === "sortant" ? "Message envoyé" : "Message reçu") + "' class='msg-sens msg-sens-" + m.sens + "'>" + (m.sens === "sortant" ? "↑ envoyé" : "↓ reçu") + "</td>",
       Expediteur: "<td title=\"" + escapeHtml(m.expediteur) + "\">" + escapeHtml(m.expediteur) + "</td>",
       Destinataires: "<td title=\"" + escapeHtml(m.destinataires) + "\">" + escapeHtml(m.destinataires) + "</td>",
-      Sujet: "<td title=\"" + escapeHtml(m.sujet) + "\">" + escapeHtml(m.sujet || "(sans sujet)") + "</td>",
+      Sujet: "<td title=\"" + escapeHtml(m.sujet) + "\">" + badgeSujetMessage(m) + escapeHtml(m.sujet || "(sans sujet)") + "</td>",
       Demandes: celluleDemandesMessageHtml(m)
     };
     return "<tr data-msg-index='" + i + "'" + (m.traite || msgSelection.has(m.id) ? " class='" + (m.traite ? "msg-ligne-traitee" : "") + (msgSelection.has(m.id) ? " msg-ligne-selectionnee" : "") + "'" : "") + "><td class='msg-actions'><input type='checkbox' class='msg-case' title='Sélectionner (Maj + clic : plage)'" + (msgSelection.has(m.id) ? " checked" : "") + ">" + boutonTraiteHtml(m) + "<span class='msg-corbeille' title='Supprimer ce message'>🗑</span></td>" + colonnesMessagesVisiblesOrdonnees().map(c => cellules[c]).join("") + "</tr>";
-  }).join("");
+  }).map((h, i) => messagesAffiches[i].convAncien ? h.replace("<tr ", "<tr data-ancien='1' ") : h).join("");
 }
 
 // --- Sélection multiple de messages (v0.183) : cases à cocher, Maj + clic pour une plage, actions groupées traité / non traité / supprimer ---
@@ -11607,13 +11607,111 @@ function rafraichirApresActionGroupee() {
   if (document.getElementById("fiche-messages")) rafraichirOngletMessagesFiche();
   else if (ligneSelectionneeId != null && document.getElementById("rida-tbody")) insererMessagesDansRida(messagesBrut.filter(x => x.demandes.includes(ligneSelectionneeId)));
 }
+
+// ===================== Doublons et mode conversation (v0.247) =====================
+// Doublons : même sens, même expéditeur, même sujet, même jour et même contenu. Dans chaque groupe on conserve un exemplaire
+// (celui lié à une demande, puis traité, puis le plus ancien) ; les autres sont sélectionnés pour suppression.
+// Conversation : ne garde que le dernier message de chaque fil (sujet sans « Re: / TR: / Fwd: »), le fil se déplie au clic sur 💬 n.
+let modeDoublonsMsg = false, modeConversationMsg = false;
+const conversationsDepliees = new Set();
+function sujetConversation(s) {
+  let t = String(s || "").trim();
+  for (let i = 0; i < 6; i++) { const n = t.replace(/^\s*(re|tr|fw|fwd|réf|ref)\s*:\s*/i, "").replace(/^\s*\[[^\]]{1,30}\]\s*/, ""); if (n === t) break; t = n; }
+  return normaliserTexteRecherche(t).replace(/\s+/g, " ").trim();
+}
+function groupesDoublonsMessages() {
+  const g = new Map();
+  messagesBrut.forEach(m => {
+    const jour = Math.floor((m.recu || 0) / 86400);
+    const cle = [m.sens, emailsDeTexte(m.expediteur).join(",") || normaliserTexteRecherche(m.expediteur), sujetConversation(m.sujet) + "|" + String(m.sujet || "").trim().toLowerCase().slice(0, 200), jour,
+      String(m.message || "").replace(/\s+/g, " ").trim().slice(0, 3000)].join("¦");
+    if (!g.has(cle)) g.set(cle, []); g.get(cle).push(m);
+  });
+  const res = [];
+  g.forEach(l => {
+    if (l.length < 2) return;
+    l.sort((a, b) => (b.demandes.length - a.demandes.length) || (Number(b.traite) - Number(a.traite)) || (a.id - b.id));
+    res.push({ garde: l[0], copies: l.slice(1), tous: l });
+  });
+  return res;
+}
+function appliquerModesMessages(liste) {
+  messagesBrut.forEach(m => { m.dblGarde = undefined; m.convNb = 0; m.convAncien = false; m.convCle = ""; });
+  if (modeDoublonsMsg) {
+    const groupes = groupesDoublonsMessages(), ordre = new Map();
+    groupes.forEach((gr, k) => gr.tous.forEach(m => { m.dblGarde = m === gr.garde; ordre.set(m.id, k * 10 + (m === gr.garde ? 0 : 1)); }));
+    return liste.filter(m => ordre.has(m.id)).sort((a, b) => ordre.get(a.id) - ordre.get(b.id) || a.id - b.id);
+  }
+  if (modeConversationMsg) {
+    const nb = new Map();
+    messagesBrut.forEach(m => { const c = sujetConversation(m.sujet); m.convCle = c; if (c) nb.set(c, (nb.get(c) || 0) + 1); });
+    const dernier = new Map();
+    liste.forEach(m => { if (!m.convCle) return; const d = dernier.get(m.convCle); if (!d || m.recu > d.recu || (m.recu === d.recu && m.id > d.id)) dernier.set(m.convCle, m); });
+    const sortie = [];
+    liste.forEach(m => {
+      if (!m.convCle) { sortie.push(m); return; }
+      m.convNb = nb.get(m.convCle) || 1;
+      if (dernier.get(m.convCle) === m) sortie.push(m);
+      else if (conversationsDepliees.has(m.convCle)) { m.convAncien = true; sortie.push(m); }
+    });
+    // un fil déplié reste groupé : plus récent d'abord, suivi de ses messages plus anciens
+    const parFil = new Map(); sortie.forEach(m => { if (m.convAncien) { if (!parFil.has(m.convCle)) parFil.set(m.convCle, []); parFil.get(m.convCle).push(m); } });
+    const final = [];
+    sortie.forEach(m => { if (m.convAncien) return; final.push(m); (parFil.get(m.convCle) || []).sort((a, b) => b.recu - a.recu).forEach(x => final.push(x)); });
+    return final;
+  }
+  return liste;
+}
+function badgeSujetMessage(m) {
+  if (modeDoublonsMsg && m.dblGarde !== undefined) return m.dblGarde ? "<span class='msg-dbl-garde' title='Exemplaire conservé'>✔ conservé</span>" : "<span class='msg-dbl-copie' title='Copie : sélectionnée pour suppression'>≈ doublon</span>";
+  if (modeConversationMsg && m.convNb > 1 && !m.convAncien) return "<span class='msg-conv-badge' data-conv=\"" + escapeHtml(m.convCle) + "\" title='" + m.convNb + " messages dans ce fil — cliquer pour " + (conversationsDepliees.has(m.convCle) ? "replier" : "déplier") + "'>💬 " + m.convNb + (conversationsDepliees.has(m.convCle) ? " ▾" : " ▸") + "</span>";
+  return "";
+}
+async function fusionnerLiensDoublons() { // avant suppression : la demande liée à une copie est reportée sur l'exemplaire conservé
+  const actions = [];
+  groupesDoublonsMessages().forEach(gr => {
+    if (!gr.copies.some(c => msgSelection.has(c.id)) || msgSelection.has(gr.garde.id)) return;
+    const union = [...new Set(gr.tous.flatMap(m => m.demandes))];
+    if (union.length !== gr.garde.demandes.length) actions.push([gr.garde, union]);
+  });
+  if (!actions.length || !colonneDemandesMessagesPresente) return;
+  await grist.docApi.applyUserActions(actions.map(([m, u]) => ["UpdateRecord", TABLE_MESSAGES, m.id, { Demandes: ["L"].concat(u) }]));
+  actions.forEach(([m, u]) => { m.demandes = u.slice(); });
+}
+function basculerModeDoublons(actif) {
+  modeDoublonsMsg = actif;
+  if (actif) {
+    modeConversationMsg = false;
+    const gr = groupesDoublonsMessages();
+    msgSelection.clear(); gr.forEach(g => g.copies.forEach(c => msgSelection.add(c.id)));
+    if (!gr.length) { modeDoublonsMsg = false; document.getElementById("msg-compteur").textContent = "Aucun doublon détecté."; }
+  }
+  document.getElementById("msg-doublons").classList.toggle("actif-mode", modeDoublonsMsg);
+  document.getElementById("msg-conv").classList.toggle("actif-mode", modeConversationMsg);
+  afficherMessages();
+  if (actif && !modeDoublonsMsg) document.getElementById("msg-compteur").textContent = "Aucun doublon détecté.";
+}
+document.getElementById("msg-doublons").addEventListener("click", () => basculerModeDoublons(!modeDoublonsMsg));
+document.getElementById("msg-conv").addEventListener("click", () => {
+  modeConversationMsg = !modeConversationMsg; if (modeConversationMsg) { modeDoublonsMsg = false; }
+  document.getElementById("msg-doublons").classList.toggle("actif-mode", modeDoublonsMsg);
+  document.getElementById("msg-conv").classList.toggle("actif-mode", modeConversationMsg);
+  afficherMessages();
+});
+document.getElementById("corps-messages").addEventListener("click", (e) => {
+  const b = e.target.closest(".msg-conv-badge"); if (!b) return;
+  e.stopImmediatePropagation();
+  const c = b.getAttribute("data-conv"); if (conversationsDepliees.has(c)) conversationsDepliees.delete(c); else conversationsDepliees.add(c);
+  afficherMessages();
+}, true);
+
 document.getElementById("msg-case-tout").addEventListener("change", (e) => {
   if (e.target.checked) messagesAffiches.forEach(m => msgSelection.add(m.id)); else messagesAffiches.forEach(m => msgSelection.delete(m.id));
   afficherMessages();
 });
 document.getElementById("msg-sel-traite").addEventListener("click", async () => { if (await marquerTraiteMessages(msgSelection, true)) rafraichirApresActionGroupee(); });
 document.getElementById("msg-sel-non-traite").addEventListener("click", async () => { if (await marquerTraiteMessages(msgSelection, false)) rafraichirApresActionGroupee(); });
-document.getElementById("msg-sel-supprimer").addEventListener("click", async () => { await supprimerMessagesSelection(); rafraichirApresActionGroupee(); });
+document.getElementById("msg-sel-supprimer").addEventListener("click", async () => { if (modeDoublonsMsg) { try { await fusionnerLiensDoublons(); } catch (e) { /* liens non reportés */ } } await supprimerMessagesSelection(); if (modeDoublonsMsg && !groupesDoublonsMessages().length) { modeDoublonsMsg = false; document.getElementById("msg-doublons").classList.remove("actif-mode"); } rafraichirApresActionGroupee(); });
 document.getElementById("msg-sel-annuler").addEventListener("click", () => { msgSelection.clear(); afficherMessages(); });
 
 // Association en masse (v0.184) : ajoute une demande aux messages sélectionnés (les liens existants sont conservés).
