@@ -1,6 +1,6 @@
-// Widget Emergence — v0.254
+// Widget Emergence — v0.255
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.254";
+const VERSION_WIDGET = "0.255";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12403,9 +12403,20 @@ const STATUT_ACTION_DEMANDEUR = "@rida:demandeur", STATUT_ACTION_PORTEUR = "@rid
 const LIBELLES_LIENS_RIDA = { "@rida:demandeur": "Action RIDA ouverte du demandeur", "@rida:porteur": "Action RIDA ouverte du porteur" };
 const LIENS_RIDA_ANCIENS = { "Action du demandeur en cours": "@rida:demandeur", "Action du porteur en cours": "@rida:porteur" };
 let cacheActionsEtats = { rida: null, acteurs: null, lignes: null, map: null };
+// Équipe SDID (v0.255) : organisation contenant « SDID », ou acteur lié à une demande comme porteur (Emergence_Porteurs), ou nommé dans le champ Porteurs d'une demande.
+let cacheEquipeSdid = { acteurs: null, lignes: null, ids: null };
+function equipeSdidIds() {
+  const c = cacheEquipeSdid; if (c.acteurs === acteursParId && c.lignes === lignesEmergence) return c.ids;
+  const porteursTxt = lignesEmergence.map(l => normaliserTexteRecherche(String(l.Porteurs || ""))).filter(Boolean).join(" | "), ids = new Set();
+  Object.keys(acteursParId).forEach(k => {
+    const a = acteursParId[k], nom = normaliserTexteRecherche(a.Nom_et_Prenom || "");
+    if (acteurInterne(k) || refListVersIds(a.Emergence_Porteurs).length || /\(sdid\)/i.test(String(a.Complet || "")) || (nom.length > 4 && porteursTxt.indexOf(nom) !== -1)) ids.add(Number(k));
+  });
+  cacheEquipeSdid = { acteurs: acteursParId, lignes: lignesEmergence, ids: ids }; return ids;
+}
 function coteActionRida(r, ligne) {
-  const ids = refListVersIds(r.Porteur);
-  if (ids.length) { const interne = ids.some(id => acteurInterne(id)), externe = ids.some(id => !acteurInterne(id)); return { porteur: interne, demandeur: externe }; }
+  const ids = refListVersIds(r.Porteur), equipe = equipeSdidIds();
+  if (ids.length) { const interne = ids.some(id => equipe.has(Number(id))), externe = ids.some(id => !equipe.has(Number(id))); return { porteur: interne, demandeur: externe }; }
   const t = normaliserTexteRecherche(typeof r.Porteur === "string" ? r.Porteur : ""); if (!t) return { porteur: false, demandeur: false };
   const dem = normaliserTexteRecherche(personnesTexte(ligne && ligne.Sponsor)), por = normaliserTexteRecherche(String((ligne && ligne.Porteurs) || ""));
   if (dem && (t === dem || dem.indexOf(t) !== -1)) return { porteur: false, demandeur: true };
@@ -12440,7 +12451,7 @@ const ETATS_DEFAUT = [
 ];
 function etatsDefinis() {
   const l = lireParametreJson(PARAM_ETATS, null), src = Array.isArray(l) ? l : ETATS_DEFAUT;
-  return src.filter(e => e && e.id).map(e => ({ id: String(e.id), icone: String(e.icone || ""), libelle: String(e.libelle || ""), statut: LIENS_RIDA_ANCIENS[String(e.statut || "")] || String(e.statut || "") }));
+  return src.filter(e => e && e.id).map(e => ({ id: String(e.id), icone: String(e.icone || ""), libelle: String(e.libelle || ""), statut: (e.id === "action-demandeur" ? STATUT_ACTION_DEMANDEUR : e.id === "action-porteur" ? STATUT_ACTION_PORTEUR : (LIENS_RIDA_ANCIENS[String(e.statut || "")] || String(e.statut || ""))) }));
 }
 function etatsManuelsIds(l) { return typologiesDeValeur(l && l[COLONNE_ETATS]); }
 function etatsDeLigne(l) {
@@ -12545,7 +12556,7 @@ function rendreEditeurEtats() {
       return "<tr data-i='" + i + "'><td style='white-space:nowrap;'><button type='button' class='et-haut'" + dis + ">▲</button><button type='button' class='et-bas'" + dis + ">▼</button></td>" +
         "<td><input type='text' class='et-icone' value=\"" + escapeHtml(e.icone) + "\" style='width:56px;text-align:center;font-size:18px;'" + dis + "></td>" +
         "<td><input type='text' class='et-libelle' value=\"" + escapeHtml(e.libelle) + "\" style='width:240px;'" + dis + "></td>" +
-        "<td><select class='et-statut'" + dis + ">" + opts + "</select></td><td style='text-align:right;'>" + nb + "</td>" +
+        "<td><select class='et-statut'" + (/^action-(demandeur|porteur)$/.test(e.id) ? " disabled title='Attribué automatiquement selon les actions RIDA ouvertes'" : dis) + ">" + opts + "</select></td><td style='text-align:right;'>" + nb + "</td>" +
         "<td><button type='button' class='et-suppr' title='Supprimer cet état (les demandes concernées le perdent)'" + dis + ">✕</button></td></tr>";
     }).join("") + "</tbody></table>";
 }
