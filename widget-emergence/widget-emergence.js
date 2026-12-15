@@ -1,6 +1,6 @@
-// Widget Emergence — v0.242
-// Numéro de release : <majeure>.<build> (0.242 = release majeure 0, build 208).
-const VERSION_WIDGET = "0.242";
+// Widget Emergence — v0.243
+// Numéro de release : <majeure>.<build> (0.243 = release majeure 0, build 209).
+const VERSION_WIDGET = "0.243";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -10750,6 +10750,7 @@ document.addEventListener("click", (e) => {
 // --- Paramètres : onglets (v0.118) ---
 function afficherOngletParametres(nom) {
   if (nom === "sigles" && window.__chargerSigles) window.__chargerSigles();
+  if (nom === "messages" && window.__chargerBlacklist) window.__chargerBlacklist();
   document.querySelectorAll("#param-onglets .param-onglet-btn").forEach(b => b.classList.toggle("actif", b.getAttribute("data-onglet") === nom));
   document.querySelectorAll("#modale-parametres-fond .param-onglet-panneau").forEach(p => { p.style.display = p.getAttribute("data-onglet") === nom ? "" : "none"; });
 }
@@ -11285,6 +11286,17 @@ let triMessages = { col: "Recu", sens: "desc" };
 let messagesAffiches = [];    // liste filtrée + triée courante (pour ← →)
 let indexMessageOuvert = -1;
 
+// Liste noire d'expéditeurs (v0.243) : Emergence_Parametres, clé « messages_blacklist » (liste de motifs). Motif « x@y.fr » = adresse exacte,
+// « @y.fr » = tout le domaine, autre texte = contenu dans l'expéditeur (nom ou adresse). Ces messages sont écartés de l'onglet Messages,
+// des suggestions et du mapping automatique (ils restent dans la table Grist).
+const PARAM_BLACKLIST = "messages_blacklist";
+function blacklistMessages() { const l = lireParametreJson(PARAM_BLACKLIST, []); return Array.isArray(l) ? l.map(x => String(x || "").trim().toLowerCase()).filter(Boolean) : []; }
+function expediteurExclu(expediteur, motifs) {
+  const liste = motifs || blacklistMessages(); if (!liste.length) return false;
+  const texte = String(expediteur || "").toLowerCase(), mails = emailsDeTexte(texte);
+  return liste.some(p => p.startsWith("@") ? mails.some(a => a.endsWith(p)) : p.includes("@") ? mails.includes(p) : texte.includes(p));
+}
+let messagesExclusNb = 0;
 async function chargerMessages() {
   messagesErreur = "";
   try {
@@ -11301,6 +11313,7 @@ async function chargerMessages() {
       historique: String((t.Historique_traitement && t.Historique_traitement[i]) || ""),
       sens: /sort|envoy|sent|out/i.test(String(colBal ? t[colBal][i] : "")) ? "sortant" : "entrant"
     }));
+    { const motifs = blacklistMessages(), avant = messagesBrut.length; if (motifs.length) messagesBrut = messagesBrut.filter(m => !expediteurExclu(m.expediteur, motifs)); messagesExclusNb = avant - messagesBrut.length; }
     colonneDemandesMessagesPresente = "Demandes" in t;
     colonnesTraitementMessagesPresentes = "Traite" in t && "Traite_par" in t && "Traite_le" in t && "Historique_traitement" in t;
     messagesCharges = true;
@@ -11329,7 +11342,15 @@ function acteurImpliqueDansDemande(l, ids) { // nombre d'acteurs de ids impliqu�
 // Suggestion de demandes pour un message : acteurs dont le mail correspond à l'expéditeur (à défaut, aux destinataires), puis
 // demandes où ils sont sponsor, porteur ou partie prenante. S'il y en a plusieurs, on affine d'abord avec le titre (présent dans
 // le sujet ou le début du message), puis avec les destinataires (demandes impliquant le plus de destinataires connus).
+// Référence « EMG-0123 » (v0.243) : si le sujet ou le message cite une référence de demande existante, elle prévaut sur toute autre règle.
+function demandesParReference(m) {
+  const texte = String(m.sujet || "") + "\n" + String(m.message || "");
+  const ids = [...new Set([...texte.matchAll(/\bEMG[\s_-]?(\d{1,6})\b/gi)].map(x => Number(x[1])))];
+  return ids.filter(id => lignesEmergence.some(l => l.id === id));
+}
 function suggestionDemandesMessage(m) {
+  const parRef = demandesParReference(m);
+  if (parRef.length) return { ids: parRef, etat: "reference" };
   if (m.sens === "sortant") return suggestionDemandesMessageSortant(m);
   const expediteurs = acteursDeEmails(m.expediteur);
   const destinataires = acteursDeEmails(m.destinataires).filter(id => !expediteurs.includes(id));
@@ -11498,7 +11519,7 @@ function celluleDemandesMessageHtml(m) {
     return "<td title=\"" + escapeHtml(noms.join("\n")) + "\"><span class='msg-lien-demande'>" + escapeHtml(noms.join(", ")) + "</span></td>";
   }
   const sg = suggestionDemandesMessage(m);
-  if (sg.ids.length) return "<td class='msg-suggestion' title=\"Suggestion d'après l'expéditeur (pas encore enregistrée)\">≈ " + escapeHtml(sg.ids.map(titreDemande).join(", ")) + "</td>";
+  if (sg.ids.length) return "<td class='msg-suggestion' title=\"" + (sg.etat === "reference" ? "Référence EMG- trouvée dans le message" : "Suggestion d'après l'expéditeur") + " (pas encore enregistrée)\">≈ " + escapeHtml(sg.ids.map(titreDemande).join(", ")) + "</td>";
   if (sg.etat === "ambigu") return "<td class='msg-suggestion' title=\"" + escapeHtml("Plusieurs demandes possibles :\n" + sg.candidats.map(titreDemande).join("\n")) + "\">? " + sg.candidats.length + " demandes possibles</td>";
   return "<td></td>";
 }
@@ -11778,7 +11799,7 @@ function rendreBlocDemandesMessage() {
     "<span class='chip'><span class='chip-texte' data-ouvrir-demande='" + id + "' style='cursor:pointer;' title='Ouvrir la demande'>" + escapeHtml(titreDemande(id)) + "</span>" +
     "<button type='button' class='chip-retirer' data-retirer-demande='" + id + "' title='Supprimer ce lien'>×</button></span>").join("") : "<span style='color:#888;'>Aucune demande liée</span>";
   const sg = m.demandes.length ? { ids: [] } : suggestionDemandesMessage(m);
-  const sug = sg.ids.length ? "<div class='msg-sugg'>Suggestion d'après l'expéditeur : " + sg.ids.map(id => "<button type='button' class='btn-secondaire' data-lier-demande='" + id + "'>+ " + escapeHtml(titreDemande(id)) + "</button>").join(" ") + "</div>"
+  const sug = sg.ids.length ? "<div class='msg-sugg'>" + (sg.etat === "reference" ? "Référence EMG- citée dans le message : " : "Suggestion d'après l'expéditeur : ") + sg.ids.map(id => "<button type='button' class='btn-secondaire' data-lier-demande='" + id + "'>+ " + escapeHtml(titreDemande(id)) + "</button>").join(" ") + "</div>"
     : (sg.etat === "ambigu" ? "<div class='msg-sugg'>Plusieurs demandes possibles pour cet expéditeur : " + sg.candidats.map(id => "<button type='button' class='btn-secondaire' data-lier-demande='" + id + "'>+ " + escapeHtml(titreDemande(id)) + "</button>").join(" ") + "</div>" : "");
   zone.innerHTML = "<div><b>Demandes liées</b> <span class='chips-conteneur' style='display:inline-flex;'>" + chips + "</span></div>" + sug +
     "<div class='ajout-pp-conteneur' style='margin-top:4px;'><input type='text' id='msg-demande-saisie' list='msg-demandes-datalist' placeholder='Lier à une demande (titre ou n°)…'><datalist id='msg-demandes-datalist'>" + optionsDemandesDatalist() + "</datalist><button type='button' id='msg-demande-ajouter' title='Ajouter ce lien'>+</button></div>";
@@ -12189,6 +12210,27 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
   ouvrirMessage(lies.findIndex(x => x.id === Number(tr.getAttribute("data-msg-id"))));
 });
 
+
+
+// ===================== Paramètres : liste noire des expéditeurs (v0.243) =====================
+(function initBlacklistMessages() {
+  const zone = document.getElementById("bl-motifs"); if (!zone) return;
+  const msg = (t, err) => { const m = document.getElementById("bl-msg"); m.textContent = t; m.className = "modale-msg" + (err ? " erreur" : ""); };
+  window.__chargerBlacklist = () => {
+    zone.value = blacklistMessages().join("\n"); zone.disabled = !estAdmin(); document.getElementById("bl-enregistrer").disabled = !estAdmin();
+    msg(estAdmin() ? (messagesExclusNb ? messagesExclusNb + " message(s) actuellement exclu(s)." : "") : "Lecture seule : réservé aux administrateurs.");
+  };
+  document.getElementById("bl-enregistrer").addEventListener("click", async () => {
+    if (!estAdmin()) return;
+    const motifs = [...new Set(zone.value.split(/\n|;/).map(x => x.trim()).filter(Boolean))];
+    try {
+      await ecrireParametreJson(PARAM_BLACKLIST, motifs, "Expéditeurs exclus des messages (liste noire)");
+      await chargerMessages();
+      if (typeof afficherMessages === "function") { try { afficherMessages(); } catch (e) { /* onglet non affiché */ } }
+      zone.value = motifs.join("\n"); msg("✅ Enregistré (" + motifs.length + " motif(s)) · " + messagesExclusNb + " message(s) exclu(s).");
+    } catch (e) { msg("⚠️ " + e.message, true); }
+  });
+})();
 
 // ===================== Sigles des organisations (v0.240) =====================
 const PARAM_SIGLES = "sigles_organisations";
