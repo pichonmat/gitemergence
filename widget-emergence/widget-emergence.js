@@ -1,6 +1,6 @@
-// Widget Emergence — v0.257
+// Widget Emergence — v0.258
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.257";
+const VERSION_WIDGET = "0.258";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12400,7 +12400,8 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
 const PARAM_ETATS = "etats_demandes", COLONNE_ETATS = "Etats";
 // v0.254 : « Action du demandeur / du porteur en cours » ne dépend plus du statut mais des lignes RIDA de type Action non closes (en retard ou non).
 const STATUT_ACTION_DEMANDEUR = "@rida:demandeur", STATUT_ACTION_PORTEUR = "@rida:porteur";
-const LIBELLES_LIENS_RIDA = { "@rida:demandeur": "Action RIDA ouverte du demandeur", "@rida:porteur": "Action RIDA ouverte du porteur" };
+const STATUT_RETARD = "@rida:retard";
+const LIBELLES_LIENS_RIDA = { "@rida:demandeur": "Action RIDA ouverte du demandeur", "@rida:porteur": "Action RIDA ouverte du porteur", "@rida:retard": "Action RIDA ouverte en retard (échéance dépassée)" };
 const LIENS_RIDA_ANCIENS = { "Action du demandeur en cours": "@rida:demandeur", "Action du porteur en cours": "@rida:porteur" };
 let cacheActionsEtats = { rida: null, acteurs: null, lignes: null, map: null };
 // Équipe SDID (v0.255) : organisation contenant « SDID », ou acteur lié à une demande comme porteur (Emergence_Porteurs), ou nommé dans le champ Porteurs d'une demande.
@@ -12435,9 +12436,10 @@ function actionsOuvertesParDemande() {
   const parId = new Map(lignesEmergence.map(l => [l.id, l])), map = new Map();
   ridaToutes.forEach(r => {
     if (r.RIDA !== "A" || r.Fait_le) return;
-    const id = idDepuisRef(r.ID2), cote = coteActionRida(r, parId.get(id));
-    if (!cote.porteur && !cote.demandeur) return;
-    const e = map.get(id) || { porteur: false, demandeur: false, nbP: 0, nbD: 0 };
+    const id = idDepuisRef(r.ID2), cote = coteActionRida(r, parId.get(id)), enRetard = classeUrgenceAction(r) === "action-retard";
+    if (!cote.porteur && !cote.demandeur && !enRetard) return;
+    const e = map.get(id) || { porteur: false, demandeur: false, retard: false, nbP: 0, nbD: 0 };
+    if (enRetard) e.retard = true;
     if (cote.porteur) { e.porteur = true; e.nbP++; } if (cote.demandeur) { e.demandeur = true; e.nbD++; }
     map.set(id, e);
   });
@@ -12450,14 +12452,17 @@ function etatAutoActif(d, l) {
   return l.Statut === d.statut;
 }
 function libelleLienEtat(statut) { return LIBELLES_LIENS_RIDA[statut] || ("statut « " + statut + " »"); }
+const ETAT_RETARD = { id: "retard", icone: "⏰", libelle: "Action en retard", statut: STATUT_RETARD };
 const ETATS_DEFAUT = [
   { id: "action-demandeur", icone: "⏳", libelle: "Action demandeur en cours", statut: STATUT_ACTION_DEMANDEUR },
   { id: "action-porteur", icone: "⚠️", libelle: "Action porteur en cours", statut: STATUT_ACTION_PORTEUR },
-  { id: "arbitrage", icone: "❓", libelle: "Demande d'arbitrage", statut: "" }
+  { id: "arbitrage", icone: "❓", libelle: "Demande d'arbitrage", statut: "" },
+  ETAT_RETARD
 ];
 function etatsDefinis() {
   const l = lireParametreJson(PARAM_ETATS, null), src = Array.isArray(l) ? l : ETATS_DEFAUT;
-  return src.filter(e => e && e.id).map(e => ({ id: String(e.id), icone: String(e.icone || ""), libelle: String(e.libelle || ""), statut: (e.id === "action-demandeur" ? STATUT_ACTION_DEMANDEUR : e.id === "action-porteur" ? STATUT_ACTION_PORTEUR : (LIENS_RIDA_ANCIENS[String(e.statut || "")] || String(e.statut || ""))) }));
+  const avecRetard = src.some(e => e && e.id === "retard") ? src : src.concat([ETAT_RETARD]);
+  return avecRetard.filter(e => e && e.id).map(e => ({ id: String(e.id), icone: String(e.icone || ""), libelle: String(e.libelle || ""), statut: (e.id === "retard" ? STATUT_RETARD : e.id === "action-demandeur" ? STATUT_ACTION_DEMANDEUR : e.id === "action-porteur" ? STATUT_ACTION_PORTEUR : (LIENS_RIDA_ANCIENS[String(e.statut || "")] || String(e.statut || ""))) }));
 }
 function etatsManuelsIds(l) { return typologiesDeValeur(l && l[COLONNE_ETATS]); }
 function etatsDeLigne(l) {
@@ -12562,8 +12567,8 @@ function rendreEditeurEtats() {
       return "<tr data-i='" + i + "'><td style='white-space:nowrap;'><button type='button' class='et-haut'" + dis + ">▲</button><button type='button' class='et-bas'" + dis + ">▼</button></td>" +
         "<td><input type='text' class='et-icone' value=\"" + escapeHtml(e.icone) + "\" style='width:56px;text-align:center;font-size:18px;'" + dis + "></td>" +
         "<td><input type='text' class='et-libelle' value=\"" + escapeHtml(e.libelle) + "\" style='width:240px;'" + dis + "></td>" +
-        "<td><select class='et-statut'" + (/^action-(demandeur|porteur)$/.test(e.id) ? " disabled title='Attribué automatiquement selon les actions RIDA ouvertes'" : dis) + ">" + opts + "</select></td><td style='text-align:right;'>" + nb + "</td>" +
-        "<td><button type='button' class='et-suppr' title='Supprimer cet état (les demandes concernées le perdent)'" + dis + ">✕</button></td></tr>";
+        "<td><select class='et-statut'" + (/^(action-demandeur|action-porteur|retard)$/.test(e.id) ? " disabled title='Attribué automatiquement selon les actions RIDA ouvertes'" : dis) + ">" + opts + "</select></td><td style='text-align:right;'>" + nb + "</td>" +
+        "<td><button type='button' class='et-suppr' title='Supprimer cet état (les demandes concernées le perdent)'" + (e.id === "retard" ? " disabled" : dis) + ">✕</button></td></tr>";
     }).join("") + "</tbody></table>";
 }
 function lireChampsEditeurEtats() {
