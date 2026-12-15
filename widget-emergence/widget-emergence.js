@@ -1,6 +1,6 @@
-// Widget Emergence — v0.244
-// Numéro de release : <majeure>.<build> (0.244 = release majeure 0, build 210).
-const VERSION_WIDGET = "0.244";
+// Widget Emergence — v0.245
+// Numéro de release : <majeure>.<build> (0.245 = release majeure 0, build 211).
+const VERSION_WIDGET = "0.245";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -3874,8 +3874,9 @@ function afficherFicheComplete(ligne) {
     }
   });
   organisationInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") organisationInput.blur();
+    if (e.key === "Enter" && !organisationInput.__sugActive) organisationInput.blur();
   });
+  brancherSuggestionsOrganisation(organisationInput);
 
   // --- Édition du Sponsor (puce bleue + champ d'ajout avec autocomplétion) ---
   const sponsorInput = conteneur.querySelector("#sponsor-input");
@@ -12231,6 +12232,55 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
     } catch (e) { msg("⚠️ " + e.message, true); }
   });
 })();
+
+
+// ===================== Suggestions d'organisations (v0.245) =====================
+// Dans la fiche, après 3 lettres, propose les organisations déjà utilisées (chemins complets, ex. « MI/SG/DEPAFI ») qui
+// correspondent ; la saisie libre reste possible pour créer une nouvelle organisation.
+function organisationsExistantes() {
+  const n = new Map();
+  lignesEmergence.forEach(l => { const o = String(l.Organisation || "").trim(); if (o) n.set(o, (n.get(o) || 0) + 1); });
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr")).map(x => x[0]);
+}
+function brancherSuggestionsOrganisation(input) {
+  let popup = null, index = -1, items = [];
+  const fermer = () => { if (popup) popup.remove(); popup = null; index = -1; items = []; input.__sugActive = false; };
+  const surligner = () => { if (popup) [...popup.children].forEach((c, k) => c.classList.toggle("suggestion-active", k === index)); };
+  const choisir = (i) => { input.value = items[i]; fermer(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); };
+  const placer = () => {
+    if (!popup) return; const r = input.getBoundingClientRect();
+    popup.style.minWidth = Math.max(r.width, 220) + "px"; popup.style.maxHeight = "240px"; popup.style.overflowY = "auto";
+    const h = popup.offsetHeight, dessous = window.innerHeight - r.bottom - 6;
+    popup.style.top = ((h <= dessous || dessous >= r.top) ? r.bottom + 2 : Math.max(6, r.top - h - 2)) + "px";
+    popup.style.left = Math.min(r.left, Math.max(6, window.innerWidth - popup.offsetWidth - 6)) + "px";
+  };
+  const ouvrir = () => {
+    fermer();
+    const saisie = input.value.trim(), q = normaliserTexteRecherche(saisie);
+    if (q.length < 3) return;
+    const tous = organisationsExistantes().filter(o => normaliserTexteRecherche(o) !== q);
+    const debut = tous.filter(o => normaliserTexteRecherche(o).startsWith(q));
+    const segment = tous.filter(o => !debut.includes(o) && normaliserTexteRecherche(o).split("/").some(s => s.startsWith(q)));
+    const contient = tous.filter(o => !debut.includes(o) && !segment.includes(o) && normaliserTexteRecherche(o).includes(q));
+    items = debut.concat(segment, contient).slice(0, 12);
+    if (!items.length) return;
+    popup = document.createElement("div"); popup.className = "popup-suggestions-rida";
+    popup.innerHTML = items.map((t, i) => "<div class='suggestion-rida' data-i='" + i + "'>" + escapeHtml(t) + "</div>").join("") +
+      "<div style='padding:3px 8px;font-size:11px;color:#888;border-top:1px solid #eee;'>Entrée pour valider la saisie telle quelle (nouvelle organisation)</div>";
+    document.body.appendChild(popup); input.__sugActive = false; placer();
+    popup.addEventListener("mousedown", (e) => { e.preventDefault(); const c = e.target.closest(".suggestion-rida"); if (c) choisir(Number(c.getAttribute("data-i"))); });
+  };
+  input.addEventListener("input", ouvrir);
+  input.addEventListener("focus", () => { if (input.value.trim().length >= 3) ouvrir(); });
+  input.addEventListener("blur", () => setTimeout(fermer, 0));
+  input.addEventListener("keydown", (e) => {
+    if (!popup) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); index = Math.min(index + 1, items.length - 1); input.__sugActive = true; surligner(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); index = Math.max(index - 1, 0); input.__sugActive = true; surligner(); }
+    else if (e.key === "Enter" && index >= 0) { e.preventDefault(); choisir(index); input.blur(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fermer(); }
+  }, true);
+}
 
 // ===================== Sigles des organisations (v0.240) =====================
 const PARAM_SIGLES = "sigles_organisations";
