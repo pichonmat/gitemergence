@@ -1,6 +1,6 @@
-// Widget Emergence — v0.251
+// Widget Emergence — v0.252
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.251";
+const VERSION_WIDGET = "0.252";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12382,7 +12382,7 @@ function etatsDefinis() {
 function etatsManuelsIds(l) { return typologiesDeValeur(l && l[COLONNE_ETATS]); }
 function etatsDeLigne(l) {
   const man = new Set(etatsManuelsIds(l));
-  return etatsDefinis().map(d => { const auto = !!d.statut && l.Statut === d.statut; return (auto || man.has(d.id)) ? Object.assign({}, d, { auto, manuel: man.has(d.id) }) : null; }).filter(Boolean);
+  return etatsDefinis().map(d => { const auto = !!d.statut && l.Statut === d.statut, manuel = !d.statut && man.has(d.id); return (auto || manuel) ? Object.assign({}, d, { auto, manuel }) : null; }).filter(Boolean);
 }
 function celluleEtatHtml(l) {
   const e = etatsDeLigne(l), titre = e.length ? e.map(x => x.icone + " " + x.libelle + (x.auto ? " (selon le statut)" : "")).join("\n") : "Aucun état";
@@ -12401,8 +12401,8 @@ function ouvrirPopupEtats(ancre, ligneId) {
   const popup = document.createElement("div"); popup.className = "popup-typologie popup-etats";
   popup.innerHTML = defs.length ? defs.map(d => {
     const auto = !!d.statut && ligne.Statut === d.statut;
-    return "<label title=\"" + (d.statut ? "Lié au statut « " + escapeHtml(d.statut) + " »" : "État manuel") + "\"><input type='checkbox' value=\"" + escapeHtml(d.id) + "\"" + (auto || man.has(d.id) ? " checked" : "") + (auto ? " disabled" : "") + ">" +
-      escapeHtml(d.icone) + " " + escapeHtml(d.libelle) + (d.statut ? " <span style='color:#888;font-size:11px;'>(statut « " + escapeHtml(d.statut) + " »" + (auto ? " : actif" : "") + ")</span>" : "") + "</label>";
+    return "<label title=\"" + (d.statut ? "Lié au statut « " + escapeHtml(d.statut) + " »" : "État manuel") + "\"><input type='checkbox' value=\"" + escapeHtml(d.id) + "\"" + (auto || (!d.statut && man.has(d.id)) ? " checked" : "") + (d.statut ? " disabled" : "") + ">" +
+      escapeHtml(d.icone) + " " + escapeHtml(d.libelle) + (d.statut ? " <span style='color:#888;font-size:11px;'>(automatique, statut « " + escapeHtml(d.statut) + " »" + (auto ? " : actif" : "") + ")</span>" : "") + "</label>";
   }).join("") : "<div class='popup-typologie-note'>Aucun état défini : ⚙ Paramètres → États.</div>";
   document.body.appendChild(popup);
   const r = ancre.getBoundingClientRect(), l = popup.offsetWidth, h = popup.offsetHeight;
@@ -12430,7 +12430,7 @@ function rendreEditeurEtats() {
   const zone = document.getElementById("param-et-liste"); if (!zone) return;
   const adm = estAdmin(), noms = STATUTS.map(s => s.nom);
   [STATUT_ACTION_DEMANDEUR, STATUT_ACTION_PORTEUR].forEach(n => { if (!noms.includes(n)) noms.push(n); });
-  zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Icône</th><th>Libellé</th><th title='Si un statut est choisi, l&#39;état s&#39;affiche automatiquement pour les demandes ayant ce statut ; sinon il se pose à la main'>Lié au statut</th><th>Demandes</th><th></th></tr></thead><tbody>" +
+  zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Icône</th><th>Libellé</th><th title='Si un statut est choisi, l&#39;état est attribué automatiquement aux demandes ayant ce statut (non modifiable à la main) ; sinon il se pose à la main'>Lié au statut</th><th>Demandes</th><th></th></tr></thead><tbody>" +
     etEdition.map((e, i) => {
       const nb = lignesEmergence.filter(l => etatsDeLigne(l).some(x => x.id === e.id)).length, dis = adm ? "" : " disabled";
       const opts = "<option value=''>— manuel —</option>" + noms.concat(e.statut && !noms.includes(e.statut) ? [e.statut] : []).map(n => "<option value=\"" + escapeHtml(n) + "\"" + (n === e.statut ? " selected" : "") + ">" + escapeHtml(n) + "</option>").join("");
