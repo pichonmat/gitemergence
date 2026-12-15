@@ -192,3 +192,8 @@ Réponses du formulaire de satisfaction (formulaire Grist natif, voir `docs/form
 - Paramètre `etats_demandes` (table `Emergence_Parametres`) : liste JSON `{ id, icone, libelle, statut }`. Un état avec `statut` s'affiche automatiquement pour les demandes ayant ce statut ; sans statut, il est manuel.
 - Colonne `Etats` (Choice List, créée par le widget au premier état manuel posé) de la table `Emergence` : identifiants des états manuels.
 - Colonne « État » de la liste (⚙ Paramètres → États) ; libellés et icônes recherchables via la recherche globale.
+
+
+## Priorités configurables (v0.253)
+
+Paramètre `priorites` (table `Emergence_Parametres`) : liste JSON `[{valeur, code, couleur}]`. `valeur` est le texte stocké dans la colonne `Priorite` de `Emergence` (colonne Choice : y ajouter aussi les nouveaux niveaux). L'ordre de la liste sert au tri (le premier est le plus prioritaire). Éditeur : ⚙️ Paramètres → Priorités. Par défaut : P1 - HAUTE, P2- MOYENNE, P3- BASSE.

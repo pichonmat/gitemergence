@@ -1,6 +1,6 @@
-// Widget Emergence — v0.252
+// Widget Emergence — v0.253
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.252";
+const VERSION_WIDGET = "0.253";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -539,7 +539,46 @@ function descriptionStatut(statut) {
 }
 
 // Choix possibles pour Priorité (colonne Choice)
-const CHOIX_PRIORITE = ["P1 - HAUTE", "P2- MOYENNE", "P3- BASSE"];
+// Priorités configurables (v0.253) : ⚙ Paramètres → Priorités (clé « priorites »). valeur = texte stocké dans la colonne Priorite.
+const PARAM_PRIORITES = "priorites";
+const PRIORITES_DEFAUT = [
+  { valeur: "P1 - HAUTE", code: "P1", couleur: "#dc2626" },
+  { valeur: "P2- MOYENNE", code: "P2", couleur: "#ea8a1a" },
+  { valeur: "P3- BASSE", code: "P3", couleur: "#16a34a" }
+];
+const COULEUR_SANS_PRIORITE = "#9ca3af";
+function prioritesDefinies() {
+  const l = lireParametreJson(PARAM_PRIORITES, null), src = Array.isArray(l) && l.length ? l : PRIORITES_DEFAUT;
+  return src.filter(p => p && p.valeur).map(p => {
+    const valeur = String(p.valeur);
+    return { valeur: valeur, code: String(p.code || valeur.split(/\s*-/)[0] || valeur).trim().substring(0, 6).toUpperCase(), couleur: /^#[0-9a-f]{6}$/i.test(p.couleur || "") ? p.couleur : COULEUR_SANS_PRIORITE };
+  });
+}
+function choixPriorite() { return prioritesDefinies().map(p => p.valeur); }
+function prioriteDef(valeur) {
+  const v = String(valeur || "").trim(); if (!v) return null;
+  const defs = prioritesDefinies();
+  return defs.find(p => p.valeur === v) || defs.find(p => p.code === v.split(/\s*-/)[0].trim().toUpperCase()) || null;
+}
+function codePriorite(valeur) { const d = prioriteDef(valeur); return d ? d.code : String(valeur || "").trim().substring(0, 2).toUpperCase(); }
+function couleurPriorite(valeur) { const d = prioriteDef(valeur); return d ? d.couleur : COULEUR_SANS_PRIORITE; }
+function fondPriorite(couleur) {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(couleur || ""); if (!m) return "#ffffff";
+  const c = [m[1], m[2], m[3]].map(x => Math.round(255 - (255 - parseInt(x, 16)) * 0.1));
+  return "#" + c.map(x => x.toString(16).padStart(2, "0")).join("");
+}
+function rangPriorite(valeur) { const d = prioriteDef(valeur); return d ? prioritesDefinies().findIndex(p => p.valeur === d.valeur) : (String(valeur || "").trim() ? 998 : 999); }
+function stylePrioriteKanban(valeur) { const c = couleurPriorite(valeur); return "border-left-color:" + c + ";background:" + (prioriteDef(valeur) ? fondPriorite(c) : "#fff") + ";"; }
+function majLegendePriorites() {
+  const z = document.getElementById("kanban-legende"); if (!z) return;
+  z.innerHTML = prioritesDefinies().map(p => "<span class='kanban-pastille' style='background:" + p.couleur + "'></span>" + escapeHtml(p.code) + " ").join("") + "<span class='kanban-pastille' style='background:" + COULEUR_SANS_PRIORITE + "'></span>sans priorité";
+  const cp = document.getElementById("carto-priorites"); if (!cp) return;
+  const coches = new Set([...cp.querySelectorAll("input:checked")].map(i => i.value)), sig = prioritesDefinies().map(p => p.code).join("|");
+  if (cp.getAttribute("data-sig") === sig) return;
+  cp.setAttribute("data-sig", sig);
+  cp.innerHTML = "Priorité " + prioritesDefinies().map(p => "<label><input type='checkbox' value=\"" + escapeHtml(p.code) + "\"" + (cartoPriorites.has(p.code) ? " checked" : "") + ">" + escapeHtml(p.code) + "</label> ").join("") + "<label><input type='checkbox' value='∅'" + (cartoPriorites.has("∅") ? " checked" : "") + ">sans</label>";
+  cp.querySelectorAll("input").forEach(cb => cb.addEventListener("change", () => { if (cb.checked) cartoPriorites.add(cb.value); else cartoPriorites.delete(cb.value); afficherCartographie(); }));
+}
 
 // Choix possibles pour Typologie de la demande (colonne Choice)
 const CHOIX_TYPOLOGIE = [
@@ -1702,7 +1741,7 @@ function construireContenuPopupFiltreListeColonne(champ) {
     ).join("");
   }
   if (champ === "priorite") {
-    const options = CHOIX_PRIORITE.concat([""]);
+    const options = choixPriorite().concat([""]);
     return options.map(v =>
       "<label><input type='checkbox' class='case-filtre-liste-priorite' value=\"" + escapeHtml(v) + "\"" +
       (filtrePrioriteSelection.has(v) ? " checked" : "") + ">" + (v ? escapeHtml(v) : "Sans priorité") + "</label>"
@@ -2010,8 +2049,8 @@ function trierLignes(lignes) {
     }
     // Priorité : une demande sans priorité passe après P3 (équivaut à "P9") pour le tri
     if (colonneTri === "Priorite") {
-      vA = a.Priorite ? String(a.Priorite).trim() : "P9";
-      vB = b.Priorite ? String(b.Priorite).trim() : "P9";
+      vA = rangPriorite(a.Priorite);
+      vB = rangPriorite(b.Priorite);
     }
     if (colonneTri === "Activite_rida") {
       const x = activiteRidaCache.get(a.id) || { sem: 0, mois: 0, avant: 0 }, y = activiteRidaCache.get(b.id) || { sem: 0, mois: 0, avant: 0 };
@@ -2124,9 +2163,7 @@ function appliquerLargeursColonnes() {
 // avec le libellé complet en info-bulle. Valeurs : P1 - HAUTE, P2- MOYENNE, P3- BASSE.
 function iconePriorite(priorite) {
   if (!priorite) return "<span style='color:#bbb;'>—</span>";
-  const code = String(priorite).trim().substring(0, 2).toUpperCase();
-  const pastille = { P1: "🔴", P2: "🟠", P3: "🟢" }[code] || "⚪";
-  return "<span class='icone-priorite' title=\"" + escapeHtml(priorite) + "\">" + pastille + "</span>";
+  return "<span class='icone-priorite' title=\"" + escapeHtml(priorite) + "\"><span class='pastille-prio' style='background:" + couleurPriorite(priorite) + "'></span></span>";
 }
 
 // Infobulle (survol) de la liste des demandes : l'objet de la demande, sinon le titre.
@@ -2137,6 +2174,7 @@ function infobulleObjetDemande(ligne) {
 
 let activiteRidaCache = new Map();
 function afficherListe() {
+  try { majLegendePriorites(); } catch (e) { /* non bloquant */ }
   setTimeout(() => { try { migrerAnciensStatutsSiAdmin(); } catch (e) { /* non bloquant */ } }, 0);
   clearTimeout(timerEditionListe);
   const corps = document.getElementById("corps-tableau");
@@ -2526,7 +2564,7 @@ function activerEditionCellulesListe(corps) {
       if (type === "priorite") {
         champ = "Priorite";
         valeurInitiale = ligne[champ] || "";
-        let choix = CHOIX_PRIORITE.slice();
+        let choix = choixPriorite();
         if (valeurInitiale && !choix.includes(valeurInitiale)) choix.push(valeurInitiale);
         element = document.createElement("select");
         element.className = "select-liste-edition";
@@ -3268,7 +3306,7 @@ function afficherApercu(ligne) {
       "<h2 class='ap-editable' data-ap-type='ligne' data-ap-champ='Titre' title='Cliquer pour modifier le titre'>" + (texteChamp(d, "Titre") ? escapeHtml(texteChamp(d, "Titre")) : "(sans titre)") + "</h2>" +
       "<span class='ap-badge ap-editable' data-ap-type='statut' title='Cliquer pour changer le statut'>" + escapeHtml(d.Statut || "Statut ?") + "</span>" +
       etatsApercuHtml(d) +
-      "<span class='ap-badge prio ap-editable' data-ap-type='priorite' title='Cliquer pour changer la priorité'>" + escapeHtml(d.Priorite ? String(d.Priorite).trim().slice(0, 2).toUpperCase() : "P ?") + "</span>" +
+      "<span class='ap-badge prio ap-editable' data-ap-type='priorite' style='" + (d.Priorite ? "background:" + fondPriorite(couleurPriorite(d.Priorite)) + ";color:" + couleurPriorite(d.Priorite) + ";border:1px solid " + couleurPriorite(d.Priorite) + ";" : "") + "' title='Cliquer pour changer la priorité'>" + escapeHtml(d.Priorite ? codePriorite(d.Priorite) : "P ?") + "</span>" +
       "<span class='ap-droite'>" + boutonsExportHtml(d.id, "ap-btn-exp") +
       "<button type='button' class='ap-btn' data-action='ouvrir-fiche' data-id='" + d.id + "'>Ouvrir la fiche ↗</button>" +
       "<button type='button' class='ap-x' data-action='fermer-apercu' title='Masquer l’aperçu' aria-label='Masquer l’aperçu'>✕</button></span></div>" +
@@ -3317,7 +3355,7 @@ document.addEventListener("click", (e) => {
   const finir = (valeur, change) => { if (fini) return; fini = true; if (!change) { terminerEditionApercu(); return; } enregistrerChampListe(id, champEff, valeur); };
   if (type === "priorite") {
     champEff = "Priorite"; init = ligne.Priorite || "";
-    const choix = CHOIX_PRIORITE.slice(); if (init && !choix.includes(init)) choix.push(init);
+    const choix = choixPriorite(); if (init && !choix.includes(init)) choix.push(init);
     input = document.createElement("select");
     input.innerHTML = "<option value=''>—</option>" + choix.map(c => "<option value=\"" + escapeHtml(c) + "\"" + (c === init ? " selected" : "") + ">" + escapeHtml(c) + "</option>").join("");
     input.addEventListener("change", () => finir(input.value || null, input.value !== init));
@@ -3605,7 +3643,7 @@ function afficherFicheComplete(ligne) {
     "<span class='msg-sauvegarde' id='msg-statut'></span>";
 
   // --- Select Priorité ---
-  const optionsPriorite = CHOIX_PRIORITE.map(p =>
+  const optionsPriorite = choixPriorite().map(p =>
     "<option value=\"" + escapeHtml(p) + "\"" + (p === ligne.Priorite ? " selected" : "") + ">" + escapeHtml(p) + "</option>"
   ).join("");
   const prioriteSelectHtml =
@@ -6034,9 +6072,10 @@ function cartoLignesFiltrees() {
   const statuts = cartoStatutsAffiches();
   const tous = normaliserTexteRecherche(cartoTexte).split(/\s+/).filter(Boolean);
   const prios = new Set([...cartoPriorites]);
-  tous.forEach(m => { if (/^p[1-3]$/.test(m)) prios.add(m.toUpperCase()); });
-  const mots = tous.filter(m => !/^p[1-3]$/.test(m));
-  const priorite = (l) => { if (!prios.size) return true; const v = String(l.Priorite || "").trim().toUpperCase().substring(0, 2); return prios.has(v || "∅"); };
+  const codesPrio = new Set(prioritesDefinies().map(p => p.code.toLowerCase()));
+  tous.forEach(m => { if (codesPrio.has(m)) prios.add(m.toUpperCase()); });
+  const mots = tous.filter(m => !codesPrio.has(m));
+  const priorite = (l) => { if (!prios.size) return true; const v = String(l.Priorite || "").trim() ? codePriorite(l.Priorite) : ""; return prios.has(v || "∅"); };
   const textes = mots.length ? indexRechercheGlobaleAJour() : null;
   const t0 = cartoModifDebut ? Date.parse(cartoModifDebut + "T00:00:00Z") / 1000 : null;
   const t1 = cartoModifFin ? Date.parse(cartoModifFin + "T00:00:00Z") / 1000 + 86400 : null; // fin incluse
@@ -6198,7 +6237,7 @@ function cartoHtmlCartes(lignes, cle, cols, ox, oy) {
     const attrs = "draggable='true' data-id='" + l.id + "' data-cle=\"" + escapeHtml(String(cle)) + "\" title=\"" + escapeHtml(infoBulle) + "\" style='" + geo + "'";
     if (cartoCompact) return "<div class='carto-carte carto-carte-mini' " + attrs + ">" + escapeHtml(String(l.id)) + "</div>";
     return "<div class='carto-carte' " + attrs + ">" +
-      "<div class='carto-carte-ref'>" + escapeHtml(refDemande(l.id)) + (l.Priorite ? " · " + escapeHtml(String(l.Priorite).substring(0, 2)) : "") + "</div>" +
+      "<div class='carto-carte-ref'>" + escapeHtml(refDemande(l.id)) + (l.Priorite ? " · " + escapeHtml(codePriorite(l.Priorite)) : "") + "</div>" +
       "<div class='carto-carte-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</div>" +
       "<div class='carto-carte-dem'>" + (dem ? "👤 " + escapeHtml(dem) : "") + "</div></div>";
   }).join("");
@@ -6370,7 +6409,7 @@ function initialiserCartographie() {
   sel.value = cartoGroupe;
   sel.addEventListener("change", () => { cartoGroupe = sel.value; cartoMouvement = null; afficherCartographie(); });
   document.getElementById("carto-compact").addEventListener("change", (e) => { cartoCompact = e.target.checked; afficherCartographie(); });
-  document.querySelectorAll("#carto-priorites input").forEach(cb => cb.addEventListener("change", () => { if (cb.checked) cartoPriorites.add(cb.value); else cartoPriorites.delete(cb.value); afficherCartographie(); }));
+  majLegendePriorites();
   const rech = document.getElementById("carto-recherche");
   rech.addEventListener("input", () => { cartoTexte = rech.value; afficherCartographie(); });
   document.getElementById("carto-archivees").addEventListener("change", (e) => { cartoArchivees = e.target.value; afficherCartographie(); });
@@ -6872,10 +6911,7 @@ function afficherActivite() {
 
 // Kanban des demandes : une colonne par statut (dans l'ordre de COULEURS_STATUT), une carte par
 // demande (titre + porteur et organisation en petit), colorée selon la priorité.
-function classePrioriteKanban(priorite) {
-  const code = String(priorite || "").trim().substring(0, 2).toUpperCase();
-  return { P1: "kanban-p1", P2: "kanban-p2", P3: "kanban-p3" }[code] || "kanban-p0";
-}
+function classePrioriteKanban(priorite) { return "kanban-prio"; } // couleurs : stylePrioriteKanban (priorités configurables)
 
 // --- Filtres du kanban (icône 🔎 dans le titre) : colonnes affichées, priorités, organisations,
 // partie prenante. Ils ne concernent que l'affichage du kanban (pas l'export PDF). ---
@@ -6884,10 +6920,7 @@ const kanbanPrioritesMasquees = new Set();  // "P1" | "P2" | "P3" | "" (sans pri
 const kanbanOrganisationsMasquees = new Set(); // organisations masquées ("" = sans organisation)
 let kanbanFiltrePartiePrenante = "";
 
-function codePrioriteKanban(priorite) {
-  const code = String(priorite || "").trim().substring(0, 2).toUpperCase();
-  return ["P1", "P2", "P3"].includes(code) ? code : "";
-}
+function codePrioriteKanban(priorite) { const d = prioriteDef(priorite); return d ? d.code : ""; }
 function kanbanFiltreActif() {
   return kanbanColonnesMasquees.size > 0 || kanbanPrioritesMasquees.size > 0 ||
     kanbanOrganisationsMasquees.size > 0 || !!kanbanFiltrePartiePrenante.trim();
@@ -6949,7 +6982,7 @@ function contenuPopupFiltreKanban() {
     "<div class='kanban-filtre-titre'>Colonnes affichées</div>" +
     cases("kf-colonne", Object.keys(COULEURS_STATUT), v => kanbanColonnesMasquees.has(v), v => "<span title=\"" + escapeHtml(descriptionStatut(v)) + "\">" + escapeHtml(v) + "</span>") +
     "<div class='kanban-filtre-titre'>Priorités affichées</div>" +
-    cases("kf-priorite", ["P1", "P2", "P3", ""], v => kanbanPrioritesMasquees.has(v), v => v || "Sans priorité") +
+    cases("kf-priorite", prioritesDefinies().map(p => p.code).concat([""]), v => kanbanPrioritesMasquees.has(v), v => v || "Sans priorité") +
     "<div class='kanban-filtre-titre'>Organisations affichées</div>" +
     "<div class='kanban-filtre-liste'>" + cases("kf-organisation", organisations, v => kanbanOrganisationsMasquees.has(v), v => v ? escapeHtml(v) : "Sans organisation") + "</div>" +
     "<div class='kanban-filtre-titre'>Partie prenante</div>" +
@@ -7013,13 +7046,13 @@ function construireKanban() {
     (col || autres).lignes.push(l);
   });
   if (autres.lignes.length) colonnes.push(autres);
-  const rang = (l) => l.Priorite ? String(l.Priorite).trim() : "P9";
+  const rang = (l) => rangPriorite(l.Priorite);
   return colonnes.map(col => {
-    col.lignes.sort((a, b) => rang(a).localeCompare(rang(b)) || String(a.Titre || "").localeCompare(String(b.Titre || "")));
+    col.lignes.sort((a, b) => (rang(a) - rang(b)) || String(a.Titre || "").localeCompare(String(b.Titre || "")));
     const c = COULEURS_STATUT[col.statut] || { fond: "#f3f4f6", texte: "#374151" };
     const cartes = col.lignes.map(l => {
       const detail = [l.Porteurs, l.Organisation].filter(Boolean).join(" · ");
-      return "<div class='kanban-carte " + classePrioriteKanban(l.Priorite) + "' data-id='" + l.id + "' title=\"" + escapeHtml((l.Titre || "Sans titre") + (l.Priorite ? " — " + l.Priorite : "")) + "\">" +
+      return "<div class='kanban-carte' style='" + stylePrioriteKanban(l.Priorite) + "' data-id='" + l.id + "' title=\"" + escapeHtml((l.Titre || "Sans titre") + (l.Priorite ? " — " + l.Priorite : "")) + "\">" +
         "<div class='kanban-carte-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</div>" +
         (detail ? "<div class='kanban-carte-detail'>" + escapeHtml(detail) + "</div>" : "") +
         "</div>";
@@ -7059,14 +7092,14 @@ function construireKanbanJalons() {
   const sansDate = perimetre.filter(x => !jalonAtteint(x.d)).length;
   const info = document.getElementById("kanban-jalons-info");
   if (info) info.textContent = sansDate ? sansDate + " demande(s) sans aucune date, non affichée(s)" : "";
-  const rang = (l) => l.Priorite ? String(l.Priorite).trim() : "P9";
+  const rang = (l) => rangPriorite(l.Priorite);
   const fmt = (x) => (Math.round(x * 10) / 10).toLocaleString("fr-FR");
   const colonnes = JALONS_KANBAN.map(j => {
     const lignes = perimetre.filter(x => jalonAtteint(x.d) === j.cle).map(x => x.l)
-      .sort((a, b) => rang(a).localeCompare(rang(b)) || String(a.Titre || "").localeCompare(String(b.Titre || "")));
+      .sort((a, b) => (rang(a) - rang(b)) || String(a.Titre || "").localeCompare(String(b.Titre || "")));
     const cartes = lignes.map(l => {
       const detail = [l.Porteurs, l.Organisation].filter(Boolean).join(" · ");
-      return "<div class='kanban-carte " + classePrioriteKanban(l.Priorite) + "' data-id='" + l.id + "' title=\"" + escapeHtml((l.Titre || "Sans titre") + (l.Priorite ? " — " + l.Priorite : "")) + "\">" +
+      return "<div class='kanban-carte' style='" + stylePrioriteKanban(l.Priorite) + "' data-id='" + l.id + "' title=\"" + escapeHtml((l.Titre || "Sans titre") + (l.Priorite ? " — " + l.Priorite : "")) + "\">" +
         "<div class='kanban-carte-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</div>" +
         (detail ? "<div class='kanban-carte-detail'>" + escapeHtml(detail) + "</div>" : "") + "</div>";
     }).join("");
@@ -7232,12 +7265,7 @@ function creerEcrivainPdf() {
   return api;
 }
 
-const COULEURS_PRIORITE_PDF = {
-  "kanban-p1": { barre: "#dc2626", fond: "#fef2f2" },
-  "kanban-p2": { barre: "#ea8a1a", fond: "#fff7ed" },
-  "kanban-p3": { barre: "#16a34a", fond: "#f0fdf4" },
-  "kanban-p0": { barre: "#9ca3af", fond: "#ffffff" }
-};
+function couleursPrioritePdf(priorite) { const c = couleurPriorite(priorite); return { barre: c, fond: prioriteDef(priorite) ? fondPriorite(c) : "#ffffff" }; }
 
 function construirePdfActivite() {
   const pdf = creerEcrivainPdf();
@@ -7376,8 +7404,8 @@ function construirePdfActivite() {
   const autres = { statut: "Autre / sans statut", lignes: [] };
   lignesEmergence.forEach(l => { (colonnes.find(c => c.statut === l.Statut) || autres).lignes.push(l); });
   if (autres.lignes.length) colonnes.push(autres);
-  const rang = (l) => l.Priorite ? String(l.Priorite).trim() : "P9";
-  colonnes.forEach(c => c.lignes.sort((a, b) => rang(a).localeCompare(rang(b)) || String(a.Titre || "").localeCompare(String(b.Titre || ""))));
+  const rang = (l) => rangPriorite(l.Priorite);
+  colonnes.forEach(c => c.lignes.sort((a, b) => (rang(a) - rang(b)) || String(a.Titre || "").localeCompare(String(b.Titre || ""))));
   colonnes.forEach(c => { c.suivant = 0; });
 
   const nbCol = colonnes.length, ecart = 6;
@@ -7388,8 +7416,8 @@ function construirePdfActivite() {
     enTete(premierePage ? "Kanban des demandes par statut" : "Kanban des demandes par statut (suite)");
     // légende des priorités
     let xl = MARGE;
-    [["P1", "kanban-p1"], ["P2", "kanban-p2"], ["P3", "kanban-p3"], ["Sans priorité", "kanban-p0"]].forEach(([nom, cl]) => {
-      pdf.rect(xl, 60, 8, 8, { fill: COULEURS_PRIORITE_PDF[cl].barre });
+    prioritesDefinies().map(p => [p.code, p.couleur]).concat([["Sans priorité", COULEUR_SANS_PRIORITE]]).forEach(([nom, coul]) => {
+      pdf.rect(xl, 60, 8, 8, { fill: coul });
       pdf.texte(xl + 12, 67, nom, { taille: 7.5, couleur: GRIS });
       xl += 20 + pdf.largeurTexte(nom, 7.5, false) + 10;
     });
@@ -7409,7 +7437,7 @@ function construirePdfActivite() {
         const detail = pdf.decouper([l.Porteurs, l.Organisation].filter(Boolean).join(" · "), largeurCol - 18, 6.3, false, 2);
         const hC = 8 + titreL.length * 8.6 + (detail.length ? 2 + detail.length * 7.4 : 0);
         if (y + hC > BAS - 4) break;
-        const coul = COULEURS_PRIORITE_PDF[classePrioriteKanban(l.Priorite)];
+        const coul = couleursPrioritePdf(l.Priorite);
         pdf.rect(x + 4, y, largeurCol - 8, hC, { fill: coul.fond, stroke: "#e2e5ea", lw: 0.4 });
         pdf.rect(x + 4, y, 3, hC, { fill: coul.barre });
         titreL.forEach((t, k) => pdf.texte(x + 11, y + 9 + k * 8.6, t, { taille: 7.2, gras: true }));
@@ -10768,6 +10796,7 @@ document.addEventListener("click", (e) => {
 function afficherOngletParametres(nom) {
   if (nom === "sigles" && window.__chargerSigles) window.__chargerSigles();
   if (nom === "etats") initialiserEditeurEtats();
+  if (nom === "priorites") initialiserEditeurPriorites();
   if (nom === "messages" && window.__chargerBlacklist) window.__chargerBlacklist();
   document.querySelectorAll("#param-onglets .param-onglet-btn").forEach(b => b.classList.toggle("actif", b.getAttribute("data-onglet") === nom));
   document.querySelectorAll("#modale-parametres-fond .param-onglet-panneau").forEach(p => { p.style.display = p.getAttribute("data-onglet") === nom ? "" : "none"; });
@@ -12423,6 +12452,50 @@ function ouvrirPopupEtats(ancre, ligneId) {
   };
   setTimeout(() => { document.addEventListener("mousedown", fermer, true); document.addEventListener("keydown", fermer, true); }, 0);
 }
+// --- Paramètres → Priorités (v0.253) ---
+let prEdition = [];
+function initialiserEditeurPriorites() { prEdition = prioritesDefinies().map(p => Object.assign({}, p)); rendreEditeurPriorites(); const m = document.getElementById("param-pr-msg"); if (m) m.textContent = ""; }
+function rendreEditeurPriorites() {
+  const zone = document.getElementById("param-pr-liste"); if (!zone) return;
+  const dis = estAdmin() ? "" : " disabled";
+  zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Couleur</th><th>Code court</th><th title='Texte enregistré dans la colonne Priorité'>Valeur</th><th>Demandes</th><th></th></tr></thead><tbody>" +
+    prEdition.map((p, i) => {
+      const nb = lignesEmergence.filter(l => String(l.Priorite || "").trim() === p.valeur).length;
+      return "<tr data-i='" + i + "'><td style='white-space:nowrap;'><button type='button' class='pr-haut'" + dis + ">▲</button><button type='button' class='pr-bas'" + dis + ">▼</button></td>" +
+        "<td><input type='color' class='pr-couleur' value='" + p.couleur + "'" + dis + "></td>" +
+        "<td><input type='text' class='pr-code' value=\"" + escapeHtml(p.code) + "\" style='width:70px;'" + dis + "></td>" +
+        "<td><input type='text' class='pr-valeur' value=\"" + escapeHtml(p.valeur) + "\" style='width:240px;'" + dis + "></td>" +
+        "<td style='text-align:right;'>" + nb + "</td><td><button type='button' class='pr-suppr' title='Supprimer ce niveau (les demandes concernées gardent leur valeur, affichée en gris)'" + dis + ">✕</button></td></tr>";
+    }).join("") + "</tbody></table>";
+}
+function lireChampsEditeurPriorites() {
+  document.querySelectorAll("#param-pr-liste tbody tr").forEach(tr => {
+    const p = prEdition[Number(tr.getAttribute("data-i"))]; if (!p) return;
+    p.couleur = tr.querySelector(".pr-couleur").value; p.code = tr.querySelector(".pr-code").value.trim().toUpperCase(); p.valeur = tr.querySelector(".pr-valeur").value.trim();
+  });
+}
+(function initEditeurPriorites() {
+  const zone = document.getElementById("param-pr-liste"); if (!zone) return;
+  const msg = (t, err) => { const m = document.getElementById("param-pr-msg"); m.textContent = t; m.className = "modale-msg" + (err ? " erreur" : ""); };
+  zone.addEventListener("click", (ev) => {
+    if (!estAdmin()) return; lireChampsEditeurPriorites();
+    const tr = ev.target.closest("tr[data-i]"); if (!tr) return; const i = Number(tr.getAttribute("data-i"));
+    if (ev.target.closest(".pr-haut") && i > 0) { [prEdition[i - 1], prEdition[i]] = [prEdition[i], prEdition[i - 1]]; rendreEditeurPriorites(); }
+    else if (ev.target.closest(".pr-bas") && i < prEdition.length - 1) { [prEdition[i + 1], prEdition[i]] = [prEdition[i], prEdition[i + 1]]; rendreEditeurPriorites(); }
+    else if (ev.target.closest(".pr-suppr")) { prEdition.splice(i, 1); rendreEditeurPriorites(); }
+  });
+  document.getElementById("param-pr-ajouter").addEventListener("click", () => { if (!estAdmin()) return; lireChampsEditeurPriorites(); const n = prEdition.length + 1; prEdition.push({ valeur: "P" + n + " - NOUVELLE", code: "P" + n, couleur: "#3b82f6" }); rendreEditeurPriorites(); });
+  document.getElementById("param-pr-defaut").addEventListener("click", () => { if (!estAdmin()) return; prEdition = PRIORITES_DEFAUT.map(p => Object.assign({}, p)); rendreEditeurPriorites(); msg("Priorités d'origine rechargées : à enregistrer."); });
+  document.getElementById("param-pr-enregistrer").addEventListener("click", async () => {
+    if (!estAdmin()) return; lireChampsEditeurPriorites();
+    if (!prEdition.length) { msg("Il faut au moins un niveau de priorité.", true); return; }
+    if (prEdition.some(p => !p.valeur || !p.code)) { msg("Chaque niveau doit avoir un code et une valeur.", true); return; }
+    if (new Set(prEdition.map(p => p.valeur)).size < prEdition.length || new Set(prEdition.map(p => p.code)).size < prEdition.length) { msg("Les codes et les valeurs doivent être uniques.", true); return; }
+    try { await ecrireParametreJson(PARAM_PRIORITES, prEdition.map(p => ({ valeur: p.valeur, code: p.code, couleur: p.couleur })), "Niveaux de priorité (valeur, code court, couleur)");
+      initialiserEditeurPriorites(); afficherListe(); try { afficherCartographie(); } catch (e) { /* onglet non affiché */ } msg("✅ Priorités enregistrées (" + prEdition.length + ")."); }
+    catch (err) { msg("⚠️ " + err.message, true); }
+  });
+})();
 // --- Paramètres → États ---
 let etEdition = [];
 function initialiserEditeurEtats() { etEdition = etatsDefinis(); rendreEditeurEtats(); const m = document.getElementById("param-et-msg"); if (m) m.textContent = ""; }

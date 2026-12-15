@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.252 -->
+<!-- Widget Emergence — v0.253 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -213,7 +213,7 @@
       <div id="douleurs-resolution"></div>
     </div>
     <div class="carte-activite carte-activite-large">
-      <div class="carte-activite-titre"><button type="button" class="btn-repli-kanban" data-cible="kanban-activite" aria-expanded="true" title="Masquer / afficher le contenu du kanban">▾</button> Kanban des demandes par statut <span class="kanban-legende"><span class="kanban-pastille kanban-p1"></span>P1 <span class="kanban-pastille kanban-p2"></span>P2 <span class="kanban-pastille kanban-p3"></span>P3 <span class="kanban-pastille kanban-p0"></span>sans priorité</span>
+      <div class="carte-activite-titre"><button type="button" class="btn-repli-kanban" data-cible="kanban-activite" aria-expanded="true" title="Masquer / afficher le contenu du kanban">▾</button> Kanban des demandes par statut <span class="kanban-legende" id="kanban-legende"><span class="kanban-pastille kanban-p1"></span>P1 <span class="kanban-pastille kanban-p2"></span>P2 <span class="kanban-pastille kanban-p3"></span>P3 <span class="kanban-pastille kanban-p0"></span>sans priorité</span>
         <button type="button" id="btn-filtre-kanban" class="btn-filtre-kanban" title="Filtrer le kanban (colonnes, priorité, organisation, partie prenante)">🔎 Filtrer</button>
         <span id="kanban-filtre-info" class="kanban-filtre-info"></span></div>
       <div id="kanban-activite" class="kanban"></div>
@@ -363,6 +363,7 @@
       <button type="button" class="param-onglet-btn" data-onglet="rida">RIDA</button>
       <button type="button" class="param-onglet-btn" data-onglet="ia">Assistant IA</button>
       <button type="button" class="param-onglet-btn" data-onglet="douleurs">Analyse IA</button>
+      <button type="button" class="param-onglet-btn" data-onglet="priorites">Priorités</button>
       <button type="button" class="param-onglet-btn" data-onglet="etats">États</button>
       <button type="button" class="param-onglet-btn" data-onglet="messages">Messages</button>
       <button type="button" class="param-onglet-btn" data-onglet="sigles">Sigles</button>
@@ -409,6 +410,13 @@
     <label class="planning-chk"><input type="checkbox" id="sv-confirme"> Je confirme la restitution dans ce document</label><br>
     <button type="button" id="btn-restituer" class="btn-secondaire" disabled>♻ Restituer</button>
     <pre id="sv-journal" style="background:#f8fafc;border:1px solid #e5e7eb;padding:8px;max-height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;margin-top:8px;"></pre>
+    </div>
+    <div class="param-onglet-panneau" data-onglet="priorites" style="display:none;">
+    <div style="font-weight:700;margin:6px 0;">Niveaux de priorité</div>
+    <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Ajoutez, supprimez, réordonnez les niveaux et choisissez leur couleur (liste, kanban, cartographie, PDF). L'ordre sert au tri (le premier est le plus prioritaire). La <b>valeur</b> est le texte enregistré dans la colonne « Priorité » de Grist ; si vous ajoutez un niveau, ajoutez-le aussi aux choix de cette colonne dans Grist pour qu'il y soit reconnu. Liste partagée, modifiable par les administrateurs.</div>
+    <div id="param-pr-liste" class="param-liste-scroll"></div>
+    <div style="margin:6px 0;display:flex;gap:6px;flex-wrap:wrap;"><button type="button" id="param-pr-ajouter" class="btn-secondaire">+ Priorité</button><button type="button" id="param-pr-defaut" class="btn-secondaire" title="Recharge P1 / P2 / P3 d'origine">Priorités d'origine</button><button type="button" id="param-pr-enregistrer" class="btn-secondaire">💾 Enregistrer les priorités</button></div>
+    <div class="modale-msg" id="param-pr-msg"></div>
     </div>
     <div class="param-onglet-panneau" data-onglet="etats" style="display:none;">
     <div style="font-weight:700;margin:6px 0;">États des demandes (colonne « État » de la liste)</div>
@@ -1231,6 +1239,7 @@
   tbody tr.selectionnee { background: var(--row-selected); box-shadow: inset 3px 0 0 var(--row-selected-border); }
   .cellule-priorite { text-align: center; }
   .icone-priorite { font-size: calc(14px * var(--echelle-texte)); cursor: default; }
+  .pastille-prio { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; }
   .cellule-statut-modifiable { cursor: pointer; }
   .cellule-statut-modifiable:hover .badge-statut { box-shadow: 0 0 0 2px rgba(30,64,175,0.35); }
   .popup-statut-liste { display: flex; flex-direction: column; gap: 3px; padding: 6px; min-width: 150px; }
