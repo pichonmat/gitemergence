@@ -1,6 +1,6 @@
-// Widget Emergence — v0.250
+// Widget Emergence — v0.251
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.250";
+const VERSION_WIDGET = "0.251";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12369,9 +12369,10 @@ document.getElementById("fiche-container").addEventListener("click", (e) => {
 // s'affiche automatiquement quand la demande a ce statut ; un état sans statut est posé à la main (clic sur la cellule), dans la
 // colonne Choice List « Etats » de la table Emergence (créée au premier usage). Libellés et icônes sont inclus dans la recherche globale.
 const PARAM_ETATS = "etats_demandes", COLONNE_ETATS = "Etats";
+const STATUT_ACTION_DEMANDEUR = "Action du demandeur en cours", STATUT_ACTION_PORTEUR = "Action du porteur en cours";
 const ETATS_DEFAUT = [
-  { id: "action-demandeur", icone: "⏳", libelle: "Action demandeur en cours", statut: "" },
-  { id: "action-porteur", icone: "⚠️", libelle: "Action porteur en cours", statut: "" },
+  { id: "action-demandeur", icone: "⏳", libelle: "Action demandeur en cours", statut: STATUT_ACTION_DEMANDEUR },
+  { id: "action-porteur", icone: "⚠️", libelle: "Action porteur en cours", statut: STATUT_ACTION_PORTEUR },
   { id: "arbitrage", icone: "❓", libelle: "Demande d'arbitrage", statut: "" }
 ];
 function etatsDefinis() {
@@ -12428,6 +12429,7 @@ function initialiserEditeurEtats() { etEdition = etatsDefinis(); rendreEditeurEt
 function rendreEditeurEtats() {
   const zone = document.getElementById("param-et-liste"); if (!zone) return;
   const adm = estAdmin(), noms = STATUTS.map(s => s.nom);
+  [STATUT_ACTION_DEMANDEUR, STATUT_ACTION_PORTEUR].forEach(n => { if (!noms.includes(n)) noms.push(n); });
   zone.innerHTML = "<table class='dl-table'><thead><tr><th></th><th>Icône</th><th>Libellé</th><th title='Si un statut est choisi, l&#39;état s&#39;affiche automatiquement pour les demandes ayant ce statut ; sinon il se pose à la main'>Lié au statut</th><th>Demandes</th><th></th></tr></thead><tbody>" +
     etEdition.map((e, i) => {
       const nb = lignesEmergence.filter(l => etatsDeLigne(l).some(x => x.id === e.id)).length, dis = adm ? "" : " disabled";

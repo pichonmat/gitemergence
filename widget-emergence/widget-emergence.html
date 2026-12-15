@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.250 -->
+<!-- Widget Emergence — v0.251 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -354,7 +354,7 @@
 
 <!-- Modale : créer un nouvel acteur -->
 <div class="modale-fond" id="modale-parametres-fond" style="display:none;">
-  <div class="modale-boite" id="param-boite" style="max-width:680px;width:92%;height:min(90vh, 800px);display:flex;flex-direction:column;overflow:hidden;">
+  <div class="modale-boite" id="param-boite" style="max-width:none;width:100vw;height:100vh;max-height:100vh;border-radius:0;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;">
     <div class="modale-titre">⚙️ Paramètres généraux <span style="font-weight:400;color:#888;font-size:0.8em;">Émergence <span id="param-version"></span><!-- DÉSACTIVÉ v0.238 : <span id="param-maj-etat"></span> --></span></div>
     <div class="param-onglets" id="param-onglets">
       <button type="button" class="param-onglet-btn actif" data-onglet="general">Général</button>
@@ -1765,8 +1765,9 @@
   .gl-pied { font-size: 0.8em; color: #777; margin-top: 4px; }
   .chip-tag { background: #e6ecff; border-color: #b7c4f0; color: #26408b; }
   .champ-tag { display: inline-flex; align-items: center; gap: 4px; }
-  .param-onglets { display: flex; gap: 2px; border-bottom: 2px solid #e1e1e8; margin: 6px 0 10px; flex: 0 0 auto; }
+  .param-onglets { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 2px solid #e1e1e8; margin: 6px 0 10px; flex: 0 0 auto; }
   .param-panneaux { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 6px; }
+  #param-boite .param-liste-scroll { max-height: 70vh; }
   .param-liste-scroll { max-height: 40vh; overflow-y: auto; padding-right: 4px; }
   #param-boite .modale-titre, #param-boite .modale-actions { flex: 0 0 auto; }
   #param-boite .modale-actions { padding-top: 8px; border-top: 1px solid #e8e8ee; }
