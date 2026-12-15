@@ -1,6 +1,6 @@
-// Widget Emergence — v0.243
-// Numéro de release : <majeure>.<build> (0.243 = release majeure 0, build 209).
-const VERSION_WIDGET = "0.243";
+// Widget Emergence — v0.244
+// Numéro de release : <majeure>.<build> (0.244 = release majeure 0, build 210).
+const VERSION_WIDGET = "0.244";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -12569,3 +12569,11 @@ $("btn-restituer").addEventListener("click", async () => {
 //     catch (e) { c.checked = !c.checked; if (m) m.textContent = "⚠️ " + e.message; }
 //   });
 // })();
+
+// v0.244 : hauteur de la barre de navigation (collante) mesurée pour que la barre de titre de la fiche se cale juste dessous.
+(function suivreHauteurNav() {
+  const nav = document.querySelector(".barre-mode-vue"); if (!nav) return;
+  const maj = () => document.documentElement.style.setProperty("--hauteur-nav", nav.getBoundingClientRect().height + "px");
+  maj(); window.addEventListener("resize", maj);
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(maj).observe(nav);
+})();

@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.243 -->
+<!-- Widget Emergence — v0.244 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -1892,6 +1892,18 @@
   .frise-mvp-reel .frise-point { background: #2b9348; box-shadow: 0 0 0 1px #2b9348; }
   .frise-atelier .frise-point { background: #e07b1f; box-shadow: 0 0 0 1px #e07b1f; border-radius: 3px; transform: rotate(45deg); }
   .frise-fin .frise-point, .frise-aujourdhui .frise-point { background: #c8472b; box-shadow: 0 0 0 1px #c8472b; }
+
+  /* --- v0.244 : barre de titre de la fiche fixe, flèche de retour et poignée d'aperçu plus visibles --- */
+  .bandeau.bandeau-compact { display: contents; } /* la ligne de titre devient « sticky » par rapport à toute la fiche */
+  .bandeau-compact > .bandeau-ligne-titre { position: sticky; top: var(--hauteur-nav, 33px); z-index: 30; border: 1px solid #c9d5ee; border-radius: 8px 8px 0 0; box-shadow: 0 2px 6px rgba(26,58,107,.15); }
+  .bandeau-compact > .bandeau-ligne:not(.bandeau-ligne-titre) { background-color: #fff; border-left: 1px solid #e0e0e0; border-right: 1px solid #e0e0e0; }
+  .bandeau-compact > :last-child { border-bottom: 1px solid #e0e0e0; border-radius: 0 0 8px 8px; margin-bottom: 10px; }
+  .btn-retour-liste { font-size: 22px; font-weight: 800; line-height: 1; padding: 4px 14px; background: #3b5bdb; border-color: #3b5bdb; color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .btn-retour-liste:hover { background: #2f4ac0; border-color: #2f4ac0; color: #fff; }
+  .barre-redimension { justify-content: center; height: 26px; }
+  .poignee-redimension { display: flex; align-items: center; justify-content: center; background: #3b5bdb; border-color: #3b5bdb; color: #fff; padding: 3px 26px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .poignee-redimension:hover { background: #2f4ac0; color: #fff; border-color: #2f4ac0; }
+  .poignee-redimension .fleche-plate { font-size: calc(16px * var(--echelle-texte)); transform: scaleY(0.7); }
 </style>
 
 <div class="modale-fond" id="modale-ppt-fond" style="display:none;">
