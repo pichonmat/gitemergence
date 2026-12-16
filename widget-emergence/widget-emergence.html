@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.275 -->
+<!-- Widget Emergence — v0.276 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -263,6 +263,7 @@
       <label class="filtre-archivees" title="Afficher chaque demande comme un petit carré avec son numéro"><input type="checkbox" id="carto-compact"> Cartes réduites (n°)</label>
       <label class="filtre-archivees">Clôturées <select id="carto-archivees"><option value="masquees" selected>masquées</option><option value="incluses">incluses</option><option value="seules">seulement</option></select></label>
       <details class="carto-statuts"><summary>Statuts affichés</summary><div id="carto-statuts-liste"></div></details>
+      <button type="button" id="carto-pdf" title="Télécharger la cartographie affichée (filtres et regroupement en cours) au format PDF">📄 Export PDF</button><span id="carto-pdf-msg" class="msg-export-activite"></span>
       <span id="carto-info" class="kanban-filtre-info"></span>
     </div>
     <div id="carto-mouvement" style="display:none;"></div>

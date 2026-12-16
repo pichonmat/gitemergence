@@ -1,6 +1,6 @@
-// Widget Emergence — v0.275
+// Widget Emergence — v0.276
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.275";
+const VERSION_WIDGET = "0.276";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6665,12 +6665,69 @@ function cartoAfficherMouvement() {
   document.getElementById("mv-fermer").addEventListener("click", () => { cartoMouvement = null; cartoAfficherMouvement(); });
   if (m.defiler) { m.defiler = false; aller(ba || bd); }
 }
+// Export PDF de la cartographie (v0.276) : les boîtes et cartes affichées sont redessinées en vectoriel d'après leur position à l'écran, sur une page A3 qui s'adapte à la forme de la cartographie.
+function couleurCssVersHex(css) {
+  const m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,\/]+([\d.]+%?))?\s*\)/.exec(css || ""); if (!m) return null;
+  let a = m[4] === undefined ? 1 : (String(m[4]).endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]));
+  const c = [m[1], m[2], m[3]].map(v => Math.round(255 - (255 - parseFloat(v)) * a));
+  return "#" + c.map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("");
+}
+function construirePdfCartographie() {
+  const zone = document.getElementById("carto-zone"); if (!zone || !zone.querySelector(".carto-boite, .carto-carte")) throw new Error("Rien à exporter : cartographie vide.");
+  const zr = zone.getBoundingClientRect(), zW = Math.max(zone.scrollWidth, zr.width), zH = Math.max(zone.scrollHeight, zr.height);
+  const paysage = zW >= zH, PW = paysage ? 1191 : 842, PH = paysage ? 842 : 1191, M = 24, ENTETE = 52;
+  const pdf = creerEcrivainPdf(PW, PH), s = Math.min((PW - 2 * M) / zW, (PH - 2 * M - ENTETE) / zH), ox = M + ((PW - 2 * M) - zW * s) / 2, oy = M + ENTETE;
+  const d = new Date(), dateTexte = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
+  pdf.nouvellePage();
+  pdf.rect(0, 0, PW, 40, { fill: "#0f5f5a" });
+  pdf.texte(M, 26, "Émergence — Cartographie (par " + ((CARTO_GROUPES[cartoGroupe] || {}).libelle || cartoGroupe).toLowerCase() + ")", { taille: 16, gras: true, couleur: "#ffffff" });
+  pdf.texte(PW - M, 17, "Édité le " + dateTexte, { taille: 9, couleur: "#d1fae5", align: "right" });
+  const info = (document.getElementById("carto-info") || {}).textContent || ""; if (info) pdf.texte(PW - M, 31, info.replace(/«|»/g, '"').slice(0, 140), { taille: 7.5, couleur: "#d1fae5", align: "right" });
+  const rel = (el) => { const r = el.getBoundingClientRect(); return { x: ox + (r.left - zr.left) * s, y: oy + (r.top - zr.top) * s, w: r.width * s, h: r.height * s }; };
+  const taille = (el, min) => Math.max(min || 3, parseFloat(getComputedStyle(el).fontSize) * s);
+  const TXT = (el) => String(el.textContent || "").replace(/\s+/g, " ").trim();
+  zone.querySelectorAll(".carto-boite, .carto-carte").forEach(el => {
+    const r = rel(el), cs = getComputedStyle(el);
+    if (el.classList.contains("carto-boite")) {
+      const bord = couleurCssVersHex(cs.borderTopColor) || "#999999", fond = couleurCssVersHex(cs.backgroundColor) || "#f3f4f6";
+      pdf.rect(r.x, r.y, r.w, r.h, { fill: fond, stroke: bord, lw: Math.max(0.5, 2 * s) });
+      const titre = el.querySelector(":scope > .carto-boite-titre");
+      if (titre) {
+        const t = rel(titre), cb = couleurCssVersHex(getComputedStyle(titre).backgroundColor) || bord, ct = couleurCssVersHex(getComputedStyle(titre).color) || "#1f2937";
+        pdf.rect(t.x, t.y, t.w, t.h, { fill: cb });
+        const nom = titre.querySelector(".carto-boite-nom"), nb = titre.querySelector(".carto-boite-nb"), tz = taille(nom || titre, 4);
+        const wNb = nb ? pdf.largeurTexte(TXT(nb), tz, true) + 8 * s : 0;
+        if (nb) { pdf.rect(t.x + t.w - wNb - 3 * s, t.y + t.h * 0.18, wNb, t.h * 0.64, { fill: "#ffffff" }); pdf.texte(t.x + t.w - wNb / 2 - 3 * s, t.y + t.h * 0.68, TXT(nb), { taille: tz, gras: true, couleur: "#1f2937", align: "center" }); }
+        if (nom) pdf.texte(t.x + 6 * s, t.y + t.h * 0.7, pdf.decouper(TXT(nom), Math.max(10, t.w - wNb - 14 * s), tz, true, 1)[0] || "", { taille: tz, gras: true, couleur: ct });
+      }
+      const rn = el.querySelector(":scope > .carto-reduite-nb");
+      if (rn) pdf.texte(r.x + r.w / 2, r.y + r.h * 0.72, TXT(rn), { taille: Math.max(5, taille(rn, 5)), gras: true, couleur: "#1f2937", align: "center" });
+    } else {
+      pdf.rect(r.x, r.y, r.w, r.h, { fill: "#ffffff", stroke: "#9aa5b4", lw: Math.max(0.3, s) });
+      if (el.classList.contains("carto-carte-mini")) { pdf.texte(r.x + r.w / 2, r.y + r.h * 0.68, TXT(el), { taille: Math.max(4, taille(el, 4)), gras: true, align: "center" }); return; }
+      const ref = el.querySelector(".carto-carte-ref"), tit = el.querySelector(".carto-carte-titre"), dem = el.querySelector(".carto-carte-dem");
+      if (ref) { const q = rel(ref); pdf.texte(q.x, q.y + q.h * 0.8, TXT(ref), { taille: taille(ref), gras: true, couleur: "#0f5f5a" }); }
+      if (tit) { const q = rel(tit), tz = taille(tit), n = Math.max(1, Math.floor(q.h / (tz * 1.2))); pdf.decouper(TXT(tit), q.w, tz, true, n).forEach((l, k) => pdf.texte(q.x, q.y + tz * 0.95 + k * tz * 1.2, l, { taille: tz, gras: true })); }
+      if (dem && TXT(dem)) { const q = rel(dem); pdf.texte(q.x, q.y + q.h * 0.8, pdf.decouper(TXT(dem).replace(/^\S*\s/, "Dem. "), q.w, taille(dem), false, 1)[0] || "", { taille: taille(dem), couleur: "#4b5563" }); }
+    }
+  });
+  pdf.ligne(M, PH - 22, PW - M, PH - 22, { couleur: "#d9dee7" });
+  pdf.texte(M, PH - 11, "Équipe Émergence", { taille: 7.5, couleur: "#6b7280" });
+  return pdf;
+}
+function exporterPdfCartographie() {
+  const msg = document.getElementById("carto-pdf-msg");
+  try { const o = construirePdfCartographie().finir("Émergence — Cartographie"); telechargerBlob(new Blob([o], { type: "application/pdf" }), "cartographie_emergence_" + new Date().toISOString().slice(0, 10) + ".pdf"); if (msg) msg.textContent = "✅ PDF généré"; }
+  catch (e) { console.error("Export PDF cartographie :", e); if (msg) msg.textContent = "⚠️ " + e.message; }
+  if (msg) setTimeout(() => { msg.textContent = ""; }, 3500);
+}
 function initialiserCartographie() {
   const sel = document.getElementById("carto-groupe");
   if (!sel || sel.options.length) return;
   sel.innerHTML = Object.entries(CARTO_GROUPES).map(([k, g]) => "<option value='" + k + "'>" + escapeHtml(g.libelle) + "</option>").join("");
   sel.value = cartoGroupe;
   sel.addEventListener("change", () => { cartoGroupe = sel.value; cartoMouvement = null; afficherCartographie(); });
+  document.getElementById("carto-pdf").addEventListener("click", exporterPdfCartographie);
   document.getElementById("carto-compact").addEventListener("change", (e) => { cartoCompact = e.target.checked; afficherCartographie(); });
   majLegendePriorites();
   const rech = document.getElementById("carto-recherche");
@@ -7402,8 +7459,8 @@ function codeWinAnsi(caractere) {
   return 63; // caractère hors Latin-1 (emoji, etc.) : "?"
 }
 
-function creerEcrivainPdf() {
-  const LARGEUR = 842, HAUTEUR = 595;
+function creerEcrivainPdf(largeurPage, hauteurPage) {
+  const LARGEUR = largeurPage || 842, HAUTEUR = hauteurPage || 595;
   const pages = [];
   let ops = null;
 
