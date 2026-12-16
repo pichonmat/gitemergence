@@ -1,6 +1,6 @@
-// Widget Emergence — v0.268
+// Widget Emergence — v0.269
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.268";
+const VERSION_WIDGET = "0.269";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6081,10 +6081,11 @@ function brmLignesFiltrees() {
   const mots = normaliserTexteRecherche(brmTexte).split(/\s+/).filter(Boolean), textes = mots.length ? indexRechercheGlobaleAJour() : null;
   return lignesEmergence.filter(l => (brmArchivees || !estArchivee(l)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
-const BRM_COLONNES = [["Statut", "Statut"], ["Titre", "Titre"], ["Date_de_derniere_modification", "Dernière modification"], ["Date_de_soumission", "Date d'entrée"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Ref_BRM", "Ref BRM"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
+const BRM_COLONNES = [["Ref_BRM", "Ref BRM"], ["Statut", "Statut"], ["Titre", "Titre"], ["Date_de_derniere_modification", "Dernière modification"], ["Date_de_soumission", "Date d'entrée"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
 // Colonnes du tableau BRM : masquage, redimensionnement, permutation (mémorisés dans ce navigateur, localStorage si disponible).
-const BRM_LARGEURS_DEFAUT = { Statut: 110, Titre: 230, Date_de_derniere_modification: 120, Date_de_soumission: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Ref_BRM: 90, Offres_Services: 160, RIDA: 560 };
-const CLE_STOCKAGE_BRM = "emergence_brm_colonnes";
+const BRM_LARGEURS_DEFAUT = { Ref_BRM: 100, Statut: 135, Titre: 230, Date_de_derniere_modification: 120, Date_de_soumission: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Offres_Services: 160, RIDA: 560 };
+const CLE_STOCKAGE_BRM = "emergence_brm_colonnes_v2"; // v2 : Ref BRM en première colonne par défaut
+let brmTri = { col: "Ref_BRM", dir: 1 }, brmFiltres = {};
 let brmOrdre = BRM_COLONNES.map(c => c[0]), brmMasquees = new Set(), brmLargeurs = Object.assign({}, BRM_LARGEURS_DEFAUT);
 (function chargerBrmColonnes() {
   try {
@@ -6106,21 +6107,42 @@ function brmRidaHtmlUneLigne(l, ajd) {
   return brmRidaSegments(l, ajd).map(t => "<span class='brm-seg" + (t.retard ? " brm-rida-retard" : t.fait ? " brm-rida-fait" : "") + "'><span class='brm-rida-type' style='background:" + (t.type === "A" ? "#c2570c" : t.type === "D" ? "#6b21a8" : "#1e40af") + "'>" + escapeHtml(t.type) + "</span> <b>" + escapeHtml(t.date) + "</b>" + (t.retard ? " ⏰" : "") + (t.porteur ? " " + escapeHtml(t.porteur) : "") + " — " + escapeHtml(t.description) + "</span>").join("<span class='brm-sep'>┃</span>");
 }
 function brmCellule(l, col, ajd) { return col === "RIDA" ? brmRidaTexteUneLigne(l, ajd) : String(valeurCsvColonne(l, col) || ""); }
+function brmCorps(liste, ajd) {
+  const cols = brmColonnesVisibles();
+  if (!liste.length) return "<tr><td colspan='" + cols.length + "' class='brm-vide'>Aucune demande.</td></tr>";
+  return liste.map(l => "<tr data-id='" + l.id + "'" + (String(refBrm(l)).trim() === "0" ? " class='brm-ligne-ajouter'" : "") + ">" + cols.map(([col]) => {
+    const v = brmCellule(l, col, ajd), tip = " title=\"" + escapeHtml(v) + "\"";
+    if (col === "RIDA") return "<td class='brm-td-rida'" + tip + ">" + (brmRidaHtmlUneLigne(l, ajd) || "<span class='brm-vide'>—</span>") + "</td>";
+    if (col === "Titre") return "<td class='brm-td-titre' data-ouvrir-brm='" + l.id + "'" + tip + ">" + escapeHtml(v) + "</td>";
+    if (col === "Organisation") return "<td class='brm-td-org'" + tip + ">" + escapeHtml(v) + "</td>";
+    if (col === "Ref_BRM") return "<td class='brm-td-ref'>" + (v === "0" ? "<span class='brm-aajouter'>0 · à ajouter</span>" : escapeHtml(v)) + "</td>";
+    return "<td" + tip + ">" + escapeHtml(v) + "</td>";
+  }).join("") + "</tr>").join("");
+}
 function brmTableau(liste, ajd) {
-  if (!liste.length) return "<div class='brm-vide'>Aucune demande.</div>";
   const cols = brmColonnesVisibles(), total = cols.reduce((s, c) => s + brmLargeurs[c[0]], 0);
   return "<div class='brm-defile'><table class='brm-table' style='width:" + total + "px'><colgroup>" + cols.map(([c]) => "<col data-col='" + c + "' style='width:" + brmLargeurs[c] + "px'>").join("") + "</colgroup><thead><tr>" +
-    cols.map(([c, lib]) => "<th draggable='true' data-col='" + c + "' title='Glisser pour déplacer la colonne'>" + escapeHtml(lib) + "<span class='brm-poignee' data-col='" + c + "' title='Redimensionner'></span></th>").join("") + "</tr></thead><tbody>" +
-    liste.map(l => "<tr data-id='" + l.id + "'>" + cols.map(([col]) => {
-      const v = brmCellule(l, col, ajd), tip = " title=\"" + escapeHtml(v) + "\"";
-      if (col === "RIDA") return "<td class='brm-td-rida'" + tip + ">" + (brmRidaHtmlUneLigne(l, ajd) || "<span class='brm-vide'>—</span>") + "</td>";
-      if (col === "Titre") return "<td class='brm-td-titre' data-ouvrir-brm='" + l.id + "'" + tip + ">" + escapeHtml(v) + "</td>";
-      if (col === "Organisation") return "<td class='brm-td-org'" + tip + ">" + escapeHtml(v) + "</td>";
-      if (col === "Ref_BRM") return "<td class='brm-td-ref'>" + (v === "0" ? "<span class='brm-aajouter'>0 · à ajouter</span>" : escapeHtml(v)) + "</td>";
-      return "<td" + tip + ">" + escapeHtml(v) + "</td>";
-    }).join("") + "</tr>").join("") + "</tbody></table></div>";
+    cols.map(([c, lib]) => "<th draggable='true' data-col='" + c + "' title='Clic : trier · glisser : déplacer'>" + escapeHtml(lib) + (brmTri.col === c ? (brmTri.dir > 0 ? " ▲" : " ▼") : "") + "<span class='brm-poignee' data-col='" + c + "' title='Redimensionner'></span></th>").join("") + "</tr><tr class='brm-filtres'>" +
+    cols.map(([c, lib]) => "<th class='brm-th-filtre'><input type='search' class='brm-filtre' data-col='" + c + "' placeholder='🔎' value=\"" + escapeHtml(brmFiltres[c] || "") + "\" title='Filtrer la colonne'></th>").join("") + "</tr></thead><tbody>" + brmCorps(liste, ajd) + "</tbody></table></div>";
 }
 function brmCompare(a, b) { return String(refBrm(a)).localeCompare(String(refBrm(b)), "fr", { numeric: true }) || a.id - b.id; }
+function brmValeurTri(l, col, ajd) {
+  const v = brmCellule(l, col, ajd);
+  if (col === "Date_de_derniere_modification" || col === "Date_de_soumission") { const m = /^(\d\d)-(\d\d)-(\d{4})$/.exec(v); return m ? m[3] + m[2] + m[1] : ""; }
+  return v;
+}
+// Liste unique du tableau : toutes les demandes ayant une Ref BRM (y compris 0 = à ajouter), filtres de colonnes puis tri.
+function brmLignesTableau() {
+  const ajd = brmAujourdhui(), filtres = Object.keys(brmFiltres).filter(c => brmFiltres[c]).map(c => [c, normaliserTexteRecherche(brmFiltres[c])]);
+  let liste = brmLignesFiltrees().filter(l => String(refBrm(l) || "").trim() !== "");
+  if (filtres.length) liste = liste.filter(l => filtres.every(([c, t]) => normaliserTexteRecherche(brmCellule(l, c, ajd)).indexOf(t) !== -1));
+  if (brmTri.col) liste = liste.map(l => [l, brmValeurTri(l, brmTri.col, ajd)]).sort((a, b) => {
+    const va = a[1], vb = b[1];
+    if (!va && vb) return 1; if (va && !vb) return -1;
+    return (String(va).localeCompare(String(vb), "fr", { numeric: true }) * brmTri.dir) || (a[0].id - b[0].id);
+  }).map(x => x[0]);
+  return liste;
+}
 function brmGroupes() {
   const toutes = brmLignesFiltrees();
   return {
@@ -6128,28 +6150,26 @@ function brmGroupes() {
     aAjouter: toutes.filter(l => String(refBrm(l) || "").trim() === "0").sort((a, b) => a.id - b.id)
   };
 }
+function brmInfo(liste) { const n0 = liste.filter(l => String(refBrm(l)).trim() === "0").length; document.getElementById("brm-info").textContent = liste.length + " demande(s)" + (n0 ? " dont " + n0 + " à ajouter (Ref BRM 0)" : ""); }
 function afficherBrm() {
   const zone = document.getElementById("brm-zone"); if (!zone) return;
-  const ajd = brmAujourdhui(), g = brmGroupes();
+  const ajd = brmAujourdhui(), liste = brmLignesTableau();
   const aColonne = lignesEmergence.some(l => cleRefBrm(l));
-  document.getElementById("brm-info").textContent = g.avecRef.length + " demande(s) avec Ref BRM · " + g.aAjouter.length + " à ajouter";
-  zone.innerHTML = (aColonne ? "" : "<div class='brm-vide'>La colonne « Ref BRM » n'existe pas dans la table Emergence.</div>") +
-    "<h3 class='brm-h'>Demandes avec numéro BRM</h3>" + brmTableau(g.avecRef, ajd) +
-    "<h3 class='brm-h'>Sujets à faire ajouter à la liste BRM (Ref BRM = 0)</h3>" + brmTableau(g.aAjouter, ajd);
+  brmInfo(liste);
+  zone.innerHTML = (aColonne ? "" : "<div class='brm-vide'>La colonne « Ref BRM » n'existe pas dans la table Emergence.</div>") + brmTableau(liste, ajd);
 }
+function majCorpsBrm() { const tb = document.querySelector("#brm-zone .brm-table tbody"); if (!tb) return afficherBrm(); const liste = brmLignesTableau(); brmInfo(liste); tb.innerHTML = brmCorps(liste, brmAujourdhui()); }
 // Copie : texte tabulé (collable dans Excel / un mail), une ligne par demande.
 function brmTexteCopie() {
-  const ajd = brmAujourdhui(), g = brmGroupes(), cols = brmColonnesVisibles(), L = [cols.map(c => c[1]).join("\t")];
-  const ligne = l => cols.map(([col]) => brmCellule(l, col, ajd).replace(/[\t\r\n]+/g, " ")).join("\t");
-  g.avecRef.forEach(l => L.push(ligne(l)));
-  if (g.aAjouter.length) { L.push("", "Sujets à ajouter à la liste BRM (Ref BRM = 0)"); g.aAjouter.forEach(l => L.push(ligne(l))); }
+  const ajd = brmAujourdhui(), cols = brmColonnesVisibles(), L = [cols.map(c => c[1]).join("\t")];
+  brmLignesTableau().forEach(l => L.push(cols.map(([col]) => brmCellule(l, col, ajd).replace(/[\t\r\n]+/g, " ")).join("\t")));
   return L.join("\n");
 }
 // Export PDF du Reporting › BRM (v0.265) : mêmes données et même filtre que l'écran, paysage, une page par paquet de demandes.
 function construirePdfBrm() {
-  const pdf = creerEcrivainPdf(), L = pdf.LARGEUR, H = pdf.HAUTEUR, MARGE = 24, BAS = H - 34, GRIS = "#6b7280", ajd = brmAujourdhui(), g = brmGroupes();
+  const pdf = creerEcrivainPdf(), L = pdf.LARGEUR, H = pdf.HAUTEUR, MARGE = 24, BAS = H - 34, GRIS = "#6b7280", ajd = brmAujourdhui();
   const d = new Date(), dateTexte = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
-  const cols = brmColonnesVisibles(), sommeLarg = cols.reduce((s, c) => s + brmLargeurs[c[0]], 0), W = L - 2 * MARGE, LIBPDF = { Date_de_derniere_modification: "Dernière modif.", Date_de_soumission: "Date d'entrée" }, larg = cols.map(c => brmLargeurs[c[0]] / sommeLarg * W), TAILLE = 6.3;
+  const liste = brmLignesTableau(), cols = brmColonnesVisibles(), sommeLarg = cols.reduce((s, c) => s + brmLargeurs[c[0]], 0), W = L - 2 * MARGE, LIBPDF = { Date_de_derniere_modification: "Dernière modif.", Date_de_soumission: "Date d'entrée" }, larg = cols.map(c => brmLargeurs[c[0]] / sommeLarg * W), TAILLE = 6.3;
   let y = 0;
   const entete = (suite) => {
     pdf.nouvellePage(); pdf.rect(0, 0, L, 40, { fill: "#0f5f5a" });
@@ -6180,8 +6200,7 @@ function construirePdfBrm() {
     y += 12;
   };
   entete(false);
-  section("Demandes avec numéro BRM (" + g.avecRef.length + ")", g.avecRef);
-  section("Sujets à faire ajouter à la liste BRM — Ref BRM = 0 (" + g.aAjouter.length + ")", g.aAjouter);
+  section("Demandes BRM (" + liste.length + ")" + (Object.values(brmFiltres).some(Boolean) ? " — filtrées" : ""), liste);
   const total = pdf.nombrePages();
   for (let i = 0; i < total; i++) { pdf.surPage(i); pdf.ligne(MARGE, H - 22, L - MARGE, H - 22, { couleur: "#d9dee7" }); pdf.texte(MARGE, H - 11, "Équipe Émergence", { taille: 7.5, couleur: GRIS }); pdf.texte(L - MARGE, H - 11, "Page " + (i + 1) + " / " + total, { taille: 7.5, couleur: GRIS, align: "right" }); }
   return pdf;
@@ -6193,6 +6212,15 @@ function exporterPdfBrm() {
   setTimeout(() => { msg.textContent = ""; }, 3000);
 }
 function initialiserColonnesBrm() {
+  const zone0 = document.getElementById("brm-zone");
+  zone0.addEventListener("input", (e) => { const f = e.target.closest && e.target.closest(".brm-filtre"); if (!f) return; brmFiltres[f.getAttribute("data-col")] = f.value; majCorpsBrm(); });
+  zone0.addEventListener("click", (e) => {
+    if (e.target.closest(".brm-poignee") || e.target.closest(".brm-filtres")) return;
+    const th = e.target.closest("thead th[data-col]"); if (!th) return;
+    const c = th.getAttribute("data-col");
+    if (brmTri.col !== c) brmTri = { col: c, dir: 1 }; else if (brmTri.dir > 0) brmTri.dir = -1; else brmTri = { col: null, dir: 1 };
+    afficherBrm();
+  });
   const zone = document.getElementById("brm-zone"), btn = document.getElementById("brm-colonnes"), popup = document.getElementById("brm-popup-colonnes");
   const majPopup = () => { popup.innerHTML = BRM_COLONNES.map(([c, lib]) => "<label><input type='checkbox' value='" + c + "'" + (brmMasquees.has(c) ? "" : " checked") + ">" + escapeHtml(lib) + "</label>").join("") + "<button type='button' id='brm-col-reset'>Réinitialiser</button>"; };
   btn.addEventListener("click", (e) => { e.stopPropagation(); majPopup(); popup.style.display = popup.style.display === "block" ? "none" : "block"; });
