@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.261 -->
+<!-- Widget Emergence — v0.262 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -1152,7 +1152,7 @@
     .conteneur-liste, .conteneur-tableau-actions, .conteneur-tableau-contacts, .msg-tableau-conteneur { scrollbar-color: #a3a9b3 #eceef1; scrollbar-width: auto; }
   }
 
-  .sous-onglets-reporting { display: flex; gap: 4px; margin: 0 0 8px; border-bottom: 1px solid #ddd; }
+  .sous-onglets-reporting { position: sticky; top: var(--hauteur-nav, 33px); z-index: 20; background: var(--fond-page, #fff); display: flex; gap: 4px; margin: 0 0 8px; border-bottom: 1px solid #ddd; }
   .sous-onglet-reporting { border: 0; background: transparent; padding: 6px 14px; cursor: pointer; font: inherit; font-weight: 600; color: #666; border-bottom: 3px solid transparent; margin-bottom: -1px; }
   .sous-onglet-reporting:hover { color: #222; }
   .sous-onglet-reporting.actif { color: #0f5f5a; border-bottom-color: #14a39a; }
@@ -1662,6 +1662,7 @@
   .etat-non { color:#b91c1c; } .etat-part { color:#b45309; } .etat-ok { color:#15803d; }
   .etat-non-fond { background:#fca5a5; } .etat-part-fond { background:#fcd34d; } .etat-ok-fond { background:#86efac; }
   .dr-statuts { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:2px 0 8px; font-size:0.9em; }
+  #reporting-pane-brm > .carto-barre { position: sticky; top: calc(var(--hauteur-nav, 33px) + var(--hauteur-sous-onglets, 40px)); z-index: 19; background: var(--fond-page, #fff); padding: 6px 0; margin: 0 0 6px; border-bottom: 1px solid #ddd; }
   .brm-h { margin: 14px 0 6px; font-size: 1.05em; color: #0f5f5a; border-bottom: 2px solid #14a39a; padding-bottom: 3px; }
   .brm-ligne { border: 1px solid #d8dee4; border-radius: 6px; margin: 6px 0; background: #fff; }
   .brm-entete { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 6px 10px; background: #f5f8fa; border-radius: 6px 6px 0 0; }
