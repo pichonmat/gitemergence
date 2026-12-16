@@ -1,6 +1,6 @@
-// Widget Emergence — v0.262
+// Widget Emergence — v0.263
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.262";
+const VERSION_WIDGET = "0.263";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6083,8 +6083,7 @@ function brmLignesFiltrees() {
 }
 function brmBadgeOrganisation(l) {
   const org = String(l.Organisation || "").trim(); if (!org) return "<span class='brm-org brm-org-vide'>Organisation ?</span>";
-  const racine = org.split("/")[0].trim(); let h = 0; for (let i = 0; i < racine.length; i++) h = (h * 31 + racine.charCodeAt(i)) % 360;
-  return "<span class='brm-org' style='background:hsl(" + h + ",65%,36%)' title=\"" + escapeHtml(org) + "\">" + escapeHtml(org) + "</span>";
+  return "<span class='brm-org' title=\""+ escapeHtml(org) + "\">" + escapeHtml(org) + "</span>";
 }
 function brmBlocDemande(l, ajd) {
   const e = brmElementsRida(l.id, ajd), ref = String(refBrm(l) || "").trim();
