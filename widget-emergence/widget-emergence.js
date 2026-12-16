@@ -1,6 +1,6 @@
-// Widget Emergence — v0.273
+// Widget Emergence — v0.274
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.273";
+const VERSION_WIDGET = "0.274";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -1503,7 +1503,7 @@ function mettreAJourCompteurRechercheGlobale(nbAffichees) {
   const saisie = rechercheGlobaleTexte.trim();
   if (btnEffacer) btnEffacer.style.display = saisie ? "" : "none";
   if (badgeMasques) { badgeMasques.style.display = "none"; badgeMasques.textContent = ""; }
-  if (!saisie) { compteur.textContent = ""; return; }
+  if (!saisie) { compteur.textContent = nbAffichees + " demande" + (nbAffichees > 1 ? "s" : ""); return; } // compteur affiché même sans recherche (v0.274)
   if (!rechercheGlobaleEstActive()) {
     compteur.textContent = RECHERCHE_GLOBALE_MIN_CAR + " caractères minimum";
     return;
