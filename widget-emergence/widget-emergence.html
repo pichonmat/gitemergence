@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.267 -->
+<!-- Widget Emergence — v0.268 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -245,6 +245,7 @@
     <div class="carto-barre">
       <input type="search" id="brm-recherche" placeholder="🔍 Filtre global (tous les champs)…" style="min-width:260px;">
       <label class="filtre-archivees"><input type="checkbox" id="brm-archivees"> Inclure les clôturées</label>
+      <span style="position:relative;display:inline-block;"><button type="button" id="brm-colonnes" title="Afficher / masquer des colonnes">🗂 Colonnes</button><div id="brm-popup-colonnes" class="brm-popup-colonnes" style="display:none;"></div></span>
       <button type="button" id="brm-pdf" title="Télécharger la liste affichée (avec le filtre en cours) au format PDF">📄 Export PDF</button>
       <button type="button" id="brm-copier" title="Copie la liste (demandes + éléments RIDA) en texte, pour un mail ou un compte rendu">📋 Copier</button>
       <span id="brm-msg" class="msg-export-activite"></span>
@@ -1666,17 +1667,23 @@
   #reporting-pane-brm > .carto-barre { position: sticky; top: calc(var(--hauteur-nav, 33px) + var(--hauteur-sous-onglets, 40px)); z-index: 19; background: var(--fond-page, #fff); padding: 8px 0 6px; margin: 0 0 6px; border-bottom: 1px solid #ddd; }
   .brm-h { margin: 14px 0 6px; font-size: 1.05em; color: #0f5f5a; border-bottom: 2px solid #14a39a; padding-bottom: 3px; }
   .brm-defile { overflow-x: auto; border: 1px solid #d8dee4; border-radius: 6px; }
-  .brm-table { border-collapse: collapse; width: 100%; table-layout: auto !important; font-size: 0.9em; }
-  .brm-table th, .brm-table td { overflow: visible !important; text-overflow: clip !important; max-width: none !important; }
+  .brm-table { border-collapse: collapse; table-layout: fixed !important; font-size: 0.9em; }
+  .brm-table th, .brm-table td { overflow: hidden !important; text-overflow: ellipsis !important; max-width: none !important; white-space: nowrap; }
+  .brm-table th { cursor: grab; }
+  .brm-poignee { position: absolute; top: 0; right: 0; width: 6px; height: 100%; cursor: col-resize; }
+  .brm-poignee:hover { background: rgba(255,255,255,.5); }
+  .brm-popup-colonnes { position: absolute; left: 0; top: 100%; z-index: 40; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 10px; box-shadow: 0 4px 14px rgba(0,0,0,.18); min-width: 190px; }
+  .brm-popup-colonnes label { display: block; padding: 2px 0; white-space: nowrap; }
+  .brm-popup-colonnes button { margin-top: 6px; }
   .brm-table th { position: sticky; top: 0; background: #0f5f5a; color: #fff; text-align: left; padding: 5px 8px; white-space: nowrap; font-weight: 600; }
   .brm-table td { padding: 4px 8px; border-top: 1px solid #e5e7eb; vertical-align: top; }
   .brm-table tbody tr:nth-child(even) { background: #f7fafb; }
-  .brm-td-titre { font-weight: 700; cursor: pointer; min-width: 180px; }
+  .brm-td-titre { font-weight: 700; cursor: pointer; }
   .brm-td-titre:hover { text-decoration: underline; color: #0f5f5a; }
   .brm-td-org { color: #1d4ed8; font-weight: 700; white-space: nowrap; }
   .brm-td-ref { font-weight: 700; white-space: nowrap; }
   .brm-aajouter { color: #b45309; }
-  .brm-td-rida { white-space: nowrap; font-size: 0.88em; }
+  .brm-td-rida { font-size: 0.88em; }
   .brm-sep { color: #9ca3af; margin: 0 8px; }
   .brm-rida { padding: 1px 0 1px 8px; }
   .brm-rida-type { display: inline-block; color: #fff; font-weight: 700; border-radius: 3px; padding: 0 5px; font-size: 0.85em; }

@@ -1,6 +1,6 @@
-// Widget Emergence — v0.267
+// Widget Emergence — v0.268
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.267";
+const VERSION_WIDGET = "0.268";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6082,6 +6082,20 @@ function brmLignesFiltrees() {
   return lignesEmergence.filter(l => (brmArchivees || !estArchivee(l)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
 const BRM_COLONNES = [["Statut", "Statut"], ["Titre", "Titre"], ["Date_de_derniere_modification", "Dernière modification"], ["Date_de_soumission", "Date d'entrée"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Ref_BRM", "Ref BRM"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
+// Colonnes du tableau BRM : masquage, redimensionnement, permutation (mémorisés dans ce navigateur, localStorage si disponible).
+const BRM_LARGEURS_DEFAUT = { Statut: 110, Titre: 230, Date_de_derniere_modification: 120, Date_de_soumission: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Ref_BRM: 90, Offres_Services: 160, RIDA: 560 };
+const CLE_STOCKAGE_BRM = "emergence_brm_colonnes";
+let brmOrdre = BRM_COLONNES.map(c => c[0]), brmMasquees = new Set(), brmLargeurs = Object.assign({}, BRM_LARGEURS_DEFAUT);
+(function chargerBrmColonnes() {
+  try {
+    const o = JSON.parse(window.localStorage.getItem(CLE_STOCKAGE_BRM) || "null"); if (!o) return;
+    if (Array.isArray(o.ordre)) { const ok = o.ordre.filter(c => brmOrdre.includes(c)); brmOrdre = ok.concat(brmOrdre.filter(c => !ok.includes(c))); }
+    if (Array.isArray(o.masquees)) brmMasquees = new Set(o.masquees.filter(c => brmOrdre.includes(c)));
+    if (o.largeurs && typeof o.largeurs === "object") Object.keys(o.largeurs).forEach(c => { if (BRM_LARGEURS_DEFAUT[c] && Number(o.largeurs[c]) >= 40) brmLargeurs[c] = Number(o.largeurs[c]); });
+  } catch (e) { /* stockage indisponible : choix valable pour la session */ }
+})();
+function sauverBrmColonnes() { try { window.localStorage.setItem(CLE_STOCKAGE_BRM, JSON.stringify({ ordre: brmOrdre, masquees: [...brmMasquees], largeurs: brmLargeurs })); } catch (e) { /* ignoré */ } }
+function brmColonnesVisibles() { return brmOrdre.filter(c => !brmMasquees.has(c)).map(c => BRM_COLONNES.find(x => x[0] === c)); }
 function brmRidaSegments(l, ajd) {
   const e = brmElementsRida(l.id, ajd), out = [];
   e.aVenir.concat(e.semaine, e.dernier ? [e.dernier] : []).forEach(r => out.push(brmLigneRidaTexte(r, ajd)));
@@ -6094,14 +6108,16 @@ function brmRidaHtmlUneLigne(l, ajd) {
 function brmCellule(l, col, ajd) { return col === "RIDA" ? brmRidaTexteUneLigne(l, ajd) : String(valeurCsvColonne(l, col) || ""); }
 function brmTableau(liste, ajd) {
   if (!liste.length) return "<div class='brm-vide'>Aucune demande.</div>";
-  return "<div class='brm-defile'><table class='brm-table'><thead><tr>" + BRM_COLONNES.map(c => "<th>" + escapeHtml(c[1]) + "</th>").join("") + "</tr></thead><tbody>" +
-    liste.map(l => "<tr data-id='" + l.id + "'>" + BRM_COLONNES.map(([col]) => {
-      if (col === "RIDA") return "<td class='brm-td-rida'>" + (brmRidaHtmlUneLigne(l, ajd) || "<span class='brm-vide'>—</span>") + "</td>";
-      const v = brmCellule(l, col, ajd);
-      if (col === "Titre") return "<td class='brm-td-titre' data-ouvrir-brm='" + l.id + "' title='Ouvrir la demande'>" + escapeHtml(v) + "</td>";
-      if (col === "Organisation") return "<td class='brm-td-org'>" + escapeHtml(v) + "</td>";
+  const cols = brmColonnesVisibles(), total = cols.reduce((s, c) => s + brmLargeurs[c[0]], 0);
+  return "<div class='brm-defile'><table class='brm-table' style='width:" + total + "px'><colgroup>" + cols.map(([c]) => "<col data-col='" + c + "' style='width:" + brmLargeurs[c] + "px'>").join("") + "</colgroup><thead><tr>" +
+    cols.map(([c, lib]) => "<th draggable='true' data-col='" + c + "' title='Glisser pour déplacer la colonne'>" + escapeHtml(lib) + "<span class='brm-poignee' data-col='" + c + "' title='Redimensionner'></span></th>").join("") + "</tr></thead><tbody>" +
+    liste.map(l => "<tr data-id='" + l.id + "'>" + cols.map(([col]) => {
+      const v = brmCellule(l, col, ajd), tip = " title=\"" + escapeHtml(v) + "\"";
+      if (col === "RIDA") return "<td class='brm-td-rida'" + tip + ">" + (brmRidaHtmlUneLigne(l, ajd) || "<span class='brm-vide'>—</span>") + "</td>";
+      if (col === "Titre") return "<td class='brm-td-titre' data-ouvrir-brm='" + l.id + "'" + tip + ">" + escapeHtml(v) + "</td>";
+      if (col === "Organisation") return "<td class='brm-td-org'" + tip + ">" + escapeHtml(v) + "</td>";
       if (col === "Ref_BRM") return "<td class='brm-td-ref'>" + (v === "0" ? "<span class='brm-aajouter'>0 · à ajouter</span>" : escapeHtml(v)) + "</td>";
-      return "<td>" + escapeHtml(v) + "</td>";
+      return "<td" + tip + ">" + escapeHtml(v) + "</td>";
     }).join("") + "</tr>").join("") + "</tbody></table></div>";
 }
 function brmCompare(a, b) { return String(refBrm(a)).localeCompare(String(refBrm(b)), "fr", { numeric: true }) || a.id - b.id; }
@@ -6123,8 +6139,8 @@ function afficherBrm() {
 }
 // Copie : texte tabulé (collable dans Excel / un mail), une ligne par demande.
 function brmTexteCopie() {
-  const ajd = brmAujourdhui(), g = brmGroupes(), L = [BRM_COLONNES.map(c => c[1]).join("\t")];
-  const ligne = l => BRM_COLONNES.map(([col]) => brmCellule(l, col, ajd).replace(/[\t\r\n]+/g, " ")).join("\t");
+  const ajd = brmAujourdhui(), g = brmGroupes(), cols = brmColonnesVisibles(), L = [cols.map(c => c[1]).join("\t")];
+  const ligne = l => cols.map(([col]) => brmCellule(l, col, ajd).replace(/[\t\r\n]+/g, " ")).join("\t");
   g.avecRef.forEach(l => L.push(ligne(l)));
   if (g.aAjouter.length) { L.push("", "Sujets à ajouter à la liste BRM (Ref BRM = 0)"); g.aAjouter.forEach(l => L.push(ligne(l))); }
   return L.join("\n");
@@ -6133,7 +6149,7 @@ function brmTexteCopie() {
 function construirePdfBrm() {
   const pdf = creerEcrivainPdf(), L = pdf.LARGEUR, H = pdf.HAUTEUR, MARGE = 24, BAS = H - 34, GRIS = "#6b7280", ajd = brmAujourdhui(), g = brmGroupes();
   const d = new Date(), dateTexte = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
-  const W = L - 2 * MARGE, rel = [0.075, 0.14, 0.065, 0.06, 0.085, 0.07, 0.07, 0.045, 0.075, 0.315], LIBPDF = { Date_de_derniere_modification: "Dernière modif.", Date_de_soumission: "Date d'entrée" }, larg = rel.map(r => r * W), TAILLE = 6.3;
+  const cols = brmColonnesVisibles(), sommeLarg = cols.reduce((s, c) => s + brmLargeurs[c[0]], 0), W = L - 2 * MARGE, LIBPDF = { Date_de_derniere_modification: "Dernière modif.", Date_de_soumission: "Date d'entrée" }, larg = cols.map(c => brmLargeurs[c[0]] / sommeLarg * W), TAILLE = 6.3;
   let y = 0;
   const entete = (suite) => {
     pdf.nouvellePage(); pdf.rect(0, 0, L, 40, { fill: "#0f5f5a" });
@@ -6144,7 +6160,7 @@ function construirePdfBrm() {
   };
   const enteteTableau = () => {
     pdf.rect(MARGE, y, W, 14, { fill: "#0f5f5a" }); let x = MARGE;
-    BRM_COLONNES.forEach((c, i) => { pdf.texte(x + 3, y + 9.5, LIBPDF[c[0]] || c[1], { taille: 6.6, gras: true, couleur: "#ffffff" }); x += larg[i]; }); y += 14;
+    cols.forEach((c, i) => { pdf.texte(x + 3, y + 9.5, LIBPDF[c[0]] || c[1], { taille: 6.6, gras: true, couleur: "#ffffff" }); x += larg[i]; }); y += 14;
   };
   const section = (titre, liste) => {
     if (y + 60 > BAS) entete(true);
@@ -6152,13 +6168,13 @@ function construirePdfBrm() {
     if (!liste.length) { pdf.texte(MARGE + 4, y + 8, "Aucune demande.", { taille: 8, couleur: GRIS }); y += 16; return; }
     enteteTableau();
     liste.forEach((l, n) => {
-      const cellules = BRM_COLONNES.map(([col], i) => pdf.decouper(brmCellule(l, col, ajd).replace(/ ┃ /g, " | "), larg[i] - 6, TAILLE, col === "Titre", col === "RIDA" ? 12 : 4));
+      const cellules = cols.map(([col], i) => pdf.decouper(brmCellule(l, col, ajd).replace(/ ┃ /g, " | "), larg[i] - 6, TAILLE, col === "Titre", col === "RIDA" ? 12 : 4));
       const h = Math.max(...cellules.map(c => c.length), 1) * 7.4 + 5;
       if (y + h > BAS) { entete(true); enteteTableau(); }
       if (n % 2) pdf.rect(MARGE, y, W, h, { fill: "#f5f8fa" });
       pdf.ligne(MARGE, y + h, MARGE + W, y + h, { couleur: "#e5e7eb", lw: 0.4 });
       let x = MARGE;
-      cellules.forEach((c, i) => { c.forEach((t, k) => pdf.texte(x + 3, y + 8 + k * 7.4, t, { taille: TAILLE, gras: BRM_COLONNES[i][0] === "Titre", couleur: BRM_COLONNES[i][0] === "Organisation" ? "#1d4ed8" : "#1f2937" })); x += larg[i]; });
+      cellules.forEach((c, i) => { c.forEach((t, k) => pdf.texte(x + 3, y + 8 + k * 7.4, t, { taille: TAILLE, gras: cols[i][0] === "Titre", couleur: cols[i][0] === "Organisation" ? "#1d4ed8" : "#1f2937" })); x += larg[i]; });
       y += h;
     });
     y += 12;
@@ -6176,12 +6192,45 @@ function exporterPdfBrm() {
   catch (e) { console.error("Export PDF BRM :", e); msg.textContent = "⚠️ " + e.message; }
   setTimeout(() => { msg.textContent = ""; }, 3000);
 }
+function initialiserColonnesBrm() {
+  const zone = document.getElementById("brm-zone"), btn = document.getElementById("brm-colonnes"), popup = document.getElementById("brm-popup-colonnes");
+  const majPopup = () => { popup.innerHTML = BRM_COLONNES.map(([c, lib]) => "<label><input type='checkbox' value='" + c + "'" + (brmMasquees.has(c) ? "" : " checked") + ">" + escapeHtml(lib) + "</label>").join("") + "<button type='button' id='brm-col-reset'>Réinitialiser</button>"; };
+  btn.addEventListener("click", (e) => { e.stopPropagation(); majPopup(); popup.style.display = popup.style.display === "block" ? "none" : "block"; });
+  document.addEventListener("click", (e) => { if (!popup.contains(e.target) && e.target !== btn) popup.style.display = "none"; });
+  popup.addEventListener("change", (e) => {
+    const cb = e.target; if (cb.type !== "checkbox") return;
+    if (!cb.checked && BRM_COLONNES.length - brmMasquees.size <= 1) { cb.checked = true; return; }
+    if (cb.checked) brmMasquees.delete(cb.value); else brmMasquees.add(cb.value);
+    sauverBrmColonnes(); afficherBrm();
+  });
+  popup.addEventListener("click", (e) => { if (e.target.id === "brm-col-reset") { brmOrdre = BRM_COLONNES.map(c => c[0]); brmMasquees = new Set(); brmLargeurs = Object.assign({}, BRM_LARGEURS_DEFAUT); sauverBrmColonnes(); afficherBrm(); majPopup(); } });
+  // redimensionnement (poignée au bord droit de l'en-tête)
+  zone.addEventListener("mousedown", (e) => {
+    const p = e.target.closest(".brm-poignee"); if (!p) return;
+    e.preventDefault(); e.stopPropagation();
+    const col = p.getAttribute("data-col"), x0 = e.clientX, w0 = brmLargeurs[col];
+    const bouge = (ev) => { brmLargeurs[col] = Math.max(50, w0 + ev.clientX - x0); zone.querySelectorAll("col[data-col='" + col + "']").forEach(c => { c.style.width = brmLargeurs[col] + "px"; }); const tot = brmColonnesVisibles().reduce((s, c) => s + brmLargeurs[c[0]], 0); zone.querySelectorAll(".brm-table").forEach(t => { t.style.width = tot + "px"; }); };
+    const fin = () => { document.removeEventListener("mousemove", bouge); document.removeEventListener("mouseup", fin); sauverBrmColonnes(); };
+    document.addEventListener("mousemove", bouge); document.addEventListener("mouseup", fin);
+  });
+  // permutation par glisser-déposer des en-têtes
+  let source = null;
+  zone.addEventListener("dragstart", (e) => { const th = e.target.closest && e.target.closest("th[data-col]"); if (!th) return; source = th.getAttribute("data-col"); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", source); } catch (x) { /* ignoré */ } });
+  zone.addEventListener("dragover", (e) => { if (source && e.target.closest("th[data-col]")) e.preventDefault(); });
+  zone.addEventListener("drop", (e) => {
+    const th = e.target.closest("th[data-col]"); if (!source || !th) return; e.preventDefault();
+    const cible = th.getAttribute("data-col"); if (cible !== source) { const o = brmOrdre.filter(c => c !== source); o.splice(o.indexOf(cible) + (brmOrdre.indexOf(source) < brmOrdre.indexOf(cible) ? 1 : 0), 0, source); brmOrdre = o; sauverBrmColonnes(); afficherBrm(); }
+    source = null;
+  });
+  zone.addEventListener("dragend", () => { source = null; });
+}
 function initialiserBrm() {
   const rech = document.getElementById("brm-recherche"); if (!rech || rech.getAttribute("data-init")) return;
   rech.setAttribute("data-init", "1");
   rech.addEventListener("input", () => { brmTexte = rech.value; afficherBrm(); });
   document.getElementById("brm-archivees").addEventListener("change", (e) => { brmArchivees = e.target.checked; afficherBrm(); });
   document.getElementById("brm-pdf").addEventListener("click", exporterPdfBrm);
+  initialiserColonnesBrm();
   document.getElementById("brm-copier").addEventListener("click", async () => {
     const t = brmTexteCopie(), msg = document.getElementById("brm-msg");
     try { await navigator.clipboard.writeText(t); msg.textContent = "✅ Copié"; }
