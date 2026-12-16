@@ -1,6 +1,6 @@
-// Widget Emergence — v0.269
+// Widget Emergence — v0.270
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.269";
+const VERSION_WIDGET = "0.270";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6188,13 +6188,20 @@ function construirePdfBrm() {
     if (!liste.length) { pdf.texte(MARGE + 4, y + 8, "Aucune demande.", { taille: 8, couleur: GRIS }); y += 16; return; }
     enteteTableau();
     liste.forEach((l, n) => {
-      const cellules = cols.map(([col], i) => pdf.decouper(brmCellule(l, col, ajd).replace(/ ┃ /g, " | "), larg[i] - 6, TAILLE, col === "Titre", col === "RIDA" ? 12 : 4));
+      const cellules = cols.map(([col], i) => {
+        if (col === "RIDA") { // multiligne : un élément RIDA par paragraphe, retour à la ligne dans la cellule
+          const out = []; brmRidaSegments(l, ajd).forEach(t => pdf.decouper(t.type + " " + t.date + (t.retard ? " (en retard)" : "") + (t.porteur ? " " + t.porteur : "") + " — " + t.description, larg[i] - 6, TAILLE, false, 6).forEach(s => out.push({ t: s, rouge: t.retard })));
+          return out;
+        }
+        const v = col === "Ref_BRM" && brmCellule(l, col, ajd) === "0" ? "0 (à ajouter)" : brmCellule(l, col, ajd);
+        return pdf.decouper(v, larg[i] - 6, TAILLE, col === "Titre", 8).map(s => ({ t: s }));
+      });
       const h = Math.max(...cellules.map(c => c.length), 1) * 7.4 + 5;
       if (y + h > BAS) { entete(true); enteteTableau(); }
       if (n % 2) pdf.rect(MARGE, y, W, h, { fill: "#f5f8fa" });
       pdf.ligne(MARGE, y + h, MARGE + W, y + h, { couleur: "#e5e7eb", lw: 0.4 });
       let x = MARGE;
-      cellules.forEach((c, i) => { c.forEach((t, k) => pdf.texte(x + 3, y + 8 + k * 7.4, t, { taille: TAILLE, gras: cols[i][0] === "Titre", couleur: cols[i][0] === "Organisation" ? "#1d4ed8" : "#1f2937" })); x += larg[i]; });
+      cellules.forEach((c, i) => { c.forEach((s, k) => pdf.texte(x + 3, y + 8 + k * 7.4, s.t, { taille: TAILLE, gras: cols[i][0] === "Titre" || !!s.rouge, couleur: s.rouge ? "#b91c1c" : cols[i][0] === "Organisation" ? "#1d4ed8" : "#1f2937" })); x += larg[i]; });
       y += h;
     });
     y += 12;
@@ -6204,6 +6211,22 @@ function construirePdfBrm() {
   const total = pdf.nombrePages();
   for (let i = 0; i < total; i++) { pdf.surPage(i); pdf.ligne(MARGE, H - 22, L - MARGE, H - 22, { couleur: "#d9dee7" }); pdf.texte(MARGE, H - 11, "Équipe Émergence", { taille: 7.5, couleur: GRIS }); pdf.texte(L - MARGE, H - 11, "Page " + (i + 1) + " / " + total, { taille: 7.5, couleur: GRIS, align: "right" }); }
   return pdf;
+}
+function exporterXlsxBrm() {
+  const msg = document.getElementById("brm-msg"), ajd = brmAujourdhui(), cols = brmColonnesVisibles();
+  try {
+    const colonnes = cols.map(([c, lib]) => ({ titre: lib, largeur: c === "RIDA" ? 90 : Math.max(10, Math.round(brmLargeurs[c] / 6.5)) }));
+    const serial = (txt) => { const m = /^(\d\d)-(\d\d)-(\d{4})$/.exec(txt); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000 + 25569 : null; };
+    const lignes = brmLignesTableau().map(l => cols.map(([c]) => {
+      if (c === "Date_de_derniere_modification" || c === "Date_de_soumission") { const s = serial(brmCellule(l, c, ajd)); return s === null ? { t: "s", v: "" } : { t: "d", v: s }; }
+      if (c === "RIDA") return { t: "s", v: brmRidaSegments(l, ajd).map(t => t.type + " " + t.date + (t.retard ? " (en retard)" : "") + (t.porteur ? " " + t.porteur : "") + " — " + t.description).join("\n") };
+      if (c === "Ref_BRM") { const v = brmCellule(l, c, ajd); return /^\d+$/.test(v) ? { t: "n", v: Number(v) } : { t: "s", v: v }; }
+      return { t: "s", v: brmCellule(l, c, ajd) };
+    }));
+    telechargerBlob(new Blob([construireXlsx("Suivi BRM", colonnes, lignes)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "suivi_brm_" + new Date().toISOString().slice(0, 10) + ".xlsx");
+    msg.textContent = "✅ Excel généré";
+  } catch (e) { console.error("Export Excel BRM :", e); msg.textContent = "⚠️ " + e.message; }
+  setTimeout(() => { msg.textContent = ""; }, 3000);
 }
 function exporterPdfBrm() {
   const msg = document.getElementById("brm-msg");
@@ -6258,6 +6281,7 @@ function initialiserBrm() {
   rech.addEventListener("input", () => { brmTexte = rech.value; afficherBrm(); });
   document.getElementById("brm-archivees").addEventListener("change", (e) => { brmArchivees = e.target.checked; afficherBrm(); });
   document.getElementById("brm-pdf").addEventListener("click", exporterPdfBrm);
+  document.getElementById("brm-xlsx").addEventListener("click", exporterXlsxBrm);
   initialiserColonnesBrm();
   document.getElementById("brm-copier").addEventListener("click", async () => {
     const t = brmTexteCopie(), msg = document.getElementById("brm-msg");
