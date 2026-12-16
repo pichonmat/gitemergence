@@ -1,6 +1,6 @@
-// Widget Emergence — v0.272
+// Widget Emergence — v0.273
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.272";
+const VERSION_WIDGET = "0.273";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6085,7 +6085,7 @@ const BRM_COLONNES_DATE = ["Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_
 const BRM_COLONNES = [["Ref_BRM", "Ref BRM"], ["Statut", "Statut"], ["Titre", "Titre"], ["Date_de_soumission", "Date d'entrée"], ["Date_Go_NoGo_SDID", "Go/noGo SDID"], ["Date_1er_atelier", "1er atelier"], ["Date_MVP_previsionnelle", "MVP prévisionnel"], ["Date_MVP_realisee", "MVP réalisé"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
 // Colonnes du tableau BRM : masquage, redimensionnement, permutation (mémorisés dans ce navigateur, localStorage si disponible).
 const BRM_LARGEURS_DEFAUT = { Ref_BRM: 100, Statut: 135, Titre: 230, Date_de_soumission: 100, Date_Go_NoGo_SDID: 100, Date_1er_atelier: 100, Date_MVP_previsionnelle: 110, Date_MVP_realisee: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Offres_Services: 160, RIDA: 560 };
-const CLE_STOCKAGE_BRM = "emergence_brm_colonnes_v2"; // v2 : Ref BRM en première colonne par défaut
+const CLE_STOCKAGE_BRM = "emergence_brm_colonnes_v3"; // v3 : Ref BRM en premier, dates Go/noGo, atelier, MVP juste après la date d'entrée
 let brmTri = { col: "Ref_BRM", dir: 1 }, brmFiltres = {};
 let brmOrdre = BRM_COLONNES.map(c => c[0]), brmMasquees = new Set(), brmLargeurs = Object.assign({}, BRM_LARGEURS_DEFAUT);
 (function chargerBrmColonnes() {
@@ -6158,6 +6158,7 @@ function afficherBrm() {
   const aColonne = lignesEmergence.some(l => cleRefBrm(l));
   brmInfo(liste);
   zone.innerHTML = (aColonne ? "" : "<div class='brm-vide'>La colonne « Ref BRM » n'existe pas dans la table Emergence.</div>") + brmTableau(liste, ajd);
+  const th1 = zone.querySelector(".brm-table thead tr:first-child th"); if (th1) zone.style.setProperty("--brm-h1", th1.getBoundingClientRect().height + "px");
 }
 function majCorpsBrm() { const tb = document.querySelector("#brm-zone .brm-table tbody"); if (!tb) return afficherBrm(); const liste = brmLignesTableau(); brmInfo(liste); tb.innerHTML = brmCorps(liste, brmAujourdhui()); }
 // Copie : texte tabulé (collable dans Excel / un mail), une ligne par demande.
