@@ -1,6 +1,6 @@
-// Widget Emergence — v0.265
+// Widget Emergence — v0.267
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.265";
+const VERSION_WIDGET = "0.267";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6081,19 +6081,28 @@ function brmLignesFiltrees() {
   const mots = normaliserTexteRecherche(brmTexte).split(/\s+/).filter(Boolean), textes = mots.length ? indexRechercheGlobaleAJour() : null;
   return lignesEmergence.filter(l => (brmArchivees || !estArchivee(l)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
-function brmBadgeOrganisation(l) {
-  const org = String(l.Organisation || "").trim(); if (!org) return "<span class='brm-org brm-org-vide'>Organisation ?</span>";
-  return "<span class='brm-org' title=\""+ escapeHtml(org) + "\">" + escapeHtml(org) + "</span>";
+const BRM_COLONNES = [["Statut", "Statut"], ["Titre", "Titre"], ["Date_de_derniere_modification", "Dernière modification"], ["Date_de_soumission", "Date d'entrée"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Ref_BRM", "Ref BRM"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
+function brmRidaSegments(l, ajd) {
+  const e = brmElementsRida(l.id, ajd), out = [];
+  e.aVenir.concat(e.semaine, e.dernier ? [e.dernier] : []).forEach(r => out.push(brmLigneRidaTexte(r, ajd)));
+  return out;
 }
-function brmBlocDemande(l, ajd) {
-  const e = brmElementsRida(l.id, ajd), ref = String(refBrm(l) || "").trim();
-  const sect = (titre, liste, cl) => liste.length ? "<div class='brm-sect " + cl + "'><span class='brm-sect-titre'>" + titre + "</span>" + liste.map(r => brmLigneRidaHtml(r, ajd)).join("") + "</div>" : "";
-  const corps = sect("À venir / en cours", e.aVenir, "") + sect("Semaine dernière", e.semaine, "") + sect("Dernier élément", e.dernier ? [e.dernier] : [], "") ;
-  return "<div class='brm-ligne' data-id='" + l.id + "'><div class='brm-entete'>" + brmBadgeOrganisation(l) + "<span class='brm-ref'>" + escapeHtml(ref === "0" ? "à ajouter" : ref) + "</span>" +
-    "<span class='brm-titre' data-ouvrir-brm='" + l.id + "' title='Ouvrir la demande'>" + escapeHtml(l.Titre || "Sans titre") + "</span>" +
-    "<span class='brm-qui'>Porteur : <b>" + escapeHtml(personnesTexte(l.Porteurs) || "—") + "</b></span><span class='brm-qui'>Demandeur : <b>" + escapeHtml(personnesTexte(l.Sponsor) || "—") + "</b></span>" +
-    "<span class='brm-statut'>" + escapeHtml(l.Statut || "") + "</span></div>" +
-    (corps ? "<div class='brm-corps'>" + corps + "</div>" : "<div class='brm-corps brm-vide'>Aucun élément RIDA.</div>") + "</div>";
+function brmRidaTexteUneLigne(l, ajd) { return brmRidaSegments(l, ajd).map(t => t.type + " " + t.date + (t.retard ? " (en retard)" : "") + (t.porteur ? " " + t.porteur : "") + " — " + t.description).join("  ┃  "); }
+function brmRidaHtmlUneLigne(l, ajd) {
+  return brmRidaSegments(l, ajd).map(t => "<span class='brm-seg" + (t.retard ? " brm-rida-retard" : t.fait ? " brm-rida-fait" : "") + "'><span class='brm-rida-type' style='background:" + (t.type === "A" ? "#c2570c" : t.type === "D" ? "#6b21a8" : "#1e40af") + "'>" + escapeHtml(t.type) + "</span> <b>" + escapeHtml(t.date) + "</b>" + (t.retard ? " ⏰" : "") + (t.porteur ? " " + escapeHtml(t.porteur) : "") + " — " + escapeHtml(t.description) + "</span>").join("<span class='brm-sep'>┃</span>");
+}
+function brmCellule(l, col, ajd) { return col === "RIDA" ? brmRidaTexteUneLigne(l, ajd) : String(valeurCsvColonne(l, col) || ""); }
+function brmTableau(liste, ajd) {
+  if (!liste.length) return "<div class='brm-vide'>Aucune demande.</div>";
+  return "<div class='brm-defile'><table class='brm-table'><thead><tr>" + BRM_COLONNES.map(c => "<th>" + escapeHtml(c[1]) + "</th>").join("") + "</tr></thead><tbody>" +
+    liste.map(l => "<tr data-id='" + l.id + "'>" + BRM_COLONNES.map(([col]) => {
+      if (col === "RIDA") return "<td class='brm-td-rida'>" + (brmRidaHtmlUneLigne(l, ajd) || "<span class='brm-vide'>—</span>") + "</td>";
+      const v = brmCellule(l, col, ajd);
+      if (col === "Titre") return "<td class='brm-td-titre' data-ouvrir-brm='" + l.id + "' title='Ouvrir la demande'>" + escapeHtml(v) + "</td>";
+      if (col === "Organisation") return "<td class='brm-td-org'>" + escapeHtml(v) + "</td>";
+      if (col === "Ref_BRM") return "<td class='brm-td-ref'>" + (v === "0" ? "<span class='brm-aajouter'>0 · à ajouter</span>" : escapeHtml(v)) + "</td>";
+      return "<td>" + escapeHtml(v) + "</td>";
+    }).join("") + "</tr>").join("") + "</tbody></table></div>";
 }
 function brmCompare(a, b) { return String(refBrm(a)).localeCompare(String(refBrm(b)), "fr", { numeric: true }) || a.id - b.id; }
 function brmGroupes() {
@@ -6109,68 +6118,54 @@ function afficherBrm() {
   const aColonne = lignesEmergence.some(l => cleRefBrm(l));
   document.getElementById("brm-info").textContent = g.avecRef.length + " demande(s) avec Ref BRM · " + g.aAjouter.length + " à ajouter";
   zone.innerHTML = (aColonne ? "" : "<div class='brm-vide'>La colonne « Ref BRM » n'existe pas dans la table Emergence.</div>") +
-    "<h3 class='brm-h'>Demandes avec numéro BRM</h3>" + (g.avecRef.length ? g.avecRef.map(l => brmBlocDemande(l, ajd)).join("") : "<div class='brm-vide'>Aucune demande.</div>") +
-    "<h3 class='brm-h'>Sujets à faire ajouter à la liste BRM (Ref BRM = 0)</h3>" + (g.aAjouter.length ? g.aAjouter.map(l => brmBlocDemande(l, ajd)).join("") : "<div class='brm-vide'>Aucun sujet avec la Ref BRM 0.</div>");
+    "<h3 class='brm-h'>Demandes avec numéro BRM</h3>" + brmTableau(g.avecRef, ajd) +
+    "<h3 class='brm-h'>Sujets à faire ajouter à la liste BRM (Ref BRM = 0)</h3>" + brmTableau(g.aAjouter, ajd);
 }
+// Copie : texte tabulé (collable dans Excel / un mail), une ligne par demande.
 function brmTexteCopie() {
-  const ajd = brmAujourdhui(), g = brmGroupes(), L = [];
-  const bloc = (l) => {
-    const e = brmElementsRida(l.id, ajd), ref = String(refBrm(l) || "").trim();
-    L.push((l.Organisation ? "[" + l.Organisation + "] " : "") + (ref === "0" ? "[à ajouter]" : ref) + " — " + (l.Titre || "Sans titre") + " (porteur : " + (personnesTexte(l.Porteurs) || "—") + " ; demandeur : " + (personnesTexte(l.Sponsor) || "—") + " ; statut : " + (l.Statut || "—") + ")");
-    const ligne = (pre, r) => { const t = brmLigneRidaTexte(r, ajd); L.push("   " + pre + " " + t.type + " " + t.date + (t.retard ? " (en retard)" : "") + (t.porteur ? " · " + t.porteur : "") + " — " + t.description); };
-    e.aVenir.forEach(r => ligne("À venir :", r)); e.semaine.forEach(r => ligne("Sem. dernière :", r)); if (e.dernier) ligne("Dernier élément :", e.dernier);
-  };
-  L.push("DEMANDES AVEC NUMÉRO BRM"); g.avecRef.forEach(bloc);
-  L.push("", "SUJETS À AJOUTER À LA LISTE BRM"); g.aAjouter.forEach(bloc);
+  const ajd = brmAujourdhui(), g = brmGroupes(), L = [BRM_COLONNES.map(c => c[1]).join("\t")];
+  const ligne = l => BRM_COLONNES.map(([col]) => brmCellule(l, col, ajd).replace(/[\t\r\n]+/g, " ")).join("\t");
+  g.avecRef.forEach(l => L.push(ligne(l)));
+  if (g.aAjouter.length) { L.push("", "Sujets à ajouter à la liste BRM (Ref BRM = 0)"); g.aAjouter.forEach(l => L.push(ligne(l))); }
   return L.join("\n");
 }
 // Export PDF du Reporting › BRM (v0.265) : mêmes données et même filtre que l'écran, paysage, une page par paquet de demandes.
 function construirePdfBrm() {
-  const pdf = creerEcrivainPdf(), L = pdf.LARGEUR, H = pdf.HAUTEUR, MARGE = 28, BAS = H - 34, BLEU = "#1d4ed8", GRIS = "#6b7280", ajd = brmAujourdhui(), g = brmGroupes();
+  const pdf = creerEcrivainPdf(), L = pdf.LARGEUR, H = pdf.HAUTEUR, MARGE = 24, BAS = H - 34, GRIS = "#6b7280", ajd = brmAujourdhui(), g = brmGroupes();
   const d = new Date(), dateTexte = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
+  const W = L - 2 * MARGE, rel = [0.075, 0.14, 0.065, 0.06, 0.085, 0.07, 0.07, 0.045, 0.075, 0.315], LIBPDF = { Date_de_derniere_modification: "Dernière modif.", Date_de_soumission: "Date d'entrée" }, larg = rel.map(r => r * W), TAILLE = 6.3;
   let y = 0;
   const entete = (suite) => {
-    pdf.nouvellePage(); pdf.rect(0, 0, L, 44, { fill: "#0f5f5a" });
-    pdf.texte(MARGE, 28, "Émergence — Suivi BRM" + (suite ? " (suite)" : ""), { taille: 17, gras: true, couleur: "#ffffff" });
-    pdf.texte(L - MARGE, 20, "Édité le " + dateTexte, { taille: 9, couleur: "#d1fae5", align: "right" });
-    if (brmTexte.trim()) pdf.texte(L - MARGE, 34, "Filtre : " + brmTexte.trim(), { taille: 8, couleur: "#d1fae5", align: "right" });
-    y = 56;
+    pdf.nouvellePage(); pdf.rect(0, 0, L, 40, { fill: "#0f5f5a" });
+    pdf.texte(MARGE, 26, "Émergence — Suivi BRM" + (suite ? " (suite)" : ""), { taille: 16, gras: true, couleur: "#ffffff" });
+    pdf.texte(L - MARGE, 18, "Édité le " + dateTexte, { taille: 9, couleur: "#d1fae5", align: "right" });
+    if (brmTexte.trim()) pdf.texte(L - MARGE, 31, "Filtre : " + brmTexte.trim(), { taille: 8, couleur: "#d1fae5", align: "right" });
+    y = 50;
   };
-  const titreSection = (t) => { if (y + 40 > BAS) entete(true); pdf.texte(MARGE, y + 10, t, { taille: 11, gras: true, couleur: "#0f5f5a" }); pdf.ligne(MARGE, y + 15, L - MARGE, y + 15, { couleur: "#14a39a", lw: 1.2 }); y += 24; };
-  const lignesRida = (l) => {
-    const e = brmElementsRida(l.id, ajd), out = [];
-    const ajoute = (pre, r) => { const t = brmLigneRidaTexte(r, ajd); out.push({ pre: pre, t: t }); };
-    e.aVenir.forEach(r => ajoute("À venir", r)); e.semaine.forEach(r => ajoute("Sem. dern.", r)); if (e.dernier) ajoute("Dernier", e.dernier);
-    return out;
+  const enteteTableau = () => {
+    pdf.rect(MARGE, y, W, 14, { fill: "#0f5f5a" }); let x = MARGE;
+    BRM_COLONNES.forEach((c, i) => { pdf.texte(x + 3, y + 9.5, LIBPDF[c[0]] || c[1], { taille: 6.6, gras: true, couleur: "#ffffff" }); x += larg[i]; }); y += 14;
   };
-  const bloc = (l) => {
-    const ref = String(refBrm(l) || "").trim(), org = String(l.Organisation || "").trim() || "Organisation ?", lr = lignesRida(l);
-    const xTitre = MARGE + 8, wTitre = L - 2 * MARGE - 16;
-    const titreL = pdf.decouper((ref === "0" ? "[à ajouter] " : "") + (l.Titre || "Sans titre"), wTitre - 230, 9.5, true, 2);
-    const lignesDet = lr.map(x => pdf.decouper(x.pre + "  " + x.t.type + "  " + x.t.date + (x.t.retard ? "  EN RETARD" : "") + (x.t.porteur ? "  · " + x.t.porteur : "") + " — " + x.t.description, wTitre - 20, 7, false, 2));
-    const hEntete = 20 + Math.max(0, titreL.length - 1) * 10, hCorps = lr.length ? 6 + lignesDet.reduce((s, a) => s + a.length * 8.4, 0) : 14, h = hEntete + hCorps + 4;
-    if (y + h > BAS) entete(true);
-    pdf.rect(MARGE, y, L - 2 * MARGE, h, { fill: "#ffffff", stroke: "#d8dee4", lw: 0.6 });
-    pdf.rect(MARGE, y, L - 2 * MARGE, hEntete, { fill: "#f5f8fa" });
-    const wOrg = Math.min(190, pdf.largeurTexte(org, 8.5, true) + 14);
-    pdf.rect(xTitre, y + 4, wOrg, 13, { fill: BLEU }); pdf.texte(xTitre + 7, y + 13.5, pdf.decouper(org, wOrg - 10, 8.5, true, 1)[0] || org, { taille: 8.5, gras: true, couleur: "#ffffff" });
-    let x = xTitre + wOrg + 6;
-    if (ref !== "0") { const wR = Math.max(34, pdf.largeurTexte(ref, 8.5, true) + 12); pdf.rect(x, y + 4, wR, 13, { fill: "#0f5f5a" }); pdf.texte(x + wR / 2, y + 13.5, ref, { taille: 8.5, gras: true, couleur: "#ffffff", align: "center" }); x += wR + 8; }
-    titreL.forEach((t, k) => pdf.texte(x, y + 13.5 + k * 10, t, { taille: 9.5, gras: true }));
-    pdf.texte(L - MARGE - 8, y + 9, "Porteur : " + (personnesTexte(l.Porteurs) || "—"), { taille: 7.5, align: "right", couleur: "#374151" });
-    pdf.texte(L - MARGE - 8, y + 18, "Demandeur : " + (personnesTexte(l.Sponsor) || "—"), { taille: 7.5, align: "right", couleur: "#374151" });
-    let yy = y + hEntete + 8;
-    if (!lr.length) pdf.texte(xTitre, yy + 2, "Aucun élément RIDA.", { taille: 7, couleur: GRIS });
-    lr.forEach((x2, i) => lignesDet[i].forEach((t, k) => { pdf.texte(xTitre + 8, yy + 2, t, { taille: 7, couleur: x2.t.retard ? "#b91c1c" : x2.t.fait ? GRIS : "#374151", gras: x2.t.retard }); yy += 8.4; }));
-    y += h + 4;
+  const section = (titre, liste) => {
+    if (y + 60 > BAS) entete(true);
+    pdf.texte(MARGE, y + 10, titre, { taille: 10.5, gras: true, couleur: "#0f5f5a" }); y += 16;
+    if (!liste.length) { pdf.texte(MARGE + 4, y + 8, "Aucune demande.", { taille: 8, couleur: GRIS }); y += 16; return; }
+    enteteTableau();
+    liste.forEach((l, n) => {
+      const cellules = BRM_COLONNES.map(([col], i) => pdf.decouper(brmCellule(l, col, ajd).replace(/ ┃ /g, " | "), larg[i] - 6, TAILLE, col === "Titre", col === "RIDA" ? 12 : 4));
+      const h = Math.max(...cellules.map(c => c.length), 1) * 7.4 + 5;
+      if (y + h > BAS) { entete(true); enteteTableau(); }
+      if (n % 2) pdf.rect(MARGE, y, W, h, { fill: "#f5f8fa" });
+      pdf.ligne(MARGE, y + h, MARGE + W, y + h, { couleur: "#e5e7eb", lw: 0.4 });
+      let x = MARGE;
+      cellules.forEach((c, i) => { c.forEach((t, k) => pdf.texte(x + 3, y + 8 + k * 7.4, t, { taille: TAILLE, gras: BRM_COLONNES[i][0] === "Titre", couleur: BRM_COLONNES[i][0] === "Organisation" ? "#1d4ed8" : "#1f2937" })); x += larg[i]; });
+      y += h;
+    });
+    y += 12;
   };
   entete(false);
-  titreSection("Demandes avec numéro BRM (" + g.avecRef.length + ")");
-  if (!g.avecRef.length) { pdf.texte(MARGE + 8, y + 4, "Aucune demande.", { taille: 8, couleur: GRIS }); y += 14; }
-  g.avecRef.forEach(bloc);
-  titreSection("Sujets à faire ajouter à la liste BRM — Ref BRM = 0 (" + g.aAjouter.length + ")");
-  if (!g.aAjouter.length) pdf.texte(MARGE + 8, y + 4, "Aucun sujet.", { taille: 8, couleur: GRIS });
-  g.aAjouter.forEach(bloc);
+  section("Demandes avec numéro BRM (" + g.avecRef.length + ")", g.avecRef);
+  section("Sujets à faire ajouter à la liste BRM — Ref BRM = 0 (" + g.aAjouter.length + ")", g.aAjouter);
   const total = pdf.nombrePages();
   for (let i = 0; i < total; i++) { pdf.surPage(i); pdf.ligne(MARGE, H - 22, L - MARGE, H - 22, { couleur: "#d9dee7" }); pdf.texte(MARGE, H - 11, "Équipe Émergence", { taille: 7.5, couleur: GRIS }); pdf.texte(L - MARGE, H - 11, "Page " + (i + 1) + " / " + total, { taille: 7.5, couleur: GRIS, align: "right" }); }
   return pdf;

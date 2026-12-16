@@ -202,4 +202,4 @@ Paramètre `priorites` (table `Emergence_Parametres`) : liste JSON `[{valeur, co
 
 ## Reporting › BRM (v0.260)
 
-Onglet de lecture (aucune écriture) : demandes dont `Ref_BRM` est renseignée (≠ 0), puis section « Sujets à faire ajouter » pour `Ref_BRM` = `0`. Sous chaque demande : éléments RIDA à venir ou actions ouvertes (en retard signalées), éléments de la semaine dernière (lundi–dimanche, date = `Fait_le` sinon `Pour_le`), à défaut le dernier élément. Les lignes automatiques « Changement d'état » sont ignorées.
+Onglet de lecture (aucune écriture), présenté en tableau (Statut, Titre, Dernière modification, Date d'entrée, Organisation, Demandeur, Porteur, Ref BRM, Offres & Services, RIDA sur une seule ligne) : demandes dont `Ref_BRM` est renseignée (≠ 0), puis section « Sujets à faire ajouter » pour `Ref_BRM` = `0`. Sous chaque demande : éléments RIDA à venir ou actions ouvertes (en retard signalées), éléments de la semaine dernière (lundi–dimanche, date = `Fait_le` sinon `Pour_le`), à défaut le dernier élément. Les lignes automatiques « Changement d'état » sont ignorées.
