@@ -1,6 +1,6 @@
-// Widget Emergence — v0.260
+// Widget Emergence — v0.261
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.260";
+const VERSION_WIDGET = "0.261";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6081,11 +6081,16 @@ function brmLignesFiltrees() {
   const mots = normaliserTexteRecherche(brmTexte).split(/\s+/).filter(Boolean), textes = mots.length ? indexRechercheGlobaleAJour() : null;
   return lignesEmergence.filter(l => (brmArchivees || !estArchivee(l)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
+function brmBadgeOrganisation(l) {
+  const org = String(l.Organisation || "").trim(); if (!org) return "<span class='brm-org brm-org-vide'>Organisation ?</span>";
+  const racine = org.split("/")[0].trim(); let h = 0; for (let i = 0; i < racine.length; i++) h = (h * 31 + racine.charCodeAt(i)) % 360;
+  return "<span class='brm-org' style='background:hsl(" + h + ",65%,36%)' title=\"" + escapeHtml(org) + "\">" + escapeHtml(org) + "</span>";
+}
 function brmBlocDemande(l, ajd) {
   const e = brmElementsRida(l.id, ajd), ref = String(refBrm(l) || "").trim();
   const sect = (titre, liste, cl) => liste.length ? "<div class='brm-sect " + cl + "'><span class='brm-sect-titre'>" + titre + "</span>" + liste.map(r => brmLigneRidaHtml(r, ajd)).join("") + "</div>" : "";
   const corps = sect("À venir / en cours", e.aVenir, "") + sect("Semaine dernière", e.semaine, "") + sect("Dernier élément", e.dernier ? [e.dernier] : [], "") ;
-  return "<div class='brm-ligne' data-id='" + l.id + "'><div class='brm-entete'><span class='brm-ref'>" + escapeHtml(ref === "0" ? "à ajouter" : ref) + "</span>" +
+  return "<div class='brm-ligne' data-id='" + l.id + "'><div class='brm-entete'>" + brmBadgeOrganisation(l) + "<span class='brm-ref'>" + escapeHtml(ref === "0" ? "à ajouter" : ref) + "</span>" +
     "<span class='brm-titre' data-ouvrir-brm='" + l.id + "' title='Ouvrir la demande'>" + escapeHtml(l.Titre || "Sans titre") + "</span>" +
     "<span class='brm-qui'>Porteur : <b>" + escapeHtml(personnesTexte(l.Porteurs) || "—") + "</b></span><span class='brm-qui'>Demandeur : <b>" + escapeHtml(personnesTexte(l.Sponsor) || "—") + "</b></span>" +
     "<span class='brm-statut'>" + escapeHtml(l.Statut || "") + "</span></div>" +
@@ -6112,7 +6117,7 @@ function brmTexteCopie() {
   const ajd = brmAujourdhui(), g = brmGroupes(), L = [];
   const bloc = (l) => {
     const e = brmElementsRida(l.id, ajd), ref = String(refBrm(l) || "").trim();
-    L.push((ref === "0" ? "[à ajouter]" : ref) + " — " + (l.Titre || "Sans titre") + " (porteur : " + (personnesTexte(l.Porteurs) || "—") + " ; demandeur : " + (personnesTexte(l.Sponsor) || "—") + " ; statut : " + (l.Statut || "—") + ")");
+    L.push((l.Organisation ? "[" + l.Organisation + "] " : "") + (ref === "0" ? "[à ajouter]" : ref) + " — " + (l.Titre || "Sans titre") + " (porteur : " + (personnesTexte(l.Porteurs) || "—") + " ; demandeur : " + (personnesTexte(l.Sponsor) || "—") + " ; statut : " + (l.Statut || "—") + ")");
     const ligne = (pre, r) => { const t = brmLigneRidaTexte(r, ajd); L.push("   " + pre + " " + t.type + " " + t.date + (t.retard ? " (en retard)" : "") + (t.porteur ? " · " + t.porteur : "") + " — " + t.description); };
     e.aVenir.forEach(r => ligne("À venir :", r)); e.semaine.forEach(r => ligne("Sem. dernière :", r)); if (e.dernier) ligne("Dernier élément :", e.dernier);
   };
