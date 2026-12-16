@@ -1,6 +1,6 @@
-// Widget Emergence — v0.274
+// Widget Emergence — v0.275
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.274";
+const VERSION_WIDGET = "0.275";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6082,10 +6082,10 @@ function brmLignesFiltrees() {
   return lignesEmergence.filter(l => (brmArchivees || !estArchivee(l)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
 const BRM_COLONNES_DATE = ["Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee"];
-const BRM_COLONNES = [["Ref_BRM", "Ref BRM"], ["Statut", "Statut"], ["Titre", "Titre"], ["Date_de_soumission", "Date d'entrée"], ["Date_Go_NoGo_SDID", "Go/noGo SDID"], ["Date_1er_atelier", "1er atelier"], ["Date_MVP_previsionnelle", "MVP prévisionnel"], ["Date_MVP_realisee", "MVP réalisé"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
+const BRM_COLONNES = [["Ref_BRM", "Ref BRM"], ["Statut", "Statut"], ["Titre", "Titre"], ["Objet_de_la_demande", "Objet de la demande"], ["Date_de_soumission", "Date d'entrée"], ["Date_Go_NoGo_SDID", "Go/noGo SDID"], ["Date_1er_atelier", "1er atelier"], ["Date_MVP_previsionnelle", "MVP prévisionnel"], ["Date_MVP_realisee", "MVP réalisé"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
 // Colonnes du tableau BRM : masquage, redimensionnement, permutation (mémorisés dans ce navigateur, localStorage si disponible).
-const BRM_LARGEURS_DEFAUT = { Ref_BRM: 100, Statut: 135, Titre: 230, Date_de_soumission: 100, Date_Go_NoGo_SDID: 100, Date_1er_atelier: 100, Date_MVP_previsionnelle: 110, Date_MVP_realisee: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Offres_Services: 160, RIDA: 560 };
-const CLE_STOCKAGE_BRM = "emergence_brm_colonnes_v3"; // v3 : Ref BRM en premier, dates Go/noGo, atelier, MVP juste après la date d'entrée
+const BRM_LARGEURS_DEFAUT = { Ref_BRM: 100, Statut: 135, Titre: 230, Objet_de_la_demande: 280, Date_de_soumission: 100, Date_Go_NoGo_SDID: 100, Date_1er_atelier: 100, Date_MVP_previsionnelle: 110, Date_MVP_realisee: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Offres_Services: 160, RIDA: 560 };
+const CLE_STOCKAGE_BRM = "emergence_brm_colonnes_v4"; // v4 : colonne Objet après Titre ; v3 : Ref BRM en premier, dates Go/noGo, atelier, MVP juste après la date d'entrée
 let brmTri = { col: "Ref_BRM", dir: 1 }, brmFiltres = {};
 let brmOrdre = BRM_COLONNES.map(c => c[0]), brmMasquees = new Set(), brmLargeurs = Object.assign({}, BRM_LARGEURS_DEFAUT);
 (function chargerBrmColonnes() {
@@ -6107,7 +6107,7 @@ function brmRidaTexteUneLigne(l, ajd) { return brmRidaSegments(l, ajd).map(t => 
 function brmRidaHtmlUneLigne(l, ajd) {
   return brmRidaSegments(l, ajd).map(t => "<span class='brm-seg" + (t.retard ? " brm-rida-retard" : t.fait ? " brm-rida-fait" : "") + "'><span class='brm-rida-type' style='background:" + (t.type === "A" ? "#c2570c" : t.type === "D" ? "#6b21a8" : "#1e40af") + "'>" + escapeHtml(t.type) + "</span> <b>" + escapeHtml(t.date) + "</b>" + (t.retard ? " ⏰" : "") + (t.porteur ? " " + escapeHtml(t.porteur) : "") + " — " + escapeHtml(t.description) + "</span>").join("<span class='brm-sep'>┃</span>");
 }
-function brmCellule(l, col, ajd) { return col === "RIDA" ? brmRidaTexteUneLigne(l, ajd) : String(valeurCsvColonne(l, col) || ""); }
+function brmCellule(l, col, ajd) { return col === "RIDA" ? brmRidaTexteUneLigne(l, ajd) : col === "Objet_de_la_demande" ? String(l.Objet_de_la_demande || "").replace(/\s+/g, " ").trim() : String(valeurCsvColonne(l, col) || ""); }
 function brmCorps(liste, ajd) {
   const cols = brmColonnesVisibles();
   if (!liste.length) return "<tr><td colspan='" + cols.length + "' class='brm-vide'>Aucune demande.</td></tr>";
