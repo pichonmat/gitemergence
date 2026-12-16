@@ -1,6 +1,6 @@
-// Widget Emergence — v0.263
+// Widget Emergence — v0.264
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.263";
+const VERSION_WIDGET = "0.264";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -13119,5 +13119,5 @@ $("btn-restituer").addEventListener("click", async () => {
   maj(); window.addEventListener("resize", maj);
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(maj).observe(nav);
   const sous = document.getElementById("sous-onglets-reporting"); // barre des sous-onglets du Reporting (collée sous la nav, v0.262)
-  if (sous) { const maj2 = () => document.documentElement.style.setProperty("--hauteur-sous-onglets", sous.getBoundingClientRect().height + 8 + "px"); maj2(); window.addEventListener("resize", maj2); if (typeof ResizeObserver !== "undefined") new ResizeObserver(maj2).observe(sous); }
+  if (sous) { const maj2 = () => document.documentElement.style.setProperty("--hauteur-sous-onglets", sous.getBoundingClientRect().height + "px"); maj2(); window.addEventListener("resize", maj2); if (typeof ResizeObserver !== "undefined") new ResizeObserver(maj2).observe(sous); }
 })();
