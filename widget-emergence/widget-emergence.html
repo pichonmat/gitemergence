@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.259 -->
+<!-- Widget Emergence — v0.260 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -181,6 +181,7 @@
     <button type="button" class="sous-onglet-reporting" data-sous-onglet="semaine">Cette semaine</button>
     <button type="button" class="sous-onglet-reporting actif" data-sous-onglet="aujourdhui" title="Situation à date">Aujourd'hui</button>
     <button type="button" class="sous-onglet-reporting" data-sous-onglet="evolution" title="Évolution dans le temps">Évolution</button>
+    <button type="button" class="sous-onglet-reporting" data-sous-onglet="brm" title="Suivi des demandes ayant un numéro BRM">BRM</button>
     <button type="button" class="sous-onglet-reporting" data-sous-onglet="cartographie" title="Répartition des demandes en boîtes emboîtées">Cartographie</button>
   </div>
   <div id="reporting-pane-semaine" style="display:none;">
@@ -239,6 +240,16 @@
       </div>
     </div>
   </div>
+  </div>
+  <div id="reporting-pane-brm" style="display:none;">
+    <div class="carto-barre">
+      <input type="search" id="brm-recherche" placeholder="🔍 Filtre global (tous les champs)…" style="min-width:260px;">
+      <label class="filtre-archivees"><input type="checkbox" id="brm-archivees"> Inclure les clôturées</label>
+      <button type="button" id="brm-copier" title="Copie la liste (demandes + éléments RIDA) en texte, pour un mail ou un compte rendu">📋 Copier</button>
+      <span id="brm-msg" class="msg-export-activite"></span>
+      <span id="brm-info" class="kanban-filtre-info"></span>
+    </div>
+    <div id="brm-zone"></div>
   </div>
   <div id="reporting-pane-cartographie" style="display:none;">
     <div class="carto-barre">
@@ -1651,6 +1662,23 @@
   .etat-non { color:#b91c1c; } .etat-part { color:#b45309; } .etat-ok { color:#15803d; }
   .etat-non-fond { background:#fca5a5; } .etat-part-fond { background:#fcd34d; } .etat-ok-fond { background:#86efac; }
   .dr-statuts { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:2px 0 8px; font-size:0.9em; }
+  .brm-h { margin: 14px 0 6px; font-size: 1.05em; color: #0f5f5a; border-bottom: 2px solid #14a39a; padding-bottom: 3px; }
+  .brm-ligne { border: 1px solid #d8dee4; border-radius: 6px; margin: 6px 0; background: #fff; }
+  .brm-entete { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 6px 10px; background: #f5f8fa; border-radius: 6px 6px 0 0; }
+  .brm-ref { font-weight: 700; color: #fff; background: #0f5f5a; border-radius: 4px; padding: 1px 8px; min-width: 52px; text-align: center; }
+  .brm-titre { font-weight: 700; cursor: pointer; flex: 1 1 260px; }
+  .brm-titre:hover { text-decoration: underline; color: #0f5f5a; }
+  .brm-qui { font-size: 0.9em; color: #444; }
+  .brm-statut { font-size: 0.8em; color: #777; margin-left: auto; }
+  .brm-corps { padding: 4px 10px 6px; font-size: 0.82em; color: #444; }
+  .brm-sect { margin: 3px 0; }
+  .brm-sect-titre { display: inline-block; font-size: 0.85em; text-transform: uppercase; letter-spacing: .03em; color: #888; margin-right: 6px; }
+  .brm-rida { padding: 1px 0 1px 8px; }
+  .brm-rida-type { display: inline-block; color: #fff; font-weight: 700; border-radius: 3px; padding: 0 5px; font-size: 0.85em; }
+  .brm-rida-retard { color: #b91c1c; }
+  .brm-rida-fait { color: #6b7280; }
+  .brm-retard { font-weight: 700; }
+  .brm-vide { color: #888; font-style: italic; padding: 4px 10px; font-size: 0.9em; }
   .carto-barre { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:6px 0 8px; }
   .bandeau-ligne-satisfaction { background:#f7faf7; border-top:1px solid #dfe8df; }
   .reponse-satisfaction { font-size:calc(13px * var(--echelle-texte)); margin-right:14px; }

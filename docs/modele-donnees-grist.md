@@ -199,3 +199,7 @@ Réponses du formulaire de satisfaction (formulaire Grist natif, voir `docs/form
 Paramètre `priorites` (table `Emergence_Parametres`) : liste JSON `[{valeur, code, couleur}]`. `valeur` est le texte stocké dans la colonne `Priorite` de `Emergence` (colonne Choice : y ajouter aussi les nouveaux niveaux). L'ordre de la liste sert au tri (le premier est le plus prioritaire). Éditeur : ⚙️ Paramètres → Priorités. Par défaut : P1 - HAUTE, P2- MOYENNE, P3- BASSE.
 
 **États automatiques (v0.254)** : le lien d'un état peut valoir `@rida:demandeur` ou `@rida:porteur` : l'état s'affiche dès qu'une ligne `Emergence_Rida` de type `A`, sans `Fait_le`, concerne la demande (en retard ou non). Côté porteur si la personne du champ `Porteur` appartient à la SDID, côté demandeur sinon (pour un texte libre : comparaison avec le demandeur ou le porteur de la demande).
+
+## Reporting › BRM (v0.260)
+
+Onglet de lecture (aucune écriture) : demandes dont `Ref_BRM` est renseignée (≠ 0), puis section « Sujets à faire ajouter » pour `Ref_BRM` = `0`. Sous chaque demande : éléments RIDA à venir ou actions ouvertes (en retard signalées), éléments de la semaine dernière (lundi–dimanche, date = `Fait_le` sinon `Pour_le`), à défaut le dernier élément. Les lignes automatiques « Changement d'état » sont ignorées.

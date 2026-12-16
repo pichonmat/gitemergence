@@ -1,6 +1,6 @@
-// Widget Emergence — v0.259
+// Widget Emergence — v0.260
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.259";
+const VERSION_WIDGET = "0.260";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6040,14 +6040,99 @@ document.getElementById("tag-messages").addEventListener("click", () => basculer
 let sousOngletReporting = "aujourdhui";
 function afficherSousOngletReporting(choix) {
   if (choix) sousOngletReporting = choix;
-  const panneaux = { semaine: "reporting-pane-semaine", aujourdhui: "reporting-pane-aujourdhui", evolution: "reporting-pane-evolution", cartographie: "reporting-pane-cartographie" }; // (« reporting-aujourdhui » est déjà le bouton Semaine en cours)
+  const panneaux = { semaine: "reporting-pane-semaine", aujourdhui: "reporting-pane-aujourdhui", evolution: "reporting-pane-evolution", cartographie: "reporting-pane-cartographie", brm: "reporting-pane-brm" }; // (« reporting-aujourdhui » est déjà le bouton Semaine en cours)
   Object.keys(panneaux).forEach(k => { const el = document.getElementById(panneaux[k]); if (el) el.style.display = k === sousOngletReporting ? "" : "none"; });
   document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.classList.toggle("actif", b.getAttribute("data-sous-onglet") === sousOngletReporting));
   if (sousOngletReporting === "semaine") afficherReporting();
+  else if (sousOngletReporting === "brm") { initialiserBrm(); afficherBrm(); }
   else if (sousOngletReporting === "cartographie") { initialiserCartographie(); rendreStatutsCartographie(); afficherCartographie(); }
   else afficherActivite();
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
+
+// --- Reporting › BRM (v0.260) ---
+// Une ligne par demande ayant une Ref BRM (titre, porteur, demandeur) ; dessous, en petit : les éléments RIDA à venir (ou actions ouvertes en retard)
+// et ceux de la semaine dernière (à défaut, le dernier élément RIDA). Section à part : les sujets dont la Ref BRM vaut 0 (à faire ajouter à la liste BRM).
+let brmTexte = "", brmArchivees = false;
+function brmAujourdhui() { const d = new Date(); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 1000); }
+function brmDateRida(r) { return (typeof r.Fait_le === "number" && r.Fait_le) ? r.Fait_le : (Number(r.Pour_le) || 0); }
+function brmElementsRida(id, ajd) {
+  const ceux = ridaToutes.filter(r => idDepuisRef(r.ID2) === id && !/^Changement d'état/i.test(String(r.Description || "")));
+  const dernierLundi = lundiDeSemaineEpoch(ajd) - 7 * 86400, lundi = lundiDeSemaineEpoch(ajd);
+  const ouvert = r => !(typeof r.Fait_le === "number" && r.Fait_le);
+  const aVenir = ceux.filter(r => ouvert(r) && ((Number(r.Pour_le) || 0) >= ajd || r.RIDA === "A")).sort((a, b) => (Number(a.Pour_le) || 0) - (Number(b.Pour_le) || 0));
+  const dejaVus = new Set(aVenir.map(r => r.id));
+  const semaine = ceux.filter(r => !dejaVus.has(r.id) && brmDateRida(r) >= dernierLundi && brmDateRida(r) < lundi).sort((a, b) => brmDateRida(a) - brmDateRida(b));
+  let dernier = null;
+  if (!semaine.length) { const passes = ceux.filter(r => !dejaVus.has(r.id) && brmDateRida(r)).sort((a, b) => brmDateRida(b) - brmDateRida(a)); dernier = passes[0] || null; }
+  return { aVenir, semaine, dernier, ajd };
+}
+function brmLigneRidaTexte(r, ajd) {
+  const retard = r.RIDA === "A" && !(typeof r.Fait_le === "number" && r.Fait_le) && (Number(r.Pour_le) || 0) && (Number(r.Pour_le) || 0) < ajd;
+  const date = formaterDate(brmDateRida(r)) || "sans date";
+  return { type: r.RIDA || "I", date: date, porteur: personnesTexte(r.Porteur), description: String(r.Description || "").trim(), retard: !!retard, fait: !!(typeof r.Fait_le === "number" && r.Fait_le) };
+}
+function brmLigneRidaHtml(r, ajd) {
+  const t = brmLigneRidaTexte(r, ajd), coul = t.type === "A" ? "#c2570c" : t.type === "D" ? "#6b21a8" : "#1e40af";
+  return "<div class='brm-rida" + (t.retard ? " brm-rida-retard" : "") + (t.fait ? " brm-rida-fait" : "") + "'><span class='brm-rida-type' style='background:" + coul + "'>" + escapeHtml(t.type) + "</span> <b>" + escapeHtml(t.date) + "</b>" +
+    (t.retard ? " <span class='brm-retard'>⏰ en retard</span>" : "") + (t.porteur ? " · " + escapeHtml(t.porteur) : "") + " — " + escapeHtml(t.description) + "</div>";
+}
+function brmLignesFiltrees() {
+  const mots = normaliserTexteRecherche(brmTexte).split(/\s+/).filter(Boolean), textes = mots.length ? indexRechercheGlobaleAJour() : null;
+  return lignesEmergence.filter(l => (brmArchivees || !estArchivee(l)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
+}
+function brmBlocDemande(l, ajd) {
+  const e = brmElementsRida(l.id, ajd), ref = String(refBrm(l) || "").trim();
+  const sect = (titre, liste, cl) => liste.length ? "<div class='brm-sect " + cl + "'><span class='brm-sect-titre'>" + titre + "</span>" + liste.map(r => brmLigneRidaHtml(r, ajd)).join("") + "</div>" : "";
+  const corps = sect("À venir / en cours", e.aVenir, "") + sect("Semaine dernière", e.semaine, "") + sect("Dernier élément", e.dernier ? [e.dernier] : [], "") ;
+  return "<div class='brm-ligne' data-id='" + l.id + "'><div class='brm-entete'><span class='brm-ref'>" + escapeHtml(ref === "0" ? "à ajouter" : ref) + "</span>" +
+    "<span class='brm-titre' data-ouvrir-brm='" + l.id + "' title='Ouvrir la demande'>" + escapeHtml(l.Titre || "Sans titre") + "</span>" +
+    "<span class='brm-qui'>Porteur : <b>" + escapeHtml(personnesTexte(l.Porteurs) || "—") + "</b></span><span class='brm-qui'>Demandeur : <b>" + escapeHtml(personnesTexte(l.Sponsor) || "—") + "</b></span>" +
+    "<span class='brm-statut'>" + escapeHtml(l.Statut || "") + "</span></div>" +
+    (corps ? "<div class='brm-corps'>" + corps + "</div>" : "<div class='brm-corps brm-vide'>Aucun élément RIDA.</div>") + "</div>";
+}
+function brmCompare(a, b) { return String(refBrm(a)).localeCompare(String(refBrm(b)), "fr", { numeric: true }) || a.id - b.id; }
+function brmGroupes() {
+  const toutes = brmLignesFiltrees();
+  return {
+    avecRef: toutes.filter(l => { const r = String(refBrm(l) || "").trim(); return r && r !== "0"; }).sort(brmCompare),
+    aAjouter: toutes.filter(l => String(refBrm(l) || "").trim() === "0").sort((a, b) => a.id - b.id)
+  };
+}
+function afficherBrm() {
+  const zone = document.getElementById("brm-zone"); if (!zone) return;
+  const ajd = brmAujourdhui(), g = brmGroupes();
+  const aColonne = lignesEmergence.some(l => cleRefBrm(l));
+  document.getElementById("brm-info").textContent = g.avecRef.length + " demande(s) avec Ref BRM · " + g.aAjouter.length + " à ajouter";
+  zone.innerHTML = (aColonne ? "" : "<div class='brm-vide'>La colonne « Ref BRM » n'existe pas dans la table Emergence.</div>") +
+    "<h3 class='brm-h'>Demandes avec numéro BRM</h3>" + (g.avecRef.length ? g.avecRef.map(l => brmBlocDemande(l, ajd)).join("") : "<div class='brm-vide'>Aucune demande.</div>") +
+    "<h3 class='brm-h'>Sujets à faire ajouter à la liste BRM (Ref BRM = 0)</h3>" + (g.aAjouter.length ? g.aAjouter.map(l => brmBlocDemande(l, ajd)).join("") : "<div class='brm-vide'>Aucun sujet avec la Ref BRM 0.</div>");
+}
+function brmTexteCopie() {
+  const ajd = brmAujourdhui(), g = brmGroupes(), L = [];
+  const bloc = (l) => {
+    const e = brmElementsRida(l.id, ajd), ref = String(refBrm(l) || "").trim();
+    L.push((ref === "0" ? "[à ajouter]" : ref) + " — " + (l.Titre || "Sans titre") + " (porteur : " + (personnesTexte(l.Porteurs) || "—") + " ; demandeur : " + (personnesTexte(l.Sponsor) || "—") + " ; statut : " + (l.Statut || "—") + ")");
+    const ligne = (pre, r) => { const t = brmLigneRidaTexte(r, ajd); L.push("   " + pre + " " + t.type + " " + t.date + (t.retard ? " (en retard)" : "") + (t.porteur ? " · " + t.porteur : "") + " — " + t.description); };
+    e.aVenir.forEach(r => ligne("À venir :", r)); e.semaine.forEach(r => ligne("Sem. dernière :", r)); if (e.dernier) ligne("Dernier élément :", e.dernier);
+  };
+  L.push("DEMANDES AVEC NUMÉRO BRM"); g.avecRef.forEach(bloc);
+  L.push("", "SUJETS À AJOUTER À LA LISTE BRM"); g.aAjouter.forEach(bloc);
+  return L.join("\n");
+}
+function initialiserBrm() {
+  const rech = document.getElementById("brm-recherche"); if (!rech || rech.getAttribute("data-init")) return;
+  rech.setAttribute("data-init", "1");
+  rech.addEventListener("input", () => { brmTexte = rech.value; afficherBrm(); });
+  document.getElementById("brm-archivees").addEventListener("change", (e) => { brmArchivees = e.target.checked; afficherBrm(); });
+  document.getElementById("brm-copier").addEventListener("click", async () => {
+    const t = brmTexteCopie(), msg = document.getElementById("brm-msg");
+    try { await navigator.clipboard.writeText(t); msg.textContent = "✅ Copié"; }
+    catch (e) { const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); msg.textContent = "✅ Copié"; } catch (e2) { msg.textContent = "⚠️ Copie impossible"; } ta.remove(); }
+    setTimeout(() => { msg.textContent = ""; }, 2500);
+  });
+  document.getElementById("brm-zone").addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir-brm]"); if (o) { basculerVue("demandes"); selectionnerLigne(Number(o.getAttribute("data-ouvrir-brm"))); } });
+}
 
 // --- Reporting › Cartographie (v0.203, cartes de format fixe et glisser-déposer v0.238) ---
 // Chaque demande = une carte de même format (hauteur × largeur identiques) ; les cartes sont regroupées dans des boîtes
