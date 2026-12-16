@@ -1,6 +1,6 @@
-// Widget Emergence — v0.270
+// Widget Emergence — v0.271
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.270";
+const VERSION_WIDGET = "0.271";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6081,9 +6081,10 @@ function brmLignesFiltrees() {
   const mots = normaliserTexteRecherche(brmTexte).split(/\s+/).filter(Boolean), textes = mots.length ? indexRechercheGlobaleAJour() : null;
   return lignesEmergence.filter(l => (brmArchivees || !estArchivee(l)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
-const BRM_COLONNES = [["Ref_BRM", "Ref BRM"], ["Statut", "Statut"], ["Titre", "Titre"], ["Date_de_derniere_modification", "Dernière modification"], ["Date_de_soumission", "Date d'entrée"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
+const BRM_COLONNES_DATE = ["Date_de_derniere_modification", "Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee"];
+const BRM_COLONNES = [["Ref_BRM", "Ref BRM"], ["Statut", "Statut"], ["Titre", "Titre"], ["Date_de_derniere_modification", "Dernière modification"], ["Date_de_soumission", "Date d'entrée"], ["Date_Go_NoGo_SDID", "Go/noGo SDID"], ["Date_1er_atelier", "1er atelier"], ["Date_MVP_previsionnelle", "MVP prévisionnel"], ["Date_MVP_realisee", "MVP réalisé"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
 // Colonnes du tableau BRM : masquage, redimensionnement, permutation (mémorisés dans ce navigateur, localStorage si disponible).
-const BRM_LARGEURS_DEFAUT = { Ref_BRM: 100, Statut: 135, Titre: 230, Date_de_derniere_modification: 120, Date_de_soumission: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Offres_Services: 160, RIDA: 560 };
+const BRM_LARGEURS_DEFAUT = { Ref_BRM: 100, Statut: 135, Titre: 230, Date_de_derniere_modification: 120, Date_de_soumission: 100, Date_Go_NoGo_SDID: 100, Date_1er_atelier: 100, Date_MVP_previsionnelle: 110, Date_MVP_realisee: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Offres_Services: 160, RIDA: 560 };
 const CLE_STOCKAGE_BRM = "emergence_brm_colonnes_v2"; // v2 : Ref BRM en première colonne par défaut
 let brmTri = { col: "Ref_BRM", dir: 1 }, brmFiltres = {};
 let brmOrdre = BRM_COLONNES.map(c => c[0]), brmMasquees = new Set(), brmLargeurs = Object.assign({}, BRM_LARGEURS_DEFAUT);
@@ -6128,7 +6129,7 @@ function brmTableau(liste, ajd) {
 function brmCompare(a, b) { return String(refBrm(a)).localeCompare(String(refBrm(b)), "fr", { numeric: true }) || a.id - b.id; }
 function brmValeurTri(l, col, ajd) {
   const v = brmCellule(l, col, ajd);
-  if (col === "Date_de_derniere_modification" || col === "Date_de_soumission") { const m = /^(\d\d)-(\d\d)-(\d{4})$/.exec(v); return m ? m[3] + m[2] + m[1] : ""; }
+  if (BRM_COLONNES_DATE.includes(col)) { const m = /^(\d\d)-(\d\d)-(\d{4})$/.exec(v); return m ? m[3] + m[2] + m[1] : ""; }
   return v;
 }
 // Liste unique du tableau : toutes les demandes ayant une Ref BRM (y compris 0 = à ajouter), filtres de colonnes puis tri.
@@ -6169,7 +6170,7 @@ function brmTexteCopie() {
 function construirePdfBrm() {
   const pdf = creerEcrivainPdf(), L = pdf.LARGEUR, H = pdf.HAUTEUR, MARGE = 24, BAS = H - 34, GRIS = "#6b7280", ajd = brmAujourdhui();
   const d = new Date(), dateTexte = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
-  const liste = brmLignesTableau(), cols = brmColonnesVisibles(), sommeLarg = cols.reduce((s, c) => s + brmLargeurs[c[0]], 0), W = L - 2 * MARGE, LIBPDF = { Date_de_derniere_modification: "Dernière modif.", Date_de_soumission: "Date d'entrée" }, larg = cols.map(c => brmLargeurs[c[0]] / sommeLarg * W), TAILLE = 6.3;
+  const liste = brmLignesTableau(), cols = brmColonnesVisibles(), sommeLarg = cols.reduce((s, c) => s + brmLargeurs[c[0]], 0), W = L - 2 * MARGE, LIBPDF = { Date_de_derniere_modification: "Dernière modif.", Date_de_soumission: "Date d'entrée", Date_Go_NoGo_SDID: "Go/noGo", Date_MVP_previsionnelle: "MVP prév.", Date_MVP_realisee: "MVP réalisé" }, larg = cols.map(c => brmLargeurs[c[0]] / sommeLarg * W), TAILLE = 6.3;
   let y = 0;
   const entete = (suite) => {
     pdf.nouvellePage(); pdf.rect(0, 0, L, 40, { fill: "#0f5f5a" });
@@ -6218,7 +6219,7 @@ function exporterXlsxBrm() {
     const colonnes = cols.map(([c, lib]) => ({ titre: lib, largeur: c === "RIDA" ? 90 : Math.max(10, Math.round(brmLargeurs[c] / 6.5)) }));
     const serial = (txt) => { const m = /^(\d\d)-(\d\d)-(\d{4})$/.exec(txt); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000 + 25569 : null; };
     const lignes = brmLignesTableau().map(l => cols.map(([c]) => {
-      if (c === "Date_de_derniere_modification" || c === "Date_de_soumission") { const s = serial(brmCellule(l, c, ajd)); return s === null ? { t: "s", v: "" } : { t: "d", v: s }; }
+      if (BRM_COLONNES_DATE.includes(c)) { const s = serial(brmCellule(l, c, ajd)); return s === null ? { t: "s", v: "" } : { t: "d", v: s }; }
       if (c === "RIDA") return { t: "s", v: brmRidaSegments(l, ajd).map(t => t.type + " " + t.date + (t.retard ? " (en retard)" : "") + (t.porteur ? " " + t.porteur : "") + " — " + t.description).join("\n") };
       if (c === "Ref_BRM") { const v = brmCellule(l, c, ajd); return /^\d+$/.test(v) ? { t: "n", v: Number(v) } : { t: "s", v: v }; }
       return { t: "s", v: brmCellule(l, c, ajd) };
