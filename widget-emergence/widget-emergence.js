@@ -1,6 +1,6 @@
-// Widget Emergence — v0.276
+// Widget Emergence — v0.277
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.276";
+const VERSION_WIDGET = "0.277";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -1517,7 +1517,7 @@ function mettreAJourCompteurRechercheGlobale(nbAffichees) {
   // à droite du champ uniquement s'il y en a.
   if (badgeMasques && masquees > 0) {
     badgeMasques.textContent = "+" + masquees + " masqué" + (masquees > 1 ? "s" : "") + " par les filtres";
-    badgeMasques.title = masquees + " résultat" + (masquees > 1 ? "s" : "") + " de la recherche " + (masquees > 1 ? "sont écartés" : "est écarté") + " par les autres filtres actifs (statut, priorité, etc.) : ajuste-les pour les voir.";
+    badgeMasques.title = masquees + " résultat" + (masquees > 1 ? "s" : "") + " de la recherche " + (masquees > 1 ? "sont écartés" : "est écarté") + " par les autres filtres actifs (statut, priorité, etc.) : clique pour les lever.";
     badgeMasques.style.display = "";
   }
 }
@@ -1973,6 +1973,18 @@ document.querySelectorAll("#table-liste thead .icone-masquer-colonne").forEach(i
 });
 
 document.getElementById("filtre-archivees").addEventListener("change", (e) => { filtreArchivees = e.target.value; afficherListe(); });
+// v0.277 : clic sur « +N masqués par les filtres » = on lève tous les filtres sauf la recherche.
+function leverFiltresListeSaufRecherche() {
+  filtreStatutSelection = new Set(); filtrePrioriteSelection = new Set(); filtreTypologieSelection = new Set();
+  filtreArchivees = "incluses"; { const sa = document.getElementById("filtre-archivees"); if (sa) sa.value = "incluses"; }
+  filtreTagSelection = new Set(); filtreOsSelection = new Set(); filtreEtatSelection = new Set(); filtreOrganisationSelection = new Set();
+  filtreSponsorTexte = ""; filtrePorteurTexte = ""; filtrePartiePrenanteTexte = ""; filtreTitreTexte = "";
+  filtreRefBrmRenseigne = false; filtreModifDu = null; filtreModifAu = null;
+  fermerPopupFiltreListeColonne();
+  afficherListe();
+  mettreAJourIconesFiltreListe();
+}
+{ const b = document.getElementById("compteur-masques-recherche-globale"); if (b) { b.style.cursor = "pointer"; b.addEventListener("click", leverFiltresListeSaufRecherche); } }
 document.getElementById("btn-reset-filtres").addEventListener("click", () => {
   filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
   filtrePrioriteSelection = new Set();
@@ -5391,6 +5403,14 @@ document.querySelectorAll("#table-actions thead .icone-masquer-colonne").forEach
   });
 });
 
+{ const b = document.getElementById("compteur-masques-recherche-actions"); if (b) {
+  b.style.cursor = "pointer";
+  b.addEventListener("click", () => {
+    filtreActionType = new Set(["I", "D", "A"]); filtreActionStatutSelection = new Set(); filtreActionOrganisationSelection = new Set();
+    filtreActionFaitLe = "tout"; filtreActionSponsor = ""; filtreActionPorteur = ""; filtreActionTitre = ""; filtreActionDescription = "";
+    fermerPopupFiltreActionColonne(); afficherTableauActions(); mettreAJourIconesFiltreActions();
+  });
+} }
 document.getElementById("btn-reset-filtres-actions").addEventListener("click", () => {
   filtreActionType = new Set(["I", "D", "A"]);
   filtreActionStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
@@ -5532,7 +5552,7 @@ function mettreAJourCompteursRechercheActions(totalTrouvees, nbAffichees) {
   const masquees = totalTrouvees - nbAffichees;
   if (badge && masquees > 0) {
     badge.textContent = "+" + masquees + " masqué" + (masquees > 1 ? "s" : "") + " par les filtres";
-    badge.title = masquees + " ligne" + (masquees > 1 ? "s" : "") + " de la recherche " + (masquees > 1 ? "sont écartées" : "est écartée") + " par les autres filtres actifs (type, statut, etc.) : ajuste-les pour les voir.";
+    badge.title = masquees + " ligne" + (masquees > 1 ? "s" : "") + " de la recherche " + (masquees > 1 ? "sont écartées" : "est écartée") + " par les autres filtres actifs (type, statut, etc.) : clique pour les lever.";
     badge.style.display = "";
   }
 }
