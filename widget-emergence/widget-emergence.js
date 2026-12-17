@@ -1,6 +1,6 @@
-// Widget Emergence — v0.278
+// Widget Emergence — v0.279
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.278";
+const VERSION_WIDGET = "0.279";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6520,7 +6520,7 @@ function cartoHtmlCartes(lignes, cle, cols, ox, oy) {
     const attrs = "draggable='true' data-id='" + l.id + "' data-cle=\"" + escapeHtml(String(cle)) + "\" title=\"" + escapeHtml(infoBulle) + "\" style='" + geo + "'";
     if (cartoCompact) return "<div class='carto-carte carto-carte-mini' " + attrs + ">" + escapeHtml(String(l.id)) + "</div>";
     return "<div class='carto-carte' " + attrs + ">" +
-      "<div class='carto-carte-ref'>" + escapeHtml(refDemande(l.id)) + (l.Organisation ? " · " + escapeHtml(l.Organisation) : "") + "</div>" + // v0.278 : organisation à la place de la priorité (la priorité reste dans l'infobulle)
+      "<div class='carto-carte-ref'>" + "<span class='carto-carte-refid'>" + escapeHtml(refDemande(l.id)) + "</span>" + (l.Organisation ? "<span class='carto-carte-org'><bdi dir='ltr'>" + escapeHtml(l.Organisation) + "</bdi></span>" : "") + "</div>" + // v0.279 : organisation tronquée au début (…) pour garder la fin // v0.278 : organisation à la place de la priorité (la priorité reste dans l'infobulle)
       "<div class='carto-carte-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</div>" +
       "<div class='carto-carte-dem'>" + (dem ? "👤 " + escapeHtml(dem) : "") + "</div></div>";
   }).join("");
@@ -6726,7 +6726,12 @@ function construirePdfCartographie() {
       pdf.rect(r.x, r.y, r.w, r.h, { fill: "#ffffff", stroke: "#9aa5b4", lw: Math.max(0.3, s) });
       if (el.classList.contains("carto-carte-mini")) { pdf.texte(r.x + r.w / 2, r.y + r.h * 0.68, TXT(el), { taille: Math.max(4, taille(el, 4)), gras: true, align: "center" }); return; }
       const ref = el.querySelector(".carto-carte-ref"), tit = el.querySelector(".carto-carte-titre"), dem = el.querySelector(".carto-carte-dem");
-      if (ref) { const q = rel(ref); pdf.texte(q.x, q.y + q.h * 0.8, TXT(ref), { taille: taille(ref), gras: true, couleur: "#0f5f5a" }); }
+      if (ref) {
+        const q = rel(ref), tz = taille(ref), rid = TXT(ref.querySelector(".carto-carte-refid")), org = TXT(ref.querySelector(".carto-carte-org") || "");
+        let o = org; const pref = rid + (o ? " · " : ""); // organisation tronquée au début, comme à l'écran
+        while (o.length > 1 && pdf.largeurTexte(pref + (o === org ? o : "..." + o), tz, true) > q.w) o = o.slice(1);
+        pdf.texte(q.x, q.y + q.h * 0.8, pref + (o === org ? o : "..." + o), { taille: tz, gras: true, couleur: "#0f5f5a" });
+      }
       if (tit) { const q = rel(tit), tz = taille(tit), n = Math.max(1, Math.floor(q.h / (tz * 1.2))); pdf.decouper(TXT(tit), q.w, tz, true, n).forEach((l, k) => pdf.texte(q.x, q.y + tz * 0.95 + k * tz * 1.2, l, { taille: tz, gras: true })); }
       if (dem && TXT(dem)) { const q = rel(dem); pdf.texte(q.x, q.y + q.h * 0.8, pdf.decouper(TXT(dem).replace(/^\S*\s/, "Dem. "), q.w, taille(dem), false, 1)[0] || "", { taille: taille(dem), couleur: "#4b5563" }); }
     }

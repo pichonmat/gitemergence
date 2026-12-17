@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.278 -->
+<!-- Widget Emergence — v0.279 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -1763,6 +1763,10 @@
   .carto-cible { outline:3px dashed #3b5bdb; outline-offset:-3px; }
   .carto-carte:hover { box-shadow:0 0 0 2px #3b5bdb; z-index:2; }
   .carto-carte-ref { font-weight:700; font-size:0.9em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .carto-carte-ref { display:flex; }
+  .carto-carte-refid { flex:none; }
+  .carto-carte-refid::after { content:' · '; white-space:pre; }
+  .carto-carte-org { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
   .carto-carte-titre { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; word-break:break-word; }
   .dr-nb { color:#555; font-weight:700; }
   .dr-statut { display:inline-flex; align-items:center; gap:3px; cursor:pointer; }
