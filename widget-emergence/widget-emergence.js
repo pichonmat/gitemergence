@@ -1,6 +1,6 @@
-// Widget Emergence — v0.277
+// Widget Emergence — v0.278
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.277";
+const VERSION_WIDGET = "0.278";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6520,7 +6520,7 @@ function cartoHtmlCartes(lignes, cle, cols, ox, oy) {
     const attrs = "draggable='true' data-id='" + l.id + "' data-cle=\"" + escapeHtml(String(cle)) + "\" title=\"" + escapeHtml(infoBulle) + "\" style='" + geo + "'";
     if (cartoCompact) return "<div class='carto-carte carto-carte-mini' " + attrs + ">" + escapeHtml(String(l.id)) + "</div>";
     return "<div class='carto-carte' " + attrs + ">" +
-      "<div class='carto-carte-ref'>" + escapeHtml(refDemande(l.id)) + (l.Priorite ? " · " + escapeHtml(codePriorite(l.Priorite)) : "") + "</div>" +
+      "<div class='carto-carte-ref'>" + escapeHtml(refDemande(l.id)) + (l.Organisation ? " · " + escapeHtml(l.Organisation) : "") + "</div>" + // v0.278 : organisation à la place de la priorité (la priorité reste dans l'infobulle)
       "<div class='carto-carte-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</div>" +
       "<div class='carto-carte-dem'>" + (dem ? "👤 " + escapeHtml(dem) : "") + "</div></div>";
   }).join("");
