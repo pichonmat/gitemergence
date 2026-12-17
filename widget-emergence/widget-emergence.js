@@ -1,6 +1,6 @@
-// Widget Emergence — v0.280
+// Widget Emergence — v0.281
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.280";
+const VERSION_WIDGET = "0.281";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -9448,7 +9448,8 @@ const PROMPT_SYSTEME_IA =
   "- Cite les fiches qui appuient chaque affirmation sous la forme [#id] (exemples : [#12] ou [#12, #15]).\n" +
   "- Pour tout comptage, utilise uniquement les STATISTIQUES fournies (calculées, ne recompte pas).\n" +
   "- Indique en une phrase sur combien de fiches repose ta réponse.\n" +
-  "- Réponse structurée et concise (titres courts, puces) ; regroupe les thèmes similaires.";
+  "- Réponse structurée et concise (titres courts, puces) ; regroupe les thèmes similaires.\n" +
+  "- Les fiches portent aussi leur référence EMG-nnnn ; la date du jour est donnée dans les statistiques.";
 
 let iaChampsActifs = new Set(GROUPES_CHAMPS_IA.map(g => g.cle));
 let iaFiltres = { statut: "", typologie: "", organisation: "", tag: "", refBrm: "", du: "", au: "" }; // refBrm : "" = toutes, "oui" = renseignée, "non" = vide
@@ -9491,6 +9492,7 @@ function iaStatistiques(fiches) {
   const ligne = (titre, paires, max) => "- " + titre + " : " + (paires.slice(0, max || 20).map(([k, n]) => k + " = " + n).join(" ; ") || "aucune");
   const actions = rida.filter(r => r.RIDA === "A");
   return [
+    "Date du jour : " + formaterDate(Math.floor(Date.now() / 1000)),
     "Nombre de fiches dans le périmètre : " + fiches.length,
     ligne("Par statut", iaCompter(fiches.map(f => f.Statut))),
     ligne("Par priorité", iaCompter(fiches.map(f => f.Priorite))),
@@ -9514,7 +9516,7 @@ function iaConstruireContexte(fiches) {
   });
   const blocs = fiches.map(f => {
     const l = [];
-    l.push("### Fiche #" + f.id + " — " + (iaTexteChamp(f.Titre) || "Sans titre"));
+    l.push("### Fiche #" + f.id + " (" + refDemande(f.id) + ") — " + (iaTexteChamp(f.Titre) || "Sans titre"));
     const meta = [
       "Statut : " + (f.Statut || "—"), "Priorité : " + (f.Priorite || "—"), "Organisation : " + (f.Organisation || "—"),
       "Points de douleurs : " + (typologiesDeLigne(f).join(", ") || "—"),
@@ -9559,7 +9561,8 @@ function iaMettreAJourVolume() {
     (f.hote || "(service non configuré)") + (f.modele ? " (" + f.modele + ")" : "") +
     (trop ? " — trop volumineux : réduisez le périmètre ou décochez des champs." : "");
   const btn = document.getElementById("ia-envoyer");
-  if (btn) btn.disabled = iaEnCours || trop || ctx.nbFiches === 0;
+  const qIa = document.getElementById("ia-question"), citeFiche = !!(qIa && iaDemandesCitees(qIa.value).length); // v0.281 : une question citant EMG-nnnn ignore le périmètre
+  if (btn) btn.disabled = iaEnCours || (!citeFiche && (trop || ctx.nbFiches === 0));
   const aperçu = document.getElementById("ia-apercu-texte");
   if (aperçu && document.getElementById("ia-apercu-zone").style.display !== "none") aperçu.textContent = ctx.texte;
 }
@@ -9613,16 +9616,89 @@ function iaRendreConversation() {
   zone.scrollTop = zone.scrollHeight;
 }
 
+
+// ---- Mode « fiche » (v0.281) : si la question contient un numéro de demande (EMG-0185, emg 185, #185), seule cette
+// fiche (complète : jalons, RIDA datées, contenu des messages liés) est envoyée au moteur, avec un prompt de synthèse.
+const PROMPT_SYNTHESE_FICHE =
+  "Tu es l'assistant de l'équipe Émergence (ministère de l'Intérieur). On te fournit UNE SEULE demande, complète : métadonnées, jalons, lignes RIDA " +
+  "(Informations, Décisions, Actions) et contenu des messages échangés. Réponds en français, uniquement à partir de ces éléments.\n" +
+  "Règles :\n" +
+  "- N'invente rien ; si une information manque, écris « non renseigné ». Si l'objet de la demande est vide, déduis le sujet des échanges (RIDA, messages) et précise « (déduit des échanges) ».\n" +
+  "- La date du jour est fournie : une action non faite dont l'échéance est dépassée est « en retard », sinon « planifiée ».\n" +
+  "- Sauf si la question demande autre chose, réponds avec exactement ces rubriques : **Sujet** (2 lignes max), **Avancement** (statut, jalons atteints, derniers échanges datés), " +
+  "**Reste à faire** (actions ouvertes avec porteur et échéance, points en attente), **Planifié** (échéances et dates futures : actions, atelier, MVP prévu).\n" +
+  "- Sois concis (puces courtes) ; cite les dates au format jj/mm/aaaa.";
+const MAX_CAR_MESSAGE_FICHE = 3500;
+function iaDemandesCitees(q) {
+  const ids = new Set();
+  const re = new RegExp(PREFIXE_REF_DEMANDE.replace(/[^A-Za-z]/g, "") + "[\\s\\-_]*0*(\\d{1,6})\\b|#\\s*(\\d{1,6})\\b", "gi");
+  let m; while ((m = re.exec(String(q || "")))) ids.add(Number(m[1] || m[2]));
+  return [...ids];
+}
+function iaContexteFiche(f) {
+  const ajd = Math.floor(Date.now() / 1000);
+  const long = (v, max) => { let t = Array.isArray(v) ? typologiesDeValeur(v).join(", ") : String(v === null || v === undefined ? "" : v); t = t.replace(/!\[[^\]]*\]\([^)]*\)/g, "[image]").replace(/\s+/g, " ").trim(); return t.length > max ? t.slice(0, max) + " […tronqué]" : t; };
+  const j = datesJalonsDemande(f), d = (v) => formaterDate(v) || "—";
+  const L = [];
+  L.push("Date du jour : " + d(ajd));
+  L.push("### " + refDemande(f.id) + " (#" + f.id + ") — " + (long(f.Titre, 300) || "Sans titre"));
+  L.push("Statut : " + (f.Statut || "—") + " | Priorité : " + (f.Priorite || "—") + " | Organisation : " + (f.Organisation || "—") + " | Réf BRM : " + (refBrm(f) || "—"));
+  L.push("Points de douleurs : " + (typologiesDeLigne(f).join(", ") || "—") + " | Offres & Services : " + (long(f.Offres_Services, 300) || "—"));
+  try { const e = etatsDeLigne(f).map(x => x.libelle); L.push("États : " + (e.join(", ") || "aucun")); } catch (e) { /* états indisponibles */ }
+  L.push("Jalons — Entrée : " + d(j.entree) + " | Go/NoGo SDID : " + d(j.gonogo) + " | 1er atelier : " + d(j.atelier) + " | MVP prévisionnel : " + d(f.Date_MVP_previsionnelle) + " | MVP réalisé : " + d(j.mvp) + " | Clôture : " + d(f.Date_de_cloture));
+  const pp = refListVersIds(f.Parties_prenantes_concernees).map(Number).filter(id => acteursParId[id]).map(id => nomActeurParId(id)).join(", ");
+  L.push("Demandeur : " + (nomActeur(f.Sponsor) || "—") + " | Porteurs : " + (long(f.Porteurs, 300) || "—") + " | Parties prenantes : " + (pp || "—"));
+  GROUPES_CHAMPS_IA.forEach(g => g.champs.forEach(c => { const t = long(f[c], 6000); if (t) L.push(libelleChampJournal(c) + " : " + t); }));
+  const rida = ridaToutes.filter(r => idDepuisRef(r.ID2) === f.id && !estLigneJournalAuto(r)).sort((a, b) => Number(a.Fait_le || a.Pour_le || 0) - Number(b.Fait_le || b.Pour_le || 0));
+  L.push("\nLIGNES RIDA (" + rida.length + ", ordre chronologique) :");
+  rida.forEach(r => {
+    let st = "";
+    if (r.RIDA === "A") st = r.Fait_le ? " — FAITE le " + d(r.Fait_le) : (Number(r.Pour_le) && Number(r.Pour_le) < ajd - 86400 ? " — OUVERTE, EN RETARD (échéance " + d(r.Pour_le) + ")" : " — OUVERTE" + (r.Pour_le ? ", échéance " + d(r.Pour_le) : ""));
+    else st = (r.Pour_le ? " pour le " + d(r.Pour_le) : "") + (r.Fait_le ? " fait le " + d(r.Fait_le) : "");
+    L.push("- [" + (LIBELLES_TYPE_RIDA[r.RIDA] || r.RIDA || "?") + "]" + (r.Porteur ? " porteur : " + (typeof r.Porteur === "number" ? nomActeurParId(r.Porteur) : (typeof r.Porteur === "object" ? refListVersIds(r.Porteur).map(Number).map(nomActeurParId).join(", ") : r.Porteur)) : "") + st + " — " + long(r.Description, 3000));
+  });
+  const msgs = (messagesBrut || []).filter(m => (m.demandes || []).includes(f.id)).sort((a, b) => a.recu - b.recu);
+  L.push("\nMESSAGES LIÉS (" + msgs.length + ") :");
+  msgs.forEach(m => {
+    const corps = nettoyerCorpsPourVecteurComplet(m.message);
+    L.push("- " + (m.sens === "sortant" ? "ENVOYÉ" : "REÇU") + " le " + d(m.recu) + " — " + (m.sens === "sortant" ? "à : " + nomCorrespondantExport(m.destinataires) : "de : " + nomCorrespondantExport(m.expediteur)) +
+      " — objet : " + long(m.sujet || "(sans sujet)", 200) + (corps ? "\n  Contenu : " + corps.slice(0, MAX_CAR_MESSAGE_FICHE) + (corps.length > MAX_CAR_MESSAGE_FICHE ? " […tronqué]" : "") : ""));
+  });
+  const texte = L.join("\n");
+  return { texte, nbCar: texte.length, nbRida: rida.length, nbMessages: msgs.length };
+}
+// Même nettoyage que nettoyerCorpsPourVecteur (HTML → texte, citations retirées) mais sans la coupe à 1000 caractères.
+function nettoyerCorpsPourVecteurComplet(brut) {
+  let t = String(brut || "");
+  if (messageEstHtml(t)) t = t.replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/(p|div|tr|li)>/gi, "\n").replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#?\w+;/g, " ");
+  const coupe = t.search(/\n\s*(Le .{5,80} a écrit\s*:|De ?:\s|From:\s|-{3,}\s*(Message d'origine|Original Message))/i);
+  if (coupe > 40) t = t.slice(0, coupe);
+  return t.split(/\r?\n/).filter(l => !/^\s*>/.test(l)).join(" ").replace(/\s+/g, " ").trim();
+}
 async function iaPoserQuestion(question) {
   const q = String(question || "").trim();
   const msg = document.getElementById("ia-msg");
   msg.textContent = "";
   if (!q || iaEnCours) return;
   if (!llmEstConfigure()) { msg.textContent = "Configurez d'abord l'assistant IA (⚙ Paramètres généraux)."; return; }
-  const fiches = iaFichesDansPerimetre();
-  const ctx = iaConstruireContexte(fiches);
-  if (!fiches.length) { msg.textContent = "Aucune fiche dans le périmètre choisi."; return; }
-  if (ctx.nbCar > MAX_CARACTERES_IA) { msg.textContent = "Périmètre trop volumineux : réduisez les filtres ou décochez des champs."; return; }
+  // Mode fiche : la question cite une ou plusieurs demandes → on n'envoie que ces fiches (hors filtres de l'onglet).
+  const citees = iaDemandesCitees(q);
+  let modeFiche = null;
+  if (citees.length) {
+    const trouvees = citees.map(id => lignesEmergence.find(x => x.id === id)).filter(Boolean);
+    const inconnues = citees.filter(id => !lignesEmergence.some(x => x.id === id));
+    if (inconnues.length) { msg.textContent = "Demande introuvable : " + inconnues.map(refDemande).join(", ") + "."; return; }
+    if (!messagesCharges) { try { await chargerMessages(); } catch (e) { /* sans messages */ } }
+    const ctxs = trouvees.map(iaContexteFiche);
+    modeFiche = { texte: ctxs.map(c => c.texte).join("\n\n======\n\n"), nbCar: ctxs.reduce((n, c) => n + c.nbCar, 0), seule: trouvees.length === 1, resume: trouvees.map((f, i) => refDemande(f.id) + " : " + ctxs[i].nbRida + " RIDA, " + ctxs[i].nbMessages + " message(s)").join(" · ") };
+    if (modeFiche.nbCar > MAX_CARACTERES_IA) { msg.textContent = "Fiche(s) trop volumineuse(s) pour être envoyée(s)."; return; }
+    msg.textContent = "Mode fiche — " + modeFiche.resume + " · ≈ " + Math.round(modeFiche.nbCar / 1000) + " k caractères envoyés";
+  }
+  const fiches = modeFiche ? [] : iaFichesDansPerimetre();
+  const ctx = modeFiche ? { texte: modeFiche.texte } : iaConstruireContexte(fiches);
+  if (!modeFiche && !fiches.length) { msg.textContent = "Aucune fiche dans le périmètre choisi."; return; }
+  if (!modeFiche && ctx.nbCar > MAX_CARACTERES_IA) { msg.textContent = "Périmètre trop volumineux : réduisez les filtres ou décochez des champs."; return; }
   iaEnCours = true;
   iaMessages.push({ role: "user", content: q });
   document.getElementById("ia-question").value = "";
@@ -9632,7 +9708,7 @@ async function iaPoserQuestion(question) {
     const cfg = chargerConfigLlm();
     const historique = iaMessages.slice(0, -1).slice(-6).map(m => ({ role: m.role, content: m.content }));
     const reponse = await appelerLlm([
-      { role: "system", content: PROMPT_SYSTEME_IA + "\n\n" + ctx.texte },
+      { role: "system", content: (modeFiche ? (modeFiche.seule ? PROMPT_SYNTHESE_FICHE : PROMPT_SYSTEME_IA) : PROMPT_SYSTEME_IA) + "\n\n" + ctx.texte },
       ...historique,
       { role: "user", content: q }
     ], cfg);
@@ -9655,6 +9731,7 @@ function afficherIa() {
     document.getElementById("ia-champs-liste").innerHTML = GROUPES_CHAMPS_IA.map(g =>
       "<label><input type='checkbox' class='ia-champ' value='" + g.cle + "' checked> " + escapeHtml(g.libelle) + "</label>").join("");
     afficherQuestionsTypesIa();
+    { const qi = document.getElementById("ia-question"); if (qi) qi.addEventListener("input", iaMettreAJourVolume); }
     document.getElementById("ia-champs-liste").addEventListener("change", (e) => {
       if (!e.target.classList.contains("ia-champ")) return;
       if (e.target.checked) iaChampsActifs.add(e.target.value); else iaChampsActifs.delete(e.target.value);
