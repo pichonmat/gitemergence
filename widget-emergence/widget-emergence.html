@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.279 -->
+<!-- Widget Emergence — v0.280 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -15,8 +15,7 @@
   <div id="zone-liste-complete">
     <div class="barre-filtres">
       <datalist id="datalist-filtre-pp"></datalist>
-      <label class="filtre-archivees" title="Les demandes clôturées sont archivées : masquées par défaut">Clôturées
-        <select id="filtre-archivees"><option value="masquees" selected>masquées</option><option value="incluses">incluses</option><option value="seules">seulement</option></select></label>
+      <button type="button" id="btn-mes-demandes" title="Ne montrer que les demandes dont je suis porteur (re-cliquer pour enlever)">👤 Mes demandes</button>
       <button id="btn-reset-filtres" title="Réinitialiser les filtres">✕ Réinitialiser</button>
       <div class="filtre-multi-conteneur">
         <button type="button" id="btn-config-colonnes" class="btn-filtre-multi btn-config-colonnes" title="Afficher/masquer des colonnes">⚙</button>
@@ -1711,6 +1710,7 @@
   .carto-barre { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:6px 0 8px; }
   .bandeau-ligne-satisfaction { background:#f7faf7; border-top:1px solid #dfe8df; }
   .reponse-satisfaction { font-size:calc(13px * var(--echelle-texte)); margin-right:14px; }
+  #btn-mes-demandes.actif { background:#1f6feb; color:#fff; border-color:#1f6feb; }
   .filtre-archivees { font-size:0.9em; color:#444; display:inline-flex; align-items:center; gap:4px; }
   .toggle-archive { display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:calc(13px * var(--echelle-texte)); }
   .toggle-archive input { position:absolute; opacity:0; width:0; height:0; }

@@ -1,6 +1,6 @@
-// Widget Emergence — v0.279
+// Widget Emergence — v0.280
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.279";
+const VERSION_WIDGET = "0.280";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -881,7 +881,7 @@ let filtreModifAu = null;                     // borne haute incluse (ms, minuit
 let filtreRefBrmRenseigne = false;            // true = masque les demandes sans Ref BRM
 // Filtre Statut à sélection multiple : initialisé sur les statuts 0 à 4
 let filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
-let filtreArchivees = "masquees"; // demandes clôturées : masquees (défaut) | incluses | seules
+let filtreArchivees = "incluses"; // demandes clôturées : masquees (défaut) | incluses | seules
 let ongletActif = "rida";
 
 grist.ready({ requiredAccess: 'full' });
@@ -1648,6 +1648,7 @@ function filtreListeColonneEstActif(champ) {
 }
 
 function mettreAJourIconesFiltreListe() {
+  if (typeof majBoutonMesDemandes === "function") majBoutonMesDemandes();
   document.querySelectorAll("#table-liste thead .icone-filtre-action").forEach(icone => {
     const th = icone.closest("th");
     const champ = th.getAttribute("data-filtre-champ");
@@ -1972,11 +1973,10 @@ document.querySelectorAll("#table-liste thead .icone-masquer-colonne").forEach(i
   });
 });
 
-document.getElementById("filtre-archivees").addEventListener("change", (e) => { filtreArchivees = e.target.value; afficherListe(); });
 // v0.277 : clic sur « +N masqués par les filtres » = on lève tous les filtres sauf la recherche.
 function leverFiltresListeSaufRecherche() {
   filtreStatutSelection = new Set(); filtrePrioriteSelection = new Set(); filtreTypologieSelection = new Set();
-  filtreArchivees = "incluses"; { const sa = document.getElementById("filtre-archivees"); if (sa) sa.value = "incluses"; }
+  filtreArchivees = "incluses";
   filtreTagSelection = new Set(); filtreOsSelection = new Set(); filtreEtatSelection = new Set(); filtreOrganisationSelection = new Set();
   filtreSponsorTexte = ""; filtrePorteurTexte = ""; filtrePartiePrenanteTexte = ""; filtreTitreTexte = "";
   filtreRefBrmRenseigne = false; filtreModifDu = null; filtreModifAu = null;
@@ -1985,11 +1985,24 @@ function leverFiltresListeSaufRecherche() {
   mettreAJourIconesFiltreListe();
 }
 { const b = document.getElementById("compteur-masques-recherche-globale"); if (b) { b.style.cursor = "pointer"; b.addEventListener("click", leverFiltresListeSaufRecherche); } }
+// v0.280 : « Mes demandes » = filtre Porteur positionné sur l'utilisateur connecté (rebasculer pour l'enlever).
+function nomUtilisateurPourFiltre() { return porteurParDefautRida || nomActeurParEmail(emailUtilisateurConnecte) || ""; }
+function majBoutonMesDemandes() {
+  const b = document.getElementById("btn-mes-demandes"); if (!b) return;
+  const nom = nomUtilisateurPourFiltre();
+  b.classList.toggle("actif", !!nom && filtrePorteurTexte === nom);
+}
+{ const b = document.getElementById("btn-mes-demandes"); if (b) b.addEventListener("click", () => {
+  const nom = nomUtilisateurPourFiltre();
+  if (!nom) { b.title = "Utilisateur non identifié : son nom n'a pas été trouvé dans Emergence_Acteurs (via son e-mail)."; b.textContent = "👤 Mes demandes ?"; return; }
+  filtrePorteurTexte = (filtrePorteurTexte === nom) ? "" : nom;
+  fermerPopupFiltreListeColonne(); afficherListe(); mettreAJourIconesFiltreListe(); majBoutonMesDemandes();
+}); }
 document.getElementById("btn-reset-filtres").addEventListener("click", () => {
   filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
   filtrePrioriteSelection = new Set();
   filtreTypologieSelection = new Set();
-  filtreArchivees = "masquees"; { const sa = document.getElementById("filtre-archivees"); if (sa) sa.value = "masquees"; }
+  filtreArchivees = "incluses";
   filtreTagSelection = new Set();
   filtreOsSelection = new Set();
   filtreEtatSelection = new Set();
