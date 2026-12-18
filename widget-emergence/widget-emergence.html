@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.281 -->
+<!-- Widget Emergence — v0.282 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -40,6 +40,7 @@
             <th data-col="Ref_Emergence" title="Référence de la demande (EMG-0123 = ligne 123)"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span> Réf. <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Priorite" data-filtre-champ="priorite" title="Priorité"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Prio. <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Statut" data-filtre-champ="statut"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Statut <span class="fleche"></span><span class="poignee"></span></th>
+            <th data-col="Cloturee" data-filtre-champ="cloturee" title="Demande clôturée (🗄) — filtrer / trier"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Clôt. <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Etat" data-filtre-champ="etat" title="États de la demande (icônes configurables dans ⚙ Paramètres → États ; recherchables par la recherche globale)"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> État <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Date_de_derniere_modification" data-filtre-champ="derniere-modif" title="Dernière modification de la demande (fiche ou ligne RIDA)"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span><span class="icone-filtre-action" title="Filtrer">🔎</span> Modifié le <span class="fleche"></span><span class="poignee"></span></th>
             <th data-col="Activite_rida" title="Activité RIDA : avant · 8 à 30 jours · 7 derniers jours"><span class="icone-masquer-colonne" title="Masquer la colonne">✕</span> Activité <span class="fleche"></span><span class="poignee"></span></th>
@@ -1501,6 +1502,10 @@
   /* --- Bouton config colonnes (roue dentée) --- */
   .btn-config-colonnes { font-size: calc(14px * var(--echelle-texte)); padding: 5px 9px; line-height: 1; }
   #popup-config-colonnes { padding: 8px 10px; min-width: 200px; }
+  .ligne-config-colonne { display:flex; align-items:center; gap:6px; }
+  .nom-config-colonne { flex:1; }
+  .btn-ordre-colonne { cursor:pointer; color:#3b5bdb; font-size:11px; padding:0 3px; user-select:none; }
+  .btn-ordre-colonne:hover { background:#e7ecff; border-radius:3px; }
   #popup-config-colonnes label {
     display: flex; align-items: center; gap: 6px; font-size: calc(13px * var(--echelle-texte)); padding: 3px 0; white-space: nowrap;
   }

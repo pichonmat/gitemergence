@@ -1,6 +1,6 @@
-// Widget Emergence — v0.281
+// Widget Emergence — v0.282
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.281";
+const VERSION_WIDGET = "0.282";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -642,6 +642,7 @@ let largeursColonnes = {
   "Ppt": 126,
   "Statut": 110,
   "Etat": 84,
+  "Cloturee": 70,
   "Date_de_derniere_modification": 120,
   "Activite_rida": 90,
   "Priorite": 84,
@@ -664,7 +665,7 @@ let largeursColonnes = {
 };
 
 const ORDRE_COLONNES = [
-  "Ppt", "Ref_Emergence", "Priorite", "Statut", "Etat", "Date_de_derniere_modification", "Activite_rida", "Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation", "Sponsor", "Porteurs",
+  "Ppt", "Ref_Emergence", "Priorite", "Statut", "Cloturee", "Etat", "Date_de_derniere_modification", "Activite_rida", "Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation", "Sponsor", "Porteurs",
   "Titre", "Ref_BRM", "Typologie_de_la_demande", "Tag", "Offres_Services", "Parties_prenantes_concernees", "Action_ouverte"
 ];
 
@@ -735,6 +736,7 @@ const LIBELLES_COLONNES = {
   "Priorite": "Priorité",
   "Statut": "Statut",
   "Etat": "État",
+  "Cloturee": "Clôturée",
   "Date_de_derniere_modification": "Dernière modification",
   "Activite_rida": "Activité RIDA",
   "Date_de_soumission": "Date d'entrée",
@@ -1563,10 +1565,11 @@ function construirePopupConfigColonnes() {
   const popup = document.getElementById("popup-config-colonnes");
   if (!popup) return;
   popup.innerHTML = blocTailleTexteHtml() + ORDRE_COLONNES.map(col =>
-    "<label><input type='checkbox' class='case-config-colonne' value=\"" + escapeHtml(col) + "\"" +
-    (colonnesVisibles.has(col) ? " checked" : "") + ">" + escapeHtml(LIBELLES_COLONNES[col] || col) + "</label>"
+    "<label class='ligne-config-colonne'><input type='checkbox' class='case-config-colonne' value=\"" + escapeHtml(col) + "\"" +
+    (colonnesVisibles.has(col) ? " checked" : "") + "><span class='nom-config-colonne'>" + escapeHtml(LIBELLES_COLONNES[col] || col) + "</span>" +
+    "<span class='btn-ordre-colonne' data-col=\"" + escapeHtml(col) + "\" data-dir='-1' title='Déplacer vers la gauche'>▲</span><span class='btn-ordre-colonne' data-col=\"" + escapeHtml(col) + "\" data-dir='1' title='Déplacer vers la droite'>▼</span></label>"
   ).join("") +
-    "<div class='bloc-export-excel'><button type='button' id='btn-reinit-ordre-colonnes' title='Remet les colonnes dans leur ordre d&#39;origine (elles se déplacent en glissant leur en-tête)'>↺ Réinitialiser l'ordre des colonnes</button></div>" +
+    "<div class='bloc-export-excel'><button type='button' id='btn-reinit-ordre-colonnes' title='Remet les colonnes dans leur ordre d&#39;origine (elles se déplacent en glissant leur en-tête ou avec les flèches ▲▼)'>↺ Réinitialiser l'ordre des colonnes</button></div>" +
     "<div class='bloc-export-excel'><button type='button' id='btn-export-excel-zip' title='Un fichier Excel par table Emergence, dans une archive .zip'>📦 Exporter toutes les tables (Excel, .zip)</button>" +
     "<div id='msg-export-excel' class='msg-export-excel'></div></div>" +
     "<div class='bloc-export-excel'><button type='button' id='btn-export-md-base' title='Toute la base (demandes, RIDA, messages, acteurs) dans un fichier Markdown prêt pour un LLM externe'>📄 Exporter toute la base (Markdown, pour LLM)</button>" +
@@ -1579,6 +1582,13 @@ function construirePopupConfigColonnes() {
   if (btnMd) btnMd.addEventListener("click", async (e) => { e.stopPropagation(); btnMd.disabled = true; try { await telechargerBaseMarkdown("msg-export-md"); } finally { btnMd.disabled = false; } });
   const btnExcel = popup.querySelector("#btn-export-excel-zip");
   if (btnExcel) btnExcel.addEventListener("click", (e) => { e.stopPropagation(); exporterExcelZip(); });
+  // v0.282 : ▲/▼ = déplacer la colonne d'un cran (équivalent du glisser-déposer des en-têtes).
+  popup.querySelectorAll(".btn-ordre-colonne").forEach(b => b.addEventListener("click", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const col = b.getAttribute("data-col"), dir = Number(b.getAttribute("data-dir")), i = ORDRE_COLONNES.indexOf(col), j = i + dir;
+    if (i < 0 || j < 0 || j >= ORDRE_COLONNES.length) return;
+    deplacerColonneListe(col, ORDRE_COLONNES[j], dir < 0);
+  }));
   popup.querySelectorAll(".case-config-colonne").forEach(cb => {
     cb.addEventListener("change", () => {
       if (cb.checked) colonnesVisibles.add(cb.value);
@@ -1637,6 +1647,7 @@ function filtreListeColonneEstActif(champ) {
   if (champ === "tag") return filtreTagSelection.size > 0;
   if (champ === "os") return filtreOsSelection.size > 0;
   if (champ === "etat") return filtreEtatSelection.size > 0;
+  if (champ === "cloturee") return filtreArchivees !== "incluses";
   if (champ === "organisation") return filtreOrganisationSelection.size > 0;
   if (champ === "sponsor") return !!filtreSponsorTexte;
   if (champ === "porteur") return !!filtrePorteurTexte;
@@ -1663,6 +1674,7 @@ function effacerFiltreListeColonne(champ) {
   else if (champ === "tag") filtreTagSelection.clear();
   else if (champ === "os") filtreOsSelection.clear();
   else if (champ === "etat") filtreEtatSelection.clear();
+  else if (champ === "cloturee") filtreArchivees = "incluses";
   else if (champ === "organisation") filtreOrganisationSelection.clear();
   else if (champ === "sponsor") filtreSponsorTexte = "";
   else if (champ === "porteur") filtrePorteurTexte = "";
@@ -1744,6 +1756,10 @@ function construireContenuPopupFiltreListeColonne(champ) {
       "<label title=\"" + escapeHtml(descriptionStatut(s)) + "\"><input type='checkbox' class='case-filtre-liste-statut' value=\"" + escapeHtml(s) + "\"" +
       (filtreStatutSelection.has(s) ? " checked" : "") + ">" + escapeHtml(s) + "</label>"
     ).join("");
+  }
+  if (champ === "cloturee") {
+    return [["seules", "🗄 Clôturées uniquement"], ["masquees", "Non clôturées uniquement"]].map(([v, lib]) =>
+      "<label><input type='checkbox' class='case-filtre-liste-cloturee' value='" + v + "'" + (filtreArchivees === v ? " checked" : "") + ">" + lib + "</label>").join("");
   }
   if (champ === "etat") {
     return etatsDefinis().map(d => [d.id, d.icone + " " + d.libelle]).concat([["", "Sans état"]]).map(([v, lib]) =>
@@ -1902,6 +1918,14 @@ function ouvrirPopupFiltreListeColonne(th, icone) {
     cb.addEventListener("change", () => {
       if (cb.checked) filtreTypologieSelection.add(cb.value);
       else filtreTypologieSelection.delete(cb.value);
+      afficherListe();
+      mettreAJourIconesFiltreListe();
+    });
+  });
+  popup.querySelectorAll(".case-filtre-liste-cloturee").forEach(cb => {
+    cb.addEventListener("change", () => {
+      filtreArchivees = cb.checked ? cb.value : "incluses";
+      popup.querySelectorAll(".case-filtre-liste-cloturee").forEach(o => { if (o !== cb) o.checked = false; }); // choix exclusifs
       afficherListe();
       mettreAJourIconesFiltreListe();
     });
@@ -2120,6 +2144,7 @@ function trierLignes(lignes) {
       vA = osDeLigne(a).join(", ");
       vB = osDeLigne(b).join(", ");
     }
+    if (colonneTri === "Cloturee") { vA = estArchivee(a) ? 1 : 0; vB = estArchivee(b) ? 1 : 0; }
     if (colonneTri === "Etat") {
       vA = etatsDeLigne(a).map(e => e.libelle).join(", ");
       vB = etatsDeLigne(b).map(e => e.libelle).join(", ");
@@ -2271,7 +2296,8 @@ function afficherListe() {
       "<td class='cellule-ppt'>" + boutonsExportHtml(ligne.id, "btn-ppt-ligne") + "</td>" +
       "<td class='cellule-ref-emergence' title=\"" + escapeHtml(refDemande(ligne.id)) + "\">" + escapeHtml(refDemande(ligne.id)) + "</td>" +
       "<td class='cellule-priorite cellule-liste-editable' data-edit='priorite' title='Cliquer sur l\'icône pour modifier la priorité'><span class='texte-cellule-edit'>" + iconePriorite(ligne.Priorite) + "</span></td>" +
-      "<td class='cellule-statut-modifiable' title='Cliquer pour changer le statut'>" + badgeStatut(ligne.Statut) + (estArchivee(ligne) ? " <span title='Demande clôturée" + (ligne[COLONNE_STATUT_CLOTURE] ? " : " + escapeHtml(ligne[COLONNE_STATUT_CLOTURE]) : "") + "'>🗄</span>" : "") + "</td>" +
+      "<td class='cellule-statut-modifiable' title='Cliquer pour changer le statut'>" + badgeStatut(ligne.Statut) + "</td>" +
+      "<td class='cellule-cloturee' style='text-align:center;'>" + (estArchivee(ligne) ? "<span title='Demande clôturée" + (ligne[COLONNE_STATUT_CLOTURE] ? " : " + escapeHtml(ligne[COLONNE_STATUT_CLOTURE]) : "") + "'>🗄</span>" : "<span style='color:#bbb;'>—</span>") + "</td>" +
       celluleEtatHtml(ligne) +
       "<td class='cellule-derniere-modif' title='Dernière modification de la demande (fiche ou lignes RIDA)'>" + (formaterDerniereModifDemande(ligne.id) || "—") + "</td>" +
       "<td class='cellule-activite'>" + activiteRidaHtml(activiteRidaCache.get(ligne.id)) + "</td>" +
@@ -7862,6 +7888,7 @@ function valeurCsvColonne(ligne, col) {
   switch (col) {
     case "Priorite": return ligne.Priorite || "";
     case "Statut": return ligne.Statut || "";
+    case "Cloturee": return estArchivee(ligne) ? "Oui" : "Non";
     case "Etat": return etatsDeLigne(ligne).map(e => e.icone + " " + e.libelle).join(", ");
     case "Date_de_derniere_modification": { const t = epochDerniereModifDemande(ligne.id); return t === null ? "" : formaterDate(t); }
     case "Activite_rida": { const a = (activiteRidaCache && activiteRidaCache.get(ligne.id)) || { sem: 0, mois: 0, avant: 0 };
