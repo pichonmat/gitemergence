@@ -1,6 +1,6 @@
-// Widget Emergence — v0.283
+// Widget Emergence — v0.284
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.283";
+const VERSION_WIDGET = "0.284";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -1151,6 +1151,8 @@ function markdownToHtml(texte) {
     if (imgId) return "<img class='img-md' data-img='" + imgId + "' alt='" + a + "' title='Cliquer pour agrandir'>"; // table Emergence_Images
     return "<img class='img-md' src='" + data + "' alt='" + a + "' title='Cliquer pour agrandir'>";
   });
+  // Ligne horizontale (v0.284) : une ligne ne contenant que *** , --- ou ___ (3 caractères ou plus, espaces tolérés).
+  txt = txt.replace(/^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$/gm, "\u0001HR\u0001");
   // Gras / italique / liens : appliqués globalement avant le découpage ligne par ligne
   txt = txt.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
   txt = txt.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, "<i>$1</i>");
@@ -1164,6 +1166,11 @@ function markdownToHtml(texte) {
 
   for (let idx = 0; idx < lignes.length; idx++) {
     const ligne = lignes[idx];
+    if (ligne === "\u0001HR\u0001") {
+      if (dansListe) { html += "</ul>"; dansListe = false; }
+      html += "<hr style='border:0; border-top:1px solid #9aa5b8; margin:8px 0;'>";
+      continue;
+    }
     // Tableau : ligne d'en-tête + ligne de séparation, puis les lignes suivantes contenant "|"
     if (mdEstLigneTableau(ligne) && idx + 1 < lignes.length && mdEstSeparateurTableau(lignes[idx + 1])) {
       const entete = mdDecouperLigneTableau(ligne);
@@ -1218,6 +1225,18 @@ function markdownToHtml(texte) {
 // --- Champ markdown : vue rendue par défaut, bascule vers édition ---
 // Sauvegarde toujours automatique (à la perte de focus) : pas de bouton Enregistrer/Annuler ;
 // Échap annule la saisie en cours et revient à la valeur enregistrée.
+// v0.284 : les champs « pleine hauteur » (Détail, Main courante) descendent jusqu'en bas de la fenêtre, quelle que soit sa taille.
+function ajusterHauteursPleines() {
+  document.querySelectorAll(".boite-pleine-hauteur, .textarea-pleine-hauteur").forEach(el => {
+    if (!el.offsetParent) return; // onglet / mode non affiché
+    const haut = el.getBoundingClientRect().top + window.scrollY;
+    el.style.height = Math.max(200, window.innerHeight - haut - 16) + "px";
+    el.style.maxHeight = "none";
+  });
+}
+window.addEventListener("resize", ajusterHauteursPleines);
+document.addEventListener("click", () => setTimeout(ajusterHauteursPleines, 0)); // changement d'onglet, passage lecture/édition
+
 function champMarkdownHtml(idPrefix, valeur, classeTextareaSupp, classeBoiteSupp) {
   const contenuRendu = markdownToHtml(valeur) || "<span style='color:#bbb;'>—</span>";
   const classeTextarea = classeTextareaSupp ? " " + classeTextareaSupp : "";
@@ -3910,7 +3929,7 @@ function afficherFicheComplete(ligne) {
     </div>
     <div class="tab-panel ${ongletActif === 'main-courante' ? 'active' : ''}" data-panel="main-courante">
       <div class="champ-editable">
-        ${champMarkdownHtml("main-courante", ligne.Main_courante, "textarea-longue")}
+        ${champMarkdownHtml("main-courante", ligne.Main_courante, "textarea-pleine-hauteur", "boite-pleine-hauteur")}
       </div>
     </div>
     <div class="tab-panel ${ongletActif === 'autres' ? 'active' : ''}" data-panel="autres">
@@ -3990,6 +4009,7 @@ function afficherFicheComplete(ligne) {
   initChampMarkdown(conteneur, "objet", "Objet_de_la_demande", ligne.Objet_de_la_demande || "", ligne.id);
   initChampMarkdown(conteneur, "detail", "Detail_de_la_demande", ligne.Detail_de_la_demande || "", ligne.id);
   initChampMarkdown(conteneur, "main-courante", "Main_courante", ligne.Main_courante || "", ligne.id);
+  ajusterHauteursPleines();
 
   // --- Édition du Titre (texte court, sauvegarde à la perte de focus) ---
   const titreInput = conteneur.querySelector("#titre-input");
