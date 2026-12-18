@@ -1,6 +1,6 @@
-// Widget Emergence — v0.282
+// Widget Emergence — v0.283
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.282";
+const VERSION_WIDGET = "0.283";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -642,7 +642,7 @@ let largeursColonnes = {
   "Ppt": 126,
   "Statut": 110,
   "Etat": 84,
-  "Cloturee": 70,
+  "Cloturee": 84,
   "Date_de_derniere_modification": 120,
   "Activite_rida": 90,
   "Priorite": 84,
@@ -1997,6 +1997,47 @@ document.querySelectorAll("#table-liste thead .icone-masquer-colonne").forEach(i
   });
 });
 
+
+// v0.283 : Ctrl / ⌘ / Alt + clic sur une cellule de la liste = filtrer sur la valeur cliquée (même action une 2e fois = lève ce filtre).
+// Capture sur le corps du tableau : passe avant l'édition en place et la sélection de ligne.
+(function initFiltreParClicCellule() {
+  const corps = document.getElementById("corps-tableau");
+  if (!corps) return;
+  const memeEnsemble = (set, vals) => set.size === vals.length && vals.every(v => set.has(v));
+  const bascule = (set, vals) => { const deja = memeEnsemble(set, vals); set.clear(); if (!deja) vals.forEach(v => set.add(v)); };
+  const basculeTexte = (courant, v) => (String(courant) === String(v) ? "" : String(v));
+  corps.addEventListener("click", (e) => {
+    if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
+    const td = e.target.closest("td[data-col]"), tr = td && td.closest("tr[data-id]");
+    if (!td || !tr) return;
+    const l = lignesEmergence.find(x => x.id === parseInt(tr.getAttribute("data-id"), 10));
+    if (!l) return;
+    const col = td.getAttribute("data-col");
+    let fait = true;
+    if (col === "Priorite") bascule(filtrePrioriteSelection, [l.Priorite || ""]);
+    else if (col === "Statut") bascule(filtreStatutSelection, [l.Statut || ""]);
+    else if (col === "Cloturee") filtreArchivees = (filtreArchivees !== "incluses") ? "incluses" : (estArchivee(l) ? "seules" : "masquees");
+    else if (col === "Etat") {
+      const ic = e.target.closest("[data-etat-id]"), ids = ic ? [ic.getAttribute("data-etat-id")] : (etatsDeLigne(l).map(x => x.id).slice(0, 1).concat([]));
+      bascule(filtreEtatSelection, ids.length ? ids : [""]);
+    }
+    else if (col === "Organisation") bascule(filtreOrganisationSelection, [l.Organisation || ""]);
+    else if (col === "Sponsor") filtreSponsorTexte = basculeTexte(filtreSponsorTexte, nomActeur(l.Sponsor));
+    else if (col === "Porteurs") filtrePorteurTexte = basculeTexte(filtrePorteurTexte, l.Porteurs || "");
+    else if (col === "Titre") filtreTitreTexte = basculeTexte(filtreTitreTexte, l.Titre || "");
+    else if (col === "Typologie_de_la_demande") bascule(filtreTypologieSelection, typologiesDeLigne(l));
+    else if (col === "Tag") bascule(filtreTagSelection, tagsDeLigne(l));
+    else if (col === "Offres_Services") bascule(filtreOsSelection, osDeLigne(l));
+    else if (col === "Parties_prenantes_concernees") filtrePartiePrenanteTexte = basculeTexte(filtrePartiePrenanteTexte, nomActeur(l.Parties_prenantes_concernees));
+    else if (col === "Ref_BRM") filtreRefBrmRenseigne = !filtreRefBrmRenseigne;
+    else fait = false;
+    if (!fait) return;
+    e.stopPropagation(); e.preventDefault();
+    fermerPopupFiltreListeColonne();
+    afficherListe();
+    mettreAJourIconesFiltreListe();
+  }, true);
+})();
 // v0.277 : clic sur « +N masqués par les filtres » = on lève tous les filtres sauf la recherche.
 function leverFiltresListeSaufRecherche() {
   filtreStatutSelection = new Set(); filtrePrioriteSelection = new Set(); filtreTypologieSelection = new Set();
@@ -2297,7 +2338,7 @@ function afficherListe() {
       "<td class='cellule-ref-emergence' title=\"" + escapeHtml(refDemande(ligne.id)) + "\">" + escapeHtml(refDemande(ligne.id)) + "</td>" +
       "<td class='cellule-priorite cellule-liste-editable' data-edit='priorite' title='Cliquer sur l\'icône pour modifier la priorité'><span class='texte-cellule-edit'>" + iconePriorite(ligne.Priorite) + "</span></td>" +
       "<td class='cellule-statut-modifiable' title='Cliquer pour changer le statut'>" + badgeStatut(ligne.Statut) + "</td>" +
-      "<td class='cellule-cloturee' style='text-align:center;'>" + (estArchivee(ligne) ? "<span title='Demande clôturée" + (ligne[COLONNE_STATUT_CLOTURE] ? " : " + escapeHtml(ligne[COLONNE_STATUT_CLOTURE]) : "") + "'>🗄</span>" : "<span style='color:#bbb;'>—</span>") + "</td>" +
+      "<td class='cellule-cloturee' style='text-align:center;'>" + (estArchivee(ligne) ? "<span class='badge-cloture' title='Demande clôturée" + (ligne[COLONNE_STATUT_CLOTURE] ? " : " + escapeHtml(ligne[COLONNE_STATUT_CLOTURE]) : "") + "'>🗄 Clos</span>" : "<span style='color:#bbb;'>—</span>") + "</td>" +
       celluleEtatHtml(ligne) +
       "<td class='cellule-derniere-modif' title='Dernière modification de la demande (fiche ou lignes RIDA)'>" + (formaterDerniereModifDemande(ligne.id) || "—") + "</td>" +
       "<td class='cellule-activite'>" + activiteRidaHtml(activiteRidaCache.get(ligne.id)) + "</td>" +
@@ -12934,7 +12975,7 @@ function etatsDeLigne(l) {
 function celluleEtatHtml(l) {
   const e = etatsDeLigne(l), titre = e.length ? e.map(x => x.icone + " " + x.libelle + (x.auto ? " (selon le statut)" : "")).join("\n") : "Aucun état";
   return "<td class='cellule-etat cellule-liste-editable' data-edit='etat' title=\"" + escapeHtml(titre + "\n(cliquer pour modifier)") + "\"><span class='texte-cellule-edit'>" +
-    (e.length ? e.map(x => "<span class='etat-icone" + (x.auto ? " etat-auto" : "") + "'>" + escapeHtml(x.icone || "•") + "</span>").join("") : "<span style='color:#bbb;'>—</span>") + "</span></td>";
+    (e.length ? e.map(x => "<span class='etat-icone" + (x.auto ? " etat-auto" : "") + "' data-etat-id=\"" + escapeHtml(x.id) + "\">" + escapeHtml(x.icone || "•") + "</span>").join("") : "<span style='color:#bbb;'>—</span>") + "</span></td>";
 }
 function etatsApercuHtml(d) {
   const e = etatsDeLigne(d); if (!e.length) return "";

@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.282 -->
+<!-- Widget Emergence — v0.283 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -25,7 +25,7 @@
       <div class="recherche-globale">
         <input type="text" id="champ-recherche-globale" placeholder="🔍 Rechercher partout (3 car. min.)" autocomplete="off" title="Cherche dans tous les champs de la demande et dans les lignes RIDA associées">
         <button type="button" id="btn-effacer-recherche-globale" title="Effacer la recherche" style="display:none;">✕</button>
-        <span id="compteur-recherche-globale" class="compteur-recherche-globale"></span>
+        <span id="compteur-recherche-globale" class="compteur-recherche-globale" title="Astuce : Ctrl / ⌘ / Alt + clic sur une cellule du tableau = filtrer sur sa valeur (même geste = lever ce filtre)"></span>
         <span id="compteur-masques-recherche-globale" class="compteur-masques-recherche-globale" style="display:none;"></span>
       </div>
       <button id="btn-creer-demande" type="button" class="btn-creer-demande">+ Nouvelle demande</button>
@@ -1502,6 +1502,7 @@
   /* --- Bouton config colonnes (roue dentée) --- */
   .btn-config-colonnes { font-size: calc(14px * var(--echelle-texte)); padding: 5px 9px; line-height: 1; }
   #popup-config-colonnes { padding: 8px 10px; min-width: 200px; }
+  .badge-cloture { display:inline-block; background:#475569; color:#fff; font-weight:700; font-size:12px; padding:2px 8px; border-radius:10px; white-space:nowrap; }
   .ligne-config-colonne { display:flex; align-items:center; gap:6px; }
   .nom-config-colonne { flex:1; }
   .btn-ordre-colonne { cursor:pointer; color:#3b5bdb; font-size:11px; padding:0 3px; user-select:none; }
