@@ -1,6 +1,6 @@
-// Widget Emergence — v0.284
+// Widget Emergence — v0.285
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.284";
+const VERSION_WIDGET = "0.285";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -10649,22 +10649,17 @@ function gestionnaireListeAfficher(def) {
     "<div class='gl-actions'>" +
       "<label class='gl-tout'><input type='checkbox' class='gl-tout-cb'" + (visibles.length && visibles.every(x => etat.selection.has(x.v)) ? " checked" : "") + "> Tout (visibles)</label>" +
       "<span class='gl-nbsel'>" + nbSel + " sélectionné" + (nbSel > 1 ? "s" : "") + "</span>" +
-      "<button type='button' class='gl-renommer btn-secondaire'" + (ok && nbSel ? "" : " disabled") + " title='Renommer la sélection ; avec plusieurs valeurs : les fusionner en une seule'>✎ " + (nbSel > 1 ? "Fusionner en…" : "Renommer…") + "</button>" +
       "<button type='button' class='gl-suppr btn-secondaire'" + (ok && nbSel ? "" : " disabled") + ">🗑 Supprimer</button>" +
       "<button type='button' class='gl-definir btn-secondaire'" + (ok && nbSelOrphelins ? "" : " disabled") + " title='Ajoute à la liste proposée les valeurs utilisées mais non définies'>＋ Ajouter à la liste</button>" +
       "<button type='button' class='gl-inutilises btn-secondaire' title='Sélectionne les valeurs utilisées par aucune demande'>Sélectionner les inutilisées</button>" +
     "</div>" +
-    (etat.edition && nbSel
-      ? "<div class='gl-edition'><span>" + (nbSel > 1 ? "Fusionner " + nbSel + " valeurs en :" : "Renommer en :") + "</span>" +
-        "<input type='text' class='gl-edition-nom' list='gl-datalist-" + def.cle + "' value=\"" + escapeHtml(nbSel === 1 ? [...etat.selection][0] : "") + "\">" +
-        "<datalist id='gl-datalist-" + def.cle + "'>" + valeurs.map(x => "<option value=\"" + escapeHtml(x.v) + "\">").join("") + "</datalist>" +
-        "<button type='button' class='gl-edition-ok btn-secondaire'>Appliquer</button><button type='button' class='gl-edition-annuler btn-secondaire'>Annuler</button></div>"
-      : "") +
+    "<datalist id='gl-datalist-" + def.cle + "'>" + valeurs.map(x => "<option value=\"" + escapeHtml(x.v) + "\">").join("") + "</datalist>" +
     "<div class='gl-liste param-liste-scroll'>" +
     (visibles.length ? visibles.map(x => {
       const iDef = [...definies].indexOf(x.v);
       return "<div class='gl-ligne" + (etat.selection.has(x.v) ? " gl-selectionnee" : "") + "' data-v=\"" + escapeHtml(x.v) + "\">" +
-        "<label class='gl-nom'><input type='checkbox' class='gl-cb'" + (etat.selection.has(x.v) ? " checked" : "") + "> " + escapeHtml(x.v) + "</label>" +
+        "<input type='checkbox' class='gl-cb' title='Sélectionner (suppression en lot)'" + (etat.selection.has(x.v) ? " checked" : "") + ">" +
+        "<span class='gl-nom gl-nom-texte' title='Cliquer pour renommer (un nom déjà existant fusionne les deux valeurs)'>" + escapeHtml(x.v) + "</span>" +
         (x.defini ? "" : "<span class='gl-badge' title='Utilisé par des demandes mais absent de la liste proposée'>non défini</span>") +
         "<span class='gl-nb" + (x.nb ? "" : " gl-nb-zero") + "'>" + x.nb + " demande" + (x.nb > 1 ? "s" : "") + "</span>" +
         (ordreModifiable && x.defini ? "<button type='button' class='gl-haut' title='Monter'" + (iDef === 0 ? " disabled" : "") + ">↑</button><button type='button' class='gl-bas' title='Descendre'" + (iDef === definies.size - 1 ? " disabled" : "") + ">↓</button>" : "") +
@@ -10749,16 +10744,32 @@ function brancherGestionnaireListe(def) {
   zone.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     if (e.target.classList.contains("gl-nouveau-nom")) { e.preventDefault(); gestionnaireListeAction(def, "ajouter", e.target.value); }
-    else if (e.target.classList.contains("gl-edition-nom")) { e.preventDefault(); gestionnaireListeAction(def, "renommer", e.target.value); }
+  });
+  // v0.285 : renommage en cliquant sur le nom (plus de renommage « sur sélection »). Entrée / perte de focus = valider, Échap = annuler.
+  zone.addEventListener("click", (e) => {
+    const nom = e.target.closest(".gl-nom-texte");
+    if (!nom || nom.querySelector("input")) return;
+    const ligneEl = nom.closest(".gl-ligne"), ancien = ligneEl.getAttribute("data-v");
+    const inp = document.createElement("input");
+    inp.type = "text"; inp.className = "gl-nom-edit"; inp.value = ancien; inp.style.cssText = "width:100%;box-sizing:border-box;";
+    inp.setAttribute("list", "gl-datalist-" + def.cle);
+    nom.textContent = ""; nom.appendChild(inp); inp.focus(); inp.select();
+    let fini = false;
+    const terminer = (valider) => {
+      if (fini) return; fini = true;
+      const nouveau = inp.value.trim();
+      if (!valider || !nouveau || nouveau === ancien) { gestionnaireListeAfficher(def); return; }
+      etat().selection = new Set([ancien]);
+      gestionnaireListeAction(def, "renommer", nouveau);
+    };
+    inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); terminer(true); } else if (ev.key === "Escape") { ev.preventDefault(); terminer(false); } });
+    inp.addEventListener("blur", () => terminer(true));
   });
   zone.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     const st = etat(), c = b.classList;
     if (c.contains("gl-nouveau")) gestionnaireListeAction(def, "ajouter", zone.querySelector(".gl-nouveau-nom").value);
     else if (c.contains("gl-suppr")) gestionnaireListeAction(def, "supprimer");
-    else if (c.contains("gl-renommer")) { st.edition = true; gestionnaireListeAfficher(def); const i = zone.querySelector(".gl-edition-nom"); if (i) { i.focus(); i.select(); } }
-    else if (c.contains("gl-edition-annuler")) { st.edition = false; gestionnaireListeAfficher(def); }
-    else if (c.contains("gl-edition-ok")) gestionnaireListeAction(def, "renommer", zone.querySelector(".gl-edition-nom").value);
     else if (c.contains("gl-definir")) gestionnaireListeAction(def, "definir");
     else if (c.contains("gl-inutilises")) { valeursConnuesListe(def).filter(v => !nbFichesListe(def, v)).forEach(v => st.selection.add(v)); gestionnaireListeAfficher(def); }
     else if (c.contains("gl-haut") || c.contains("gl-bas")) gestionnaireListeAction(def, "deplacer", { valeur: b.closest(".gl-ligne").getAttribute("data-v"), sens: c.contains("gl-haut") ? -1 : 1 });
@@ -11130,13 +11141,15 @@ document.addEventListener("click", async (e) => {
   else if (t.id === "param-dl-annuler") { if (analyseDouleurs) analyseDouleurs.annule = true; }
   else if (t.id === "param-dl-appliquer") appliquerAnalyseDouleurs();
   else if (t.id === "param-dl-ecarter") { analyseDouleurs = null; msgDouleurs(""); rendreRevueDouleurs(); }
-  else if (t.id === "param-dl-prompt-enreg") {
-    const v = document.getElementById("param-dl-prompt").value.trim();
-    try { await ecrireParametreJson(PARAM_PROMPT_DOULEURS, v || PROMPT_DOULEURS_DEFAUT, "Prompt de l'analyse IA des points de douleurs"); msgDouleurs("Prompt enregistré (partagé)."); }
-    catch (err) { msgDouleurs("Erreur : " + err.message, true); }
-  }
-  else if (t.id === "param-dl-prompt-defaut") { document.getElementById("param-dl-prompt").value = PROMPT_DOULEURS_DEFAUT; msgDouleurs("Prompt d'origine rétabli (non enregistré)."); }
+  else if (t.id === "param-dl-prompt-defaut") { document.getElementById("param-dl-prompt").value = PROMPT_DOULEURS_DEFAUT; await enregistrerPromptDouleurs("Prompt d'origine rétabli et enregistré."); }
 });
+// v0.285 : le prompt est enregistré automatiquement dès qu'il est modifié (perte de focus), plus de bouton Enregistrer.
+async function enregistrerPromptDouleurs(message) {
+  const v = document.getElementById("param-dl-prompt").value.trim();
+  try { await ecrireParametreJson(PARAM_PROMPT_DOULEURS, v || PROMPT_DOULEURS_DEFAUT, "Prompt de l'analyse IA des points de douleurs"); msgDouleurs(message || "Prompt enregistré (partagé)."); }
+  catch (err) { msgDouleurs("Erreur : " + err.message, true); }
+}
+document.addEventListener("change", (e) => { if (e.target && e.target.id === "param-dl-prompt") enregistrerPromptDouleurs(); });
 document.addEventListener("change", (e) => {
   const t = e.target, a = analyseDouleurs;
   if (!a || !t || !t.classList) return;

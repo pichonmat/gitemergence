@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.284 -->
+<!-- Widget Emergence — v0.285 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -513,9 +513,8 @@
     <div style="font-size:0.85em;color:#777;margin-bottom:6px;">Le modèle (configuré dans l'onglet « Assistant IA ») lit les demandes et propose des points de douleurs. Rien n'est écrit avant votre validation. Le texte des demandes est envoyé au service IA configuré.</div>
     <div style="font-weight:600;margin:6px 0 2px;">Prompt (paramètre partagé, clé « prompt_points_douleurs »)</div>
     <textarea id="param-dl-prompt" rows="9" style="width:100%;box-sizing:border-box;"></textarea>
-    <div style="font-size:0.8em;color:#777;">La liste des points existants et le format de réponse JSON sont ajoutés automatiquement après ce prompt.</div>
-    <div style="margin:4px 0;"><button type="button" id="param-dl-prompt-enreg" class="btn-secondaire">💾 Enregistrer le prompt</button>
-      <button type="button" id="param-dl-prompt-defaut" class="btn-secondaire">Rétablir le prompt d'origine</button></div>
+    <div style="font-size:0.8em;color:#777;">La liste des points existants et le format de réponse JSON sont ajoutés automatiquement après ce prompt. Le prompt est enregistré automatiquement dès que vous le modifiez.</div>
+    <div style="margin:4px 0;"><button type="button" id="param-dl-prompt-defaut" class="btn-secondaire">Rétablir le prompt d'origine</button></div>
     <div style="margin:10px 0 4px;"><label>Périmètre : <select id="param-dl-portee">
       <option value="sans">Demandes non fermées sans point de douleur</option>
       <option value="ouvertes">Toutes les demandes non fermées</option>
@@ -1832,6 +1831,7 @@
   .gl-ligne { display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-bottom: 1px solid #f1f1f1; }
   .gl-ligne:hover { background: #f8fafc; }
   .gl-ligne.gl-selectionnee { background: #e8f0fe; }
+  .gl-ligne .gl-nom-texte:hover { text-decoration:underline dotted; }
   .gl-ligne .gl-nom { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
   .gl-ligne .gl-nb { color: #374151; font-size: 0.85em; white-space: nowrap; min-width: 84px; text-align: right; }
   .gl-ligne .gl-nb-zero { color: #b91c1c; }
