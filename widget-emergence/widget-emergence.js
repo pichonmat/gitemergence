@@ -1,6 +1,6 @@
-// Widget Emergence — v1.13
-// Numéro de release : <majeure>.<build> (1.13 = release majeure 1, build 13).
-const VERSION_WIDGET = "1.13";
+// Widget Emergence — v1.14
+// Numéro de release : <majeure>.<build> (1.14 = release majeure 1, build 14).
+const VERSION_WIDGET = "1.14";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -9458,13 +9458,13 @@ const PARAM_FLAGS_RIDA = "flags_rida";
 const FLAGS_RIDA_DEFAUT = [
   { emoji: "🎧", label: "Réunion téléphonique" }, { emoji: "🏢", label: "Réunion en présentiel" },
   { emoji: "🚀", label: "Hackathon" }, { emoji: "📞", label: "Appel téléphonique" },
-  { emoji: "🛠️", label: "Atelier" }, { emoji: "🧭", label: "Immersion métier" }
+  { emoji: "🛠️", label: "Atelier" }, { emoji: "🧭", label: "Immersion métier" }, { emoji: "⚠️", label: "Important" }
 ];
 function flagsRida() {
   const l = lireParametreJson(PARAM_FLAGS_RIDA, null);
   if (!Array.isArray(l)) return FLAGS_RIDA_DEFAUT.map(f => ({ ...f }));
   const liste = l.filter(f => f && String(f.emoji || "").trim()).map(f => ({ emoji: String(f.emoji).trim(), label: String(f.label || "").trim() }));
-  // Atelier et Immersion métier sont toujours proposés, même si la liste enregistrée est antérieure à leur ajout.
+  // Atelier, Immersion métier et Important sont toujours proposés, même si la liste enregistrée est antérieure à leur ajout.
   FLAGS_RIDA_DEFAUT.slice(4).forEach(d => { if (!liste.some(f => f.emoji.startsWith(d.emoji.slice(0, 2)) || f.label.toLowerCase() === d.label.toLowerCase())) liste.push({ ...d }); });
   return liste;
 }
