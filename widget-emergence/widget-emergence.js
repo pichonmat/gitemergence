@@ -1,6 +1,6 @@
-// Widget Emergence — v1.18
-// Numéro de release : <majeure>.<build> (1.18 = release majeure 1, build 18).
-const VERSION_WIDGET = "1.18";
+// Widget Emergence — v1.19
+// Numéro de release : <majeure>.<build> (1.19 = release majeure 1, build 19).
+const VERSION_WIDGET = "1.19";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -7046,7 +7046,7 @@ function compilCarteHtml(l, d, x) {
   // Rapport d'activité : titre + actions faites sur la période, rien d'autre (le détail est dans la fiche).
   return "<div class='cp-carte ouvert' data-id='" + l.id + "'><div class='cp-tete'>" +
     "<span class='cp-ref'>" + escapeHtml(String(refBrm(l))) + "</span><span class='cp-emg'>" + escapeHtml(refDemande(l.id)) + "</span>" +
-    "<b class='cp-titre'><a style='color:inherit;text-decoration:none;' href='#' data-cp='fiche' title='Ouvrir la fiche'>" + escapeHtml(l.Titre || "Sans titre") + "</a></b>" + badgeStatut(l.Statut) + "</div>" +
+    "<b class='cp-titre'><a style='color:inherit;text-decoration:none;' href='#' data-cp='fiche' title=\"" + escapeHtml(String(l.Objet_de_la_demande || "").trim() || "Ouvrir la fiche") + "\">" + escapeHtml(l.Titre || "Sans titre") + "</a></b>" + badgeStatut(l.Statut) + "</div>" +
     "<div class='cp-corps'>" +
     (x.nouvelles.length ? "<div class='cp-bloc'><div class='cp-bloc-titre'>✅ Actions faites</div>" + x.nouvelles.map(compilLigneRidaHtml).join("") + "</div>" : "") +
     (x.avenir.length ? "<div class='cp-bloc'><div class='cp-bloc-titre'>📅 Actions de la semaine à venir</div>" + x.avenir.map(r => compilLigneAvenirHtml(r, d)).join("") + "</div>" : "") +
