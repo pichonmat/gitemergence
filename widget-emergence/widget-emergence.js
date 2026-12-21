@@ -1,6 +1,6 @@
-// Widget Emergence — v1.7
-// Numéro de release : <majeure>.<build> (1.7 = release majeure 1, build 7).
-const VERSION_WIDGET = "1.7";
+// Widget Emergence — v1.8
+// Numéro de release : <majeure>.<build> (1.8 = release majeure 1, build 8).
+const VERSION_WIDGET = "1.8";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -845,8 +845,8 @@ const LIBELLES_COLONNES = {
   "Date_de_soumission": "Date d'entrée",
   "Date_Proposition": "Proposition",
   "Date_Go_NoGo_SDID": "GO/NOGO",
-  "Delai_SD": "Délai SD",
-  "Delai_MAD": "Délai MAD",
+  "Delai_SD": "Délai réponse",
+  "Delai_MAD": "Délai réal.",
   "Date_1er_atelier": "1er atelier",
   "Date_MVP_previsionnelle": "MVP prévisionnel",
   "Date_MVP_realisee": "MVP réalisé",
@@ -3969,8 +3969,8 @@ function hgExporterCsv() {
 // Délai en jours ouvrés entre deux dates d'une demande ; début renseigné sans fin = calcul jusqu'à aujourd'hui (enCours).
 // Limite en mois : dépassée (depasse) si la fin est postérieure au début + N mois. Utilisé par le schéma BRM et la liste.
 const DELAIS_BRM = {
-  Delai_SD: { debut: "Date_de_soumission", fin: "Date_Proposition", mois: 2, libelle: "Délai SD", titre: "Délai Date d'entrée → Proposition (réponse de la SD), limite 2 mois" },
-  Delai_MAD: { debut: "Date_Go_NoGo_SDID", fin: "Date_MVP_realisee", mois: 6, libelle: "Délai MAD", titre: "Délai GO/NOGO → MVP réalisé (mise à disposition), limite 6 mois" }
+  Delai_SD: { debut: "Date_de_soumission", fin: "Date_Proposition", mois: 2, libelle: "Délai réponse", titre: "Délai Date d'entrée → Proposition (réponse de la SD), limite 2 mois" },
+  Delai_MAD: { debut: "Date_Go_NoGo_SDID", fin: "Date_MVP_realisee", mois: 6, libelle: "Délai réal.", titre: "Délai GO/NOGO → MVP réalisé (mise à disposition), limite 6 mois" }
 };
 function delaiBrmDemande(ligne, c1, c2, mois) {
   const a = Number(ligne[c1]) || 0; let b = Number(ligne[c2]) || 0, enCours = false;
@@ -3984,7 +3984,7 @@ function delaiListe(ligne, col) { const d = DELAIS_BRM[col]; return delaiBrmDema
 function celluleDelaiHtml(ligne, col) {
   const r = delaiListe(ligne, col), d = DELAIS_BRM[col];
   if (r.n === null) return "<td class='cellule-delai' style='text-align:center;color:#bbb;' title=\"" + escapeHtml(d.titre + (r.incoherent ? " : dates incohérentes" : " : date de début non renseignée")) + "\">" + (r.incoherent ? "⚠" : "—") + "</td>";
-  return "<td class='cellule-delai " + (r.depasse ? "delai-ko" : "delai-ok") + (r.enCours ? " delai-cours" : "") + "' style='text-align:center;' title=\"" + escapeHtml(d.titre + " : " + r.n + " jours ouvrés" + (r.enCours ? " (en cours, calculé jusqu'à aujourd'hui)" : "") + (r.depasse ? " — limite dépassée" : "")) + "\">" + r.n + " j" + (r.enCours ? " ⏳" : "") + "</td>";
+  return "<td class='cellule-delai " + (r.depasse ? "delai-ko" : "delai-ok") + (r.enCours ? " delai-cours" : "") + "' style='text-align:center;' title=\"" + escapeHtml(d.titre + " : " + r.n + " jours ouvrés" + (r.enCours ? " (en cours, calculé jusqu'à aujourd'hui)" : "") + (r.depasse ? " — limite dépassée" : "")) + "\">" + r.n + " j" + (r.enCours ? "…" : "") + "</td>";
 }
 
 // ----- Onglet « BRM » de la fiche : délais + schéma du processus (v1.5) -----
@@ -4018,7 +4018,7 @@ function schemaBrmHtml(ligne) {
   const d2 = delai("Date_de_soumission", "Date_Proposition", 2, "Transmission à la SD (date d'entrée)", "Réponse de la SD (Proposition)");
   const d6 = delai("Date_Go_NoGo_SDID", "Date_MVP_realisee", 6, "Go client (GO/NOGO)", "Mise à disposition (MVP réalisé)");
   const gros = (x, y, d, ancre) => "<text x='" + x + "' y='" + y + "' text-anchor='" + ancre + "' font-size='26' font-weight='700' fill='" + d.fill + "'>" + escapeHtml(d.txt) + "</text>";
-  const encours = (x, y, d) => d.enCours ? "<text x='" + x + "' y='" + y + "' text-anchor='end' font-size='14' font-weight='700' font-style='italic' fill='" + d.fill + "'>⏳ en cours</text>" : "";
+  const encours = (x, y, d) => d.enCours ? "<text x='" + x + "' y='" + y + "' text-anchor='end' font-size='14' font-weight='700' font-style='italic' fill='" + d.fill + "'>en cours…</text>" : "";
   g += "<g><title>" + escapeHtml(d2.tip) + "</title><line x1='192' y1='142' x2='408' y2='142' stroke='" + ROSE + "' stroke-width='3' marker-end='url(#sb-pointe)'/>" + texte(192, 164, "≤ 2 mois", { fill: ROSE, taille: 16, ancre: "start" }) + gros(412, 192, d2, "end") + encours(412, 164, d2) + "</g>";
   g += "<g><title>" + escapeHtml(d6.tip) + "</title><line x1='468' y1='104' x2='761' y2='104' stroke='" + ROSE + "' stroke-width='3' marker-end='url(#sb-pointe)'/>" + texte(596, 66, "≤ 6 mois", { fill: ROSE, taille: 16, ancre: "start" }) + gros(761, 92, d6, "end") + encours(761, 66, d6) + "</g>";
   g += "<line x1='765' y1='104' x2='765' y2='128' stroke='" + ROSE + "' stroke-width='2' stroke-dasharray='3 3'/>";
