@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v1.19 -->
+<!-- Widget Emergence — v1.20 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -20,6 +20,10 @@
       <datalist id="datalist-filtre-pp"></datalist>
       <button type="button" id="btn-mes-demandes" title="Ne montrer que les demandes dont je suis porteur (re-cliquer pour enlever)">👤 Mes demandes</button>
       <button id="btn-reset-filtres" title="Réinitialiser les filtres">✕ Réinitialiser</button>
+      <select id="select-vues" title="Vues enregistrées (filtres + colonnes) : choisir pour basculer"><option value="">📑 Vues…</option></select>
+      <button type="button" id="btn-vue-enregistrer" title="Enregistrer les filtres et colonnes actuels comme vue (même nom = remplace)">💾</button>
+      <button type="button" id="btn-vue-supprimer" title="Supprimer la vue sélectionnée" disabled>🗑</button>
+      <span id="vue-nom-zone" style="display:none;"><input type="text" id="vue-nom" maxlength="40" placeholder="Nom de la vue" style="width:140px;"><button type="button" id="vue-nom-ok">OK</button><button type="button" id="vue-nom-annuler" title="Annuler">✕</button></span>
       <div class="filtre-multi-conteneur">
         <button type="button" id="btn-config-colonnes" class="btn-filtre-multi btn-config-colonnes" title="Afficher/masquer des colonnes">⚙</button>
         <div class="popup-filtre-multi" id="popup-config-colonnes" style="display:none;"></div>
@@ -266,6 +270,8 @@
       <div class="carto-barre compil-barre">
         <button type="button" id="compil-prec" title="Compil précédente">◀</button><button type="button" id="compil-aujourdhui" title="Compil du mercredi en cours / à venir">Cette compil</button><button type="button" id="compil-suiv" title="Compil suivante">▶</button>
         <b id="compil-libelle"></b>
+        <select id="compil-f-statut" title="Filtrer par statut"></select><select id="compil-f-organisation" title="Filtrer par organisation"></select><select id="compil-f-demandeur" title="Filtrer par demandeur"></select><select id="compil-f-porteur" title="Filtrer par porteur"></select>
+        <button type="button" id="compil-reinit" title="Effacer tous les filtres">✕ Réinitialiser</button>
         <input type="search" id="compil-recherche" placeholder="🔍 Filtrer (titre, Ref BRM, porteur…)" style="min-width:220px;">
         <button type="button" class="btn-brm-actualiser" title="Relire les données (RIDA et demandes) et rafraîchir">🔄 Actualiser</button><button type="button" id="compil-copier" title="Copie les actions faites (texte) pour le compte rendu">📋 Copier les nouvelles</button><span id="compil-msg" class="msg-export-activite"></span>
         <span id="compil-info" class="kanban-filtre-info"></span>
@@ -2111,6 +2117,7 @@
   .cp-retard .cp-date, .cp-retard .cp-desc { color:#b91c1c; } .cp-vide { color:#888; font-style:italic; }
   .cp-form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:10px 0 6px; padding:8px; background:#f6faf9; border:1px dashed #9ccfc9; border-radius:6px; }
   .cp-saisie { flex:1 1 280px; } .cp-porteur { width:170px; } .cp-msg.erreur { color:#b91c1c; } .cp-actions { display:flex; gap:8px; margin-top:6px; }
+  #brm-vue-compil select.filtre-actif { background:#dbeafe; border-color:#1f6feb; }
 </style>
 
 <div class="modale-fond" id="modale-ppt-fond" style="display:none;">

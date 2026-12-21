@@ -1,6 +1,6 @@
-// Widget Emergence — v1.19
-// Numéro de release : <majeure>.<build> (1.19 = release majeure 1, build 19).
-const VERSION_WIDGET = "1.19";
+// Widget Emergence — v1.20
+// Numéro de release : <majeure>.<build> (1.20 = release majeure 1, build 20).
+const VERSION_WIDGET = "1.20";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -362,6 +362,7 @@ function initialiserPorteurParDefaut() {
         }
         porteurParDefautRida = nom;
         afficherEmailUtilisateur(nom);
+        try { vuesRafraichirListe(); } catch (e) { /* non bloquant */ }
       } catch (e) {
         console.error("E-mail de l'utilisateur indisponible : Porteur RIDA laissé vide.", e);
         porteurParDefautRida = "";
@@ -430,8 +431,24 @@ async function reparerColonneOptionnelle(nomColonne) {
 
 // Écritures exécutées l'une après l'autre : le journal du jour se lit dans la table RIDA rechargée
 // après l'écriture précédente (sinon deux enregistrements rapprochés créeraient deux lignes).
+// Limites de saisie (v1.20, valables pour les écritures à venir ; l'existant n'est pas modifié) :
+// titre sur une seule ligne de 80 caractères maximum, objet de la demande 600 caractères maximum.
+const LIMITE_TITRE = 80, LIMITE_OBJET = 600;
+function verifierLimitesTexte(actions) {
+  (actions || []).forEach(a => {
+    if (!Array.isArray(a) || a[1] !== TABLE_PRINCIPALE || (a[0] !== "UpdateRecord" && a[0] !== "AddRecord")) return;
+    const champs = a[3] || {};
+    const t = champs.Titre, o = champs.Objet_de_la_demande;
+    if (typeof t === "string") {
+      if (/[\r\n]/.test(t)) throw new Error("Le titre doit tenir sur une seule ligne (retours à la ligne interdits) : « " + t.slice(0, 40).replace(/[\r\n]+/g, " ") + "… »");
+      if (t.length > LIMITE_TITRE) throw new Error("Titre trop long : " + t.length + " caractères pour " + LIMITE_TITRE + " maximum (« " + t.slice(0, 40) + "… »). Raccourcissez-le.");
+    }
+    if (typeof o === "string" && o.length > LIMITE_OBJET) throw new Error("Objet de la demande trop long : " + o.length + " caractères pour " + LIMITE_OBJET + " maximum. Raccourcissez-le (le détail va dans « Détail de la demande »).");
+  });
+}
 let fileEcritures = Promise.resolve();
 function appliquerActions(actions) {
+  try { verifierLimitesTexte(actions); } catch (e) { return Promise.reject(e); }
   const p = fileEcritures.then(() => appliquerActionsSerie(actions));
   fileEcritures = p.catch(() => {});
   return p;
@@ -1410,6 +1427,7 @@ function initChampMarkdown(conteneur, idPrefix, champGrist, valeurInitiale, lign
   const boiteDiv = conteneur.querySelector("#" + idPrefix + "-boite");
   const editionDiv = conteneur.querySelector("#" + idPrefix + "-edition");
   const textarea = conteneur.querySelector("#" + idPrefix + "-textarea");
+  if (textarea && champGrist === "Objet_de_la_demande") textarea.maxLength = LIMITE_OBJET;
   const msgEl = conteneur.querySelector("#" + idPrefix + "-msg");
 
   function passerEnEdition() {
@@ -2258,6 +2276,86 @@ document.getElementById("btn-reset-filtres").addEventListener("click", () => {
   afficherListe();
   mettreAJourIconesFiltreListe();
 });
+
+// ===================== Vues enregistrées de la liste des demandes (v1.20) =====================
+// Une vue = filtres + colonnes (ordre et colonnes masquées). Enregistrées PAR UTILISATEUR (clé = e-mail) dans Emergence_Parametres
+// (donc retrouvées d'un poste à l'autre) ; repli sur le stockage du navigateur si la table des paramètres est indisponible.
+const VUES_PREFIXE = "vues_demandes:";
+function vuesCle() { return VUES_PREFIXE + (String(emailUtilisateurConnecte || "").trim().toLowerCase() || "anonyme"); }
+function vuesLire() {
+  const l = parametresDisponibles ? lireParametreJson(vuesCle(), null) : null;
+  if (Array.isArray(l)) return l;
+  try { const b = JSON.parse(window.localStorage.getItem("emergence_" + vuesCle()) || "[]"); return Array.isArray(b) ? b : []; } catch (e) { return []; }
+}
+async function vuesEcrire(liste) {
+  if (parametresDisponibles) {
+    try { await ecrireParametreJson(vuesCle(), liste, "Vues enregistrées de la liste des demandes (" + (emailUtilisateurConnecte || "anonyme") + ")"); return; }
+    catch (e) { console.error("Vues : écriture dans les paramètres impossible, repli navigateur :", e); }
+  }
+  try { window.localStorage.setItem("emergence_" + vuesCle(), JSON.stringify(liste)); } catch (e) { /* non mémorisé */ }
+}
+function vuesCapturer() {
+  const S = (x) => Array.from(x);
+  return {
+    f: { statut: S(filtreStatutSelection), priorite: S(filtrePrioriteSelection), typologie: S(filtreTypologieSelection), etat: S(filtreEtatSelection), os: S(filtreOsSelection), tag: S(filtreTagSelection),
+      organisation: S(filtreOrganisationSelection), sponsor: filtreSponsorTexte, porteur: filtrePorteurTexte, pp: filtrePartiePrenanteTexte, titre: filtreTitreTexte, refBrm: filtreRefBrmRenseigne,
+      modifDu: filtreModifDu, modifAu: filtreModifAu, archivees: filtreArchivees, recherche: rechercheGlobaleTexte },
+    c: { ordre: ORDRE_COLONNES.slice(), masquees: ORDRE_COLONNES.filter(c => !colonnesVisibles.has(c)) }
+  };
+}
+function vuesAppliquer(v) {
+  if (!v || !v.f || !v.c) return;
+  const f = v.f, A = (x) => new Set(Array.isArray(x) ? x : []);
+  filtreStatutSelection = A(f.statut); filtrePrioriteSelection = A(f.priorite); filtreTypologieSelection = A(f.typologie); filtreEtatSelection = A(f.etat);
+  filtreOsSelection = A(f.os); filtreTagSelection = A(f.tag); filtreOrganisationSelection = A(f.organisation);
+  filtreSponsorTexte = f.sponsor || ""; filtrePorteurTexte = f.porteur || ""; filtrePartiePrenanteTexte = f.pp || ""; filtreTitreTexte = f.titre || "";
+  filtreRefBrmRenseigne = !!f.refBrm; filtreModifDu = f.modifDu == null ? null : f.modifDu; filtreModifAu = f.modifAu == null ? null : f.modifAu;
+  filtreArchivees = ["masquees", "incluses", "seules"].includes(f.archivees) ? f.archivees : "masquees";
+  // colonnes : ordre enregistré (les colonnes apparues depuis sont ajoutées à la fin) et colonnes masquées
+  const ordre = (v.c.ordre || []).filter(c => ORDRE_COLONNES_DEFAUT.includes(c));
+  ORDRE_COLONNES_DEFAUT.forEach(c => { if (!ordre.includes(c)) ordre.push(c); });
+  ORDRE_COLONNES.splice(0, ORDRE_COLONNES.length, ...ordre);
+  const masq = new Set(v.c.masquees || []);
+  colonnesVisibles = new Set(ORDRE_COLONNES.filter(c => !masq.has(c)));
+  sauvegarderOrdreColonnes(); sauvegarderColonnesMasqueesDansStockage();
+  rechercheGlobaleTexte = f.recherche || "";
+  const champ = document.getElementById("champ-recherche-globale");
+  if (champ) { champ.value = rechercheGlobaleTexte; champ.dispatchEvent(new Event("input")); }
+  fermerPopupFiltreListeColonne();
+  reordonnerColonnesListe(); appliquerLargeursColonnes(); appliquerVisibiliteColonnes(); construirePopupConfigColonnes();
+  afficherListe(); mettreAJourIconesFiltreListe();
+}
+function vuesRafraichirListe(selection) {
+  const sel = document.getElementById("select-vues"); if (!sel) return;
+  const liste = vuesLire(), courant = selection !== undefined ? selection : sel.value;
+  sel.innerHTML = "<option value=''>📑 Vues" + (liste.length ? " (" + liste.length + ")" : "") + "…</option>" + liste.map(v => "<option value=\"" + escapeHtml(v.nom) + "\">" + escapeHtml(v.nom) + "</option>").join("");
+  sel.value = liste.some(v => v.nom === courant) ? courant : "";
+  const sup = document.getElementById("btn-vue-supprimer"); if (sup) sup.disabled = !sel.value;
+}
+(function initVuesDemandes() {
+  const $ = (id) => document.getElementById(id);
+  if (!$("select-vues")) return;
+  const zone = $("vue-nom-zone"), champ = $("vue-nom");
+  $("select-vues").addEventListener("change", (e) => {
+    const v = vuesLire().find(x => x.nom === e.target.value);
+    $("btn-vue-supprimer").disabled = !v;
+    if (v) vuesAppliquer(v);
+  });
+  $("btn-vue-enregistrer").addEventListener("click", () => { zone.style.display = ""; champ.value = $("select-vues").value || ""; champ.focus(); champ.select(); });
+  $("vue-nom-annuler").addEventListener("click", () => { zone.style.display = "none"; });
+  const valider = async () => {
+    const nom = champ.value.trim().slice(0, 40); if (!nom) { champ.focus(); return; }
+    const liste = vuesLire().filter(v => v.nom !== nom); liste.push(Object.assign({ nom }, vuesCapturer()));
+    liste.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+    await vuesEcrire(liste); zone.style.display = "none"; vuesRafraichirListe(nom);
+  };
+  $("vue-nom-ok").addEventListener("click", valider);
+  champ.addEventListener("keydown", (e) => { if (e.key === "Enter") valider(); else if (e.key === "Escape") zone.style.display = "none"; });
+  $("btn-vue-supprimer").addEventListener("click", async () => {
+    const nom = $("select-vues").value; if (!nom) return;
+    await vuesEcrire(vuesLire().filter(v => v.nom !== nom)); vuesRafraichirListe("");
+  });
+})();
 
 // Champ de recherche globale : déclenché à partir de 3 caractères (légère temporisation pour ne pas
 // recalculer à chaque frappe), Échap ou ✕ pour effacer.
@@ -3674,6 +3772,7 @@ document.addEventListener("click", (e) => {
     input.addEventListener("blur", valider);
   }
   input.className = "ap-input";
+  if (champ === "Titre") input.maxLength = LIMITE_TITRE; else if (champ === "Objet_de_la_demande") input.maxLength = LIMITE_OBJET;
   el.classList.add("ap-en-edition");
   el.innerHTML = ""; el.appendChild(input);
   input.addEventListener("click", (ev) => ev.stopPropagation());
@@ -4145,7 +4244,7 @@ function afficherFicheComplete(ligne) {
           <div class="titre-et-ref-brm">
             <button type="button" class="btn-retour-liste" id="btn-retour-liste" title="Retour à la liste">←</button>
             <span class="ref-emergence-bandeau" id="ref-emergence-bandeau" title="Référence de la demande — cliquer pour copier le lien direct vers cette fiche">${escapeHtml(refDemande(ligne.id))} 🔗</span>
-            <input type="text" id="titre-input" value="${escapeHtml(ligne.Titre || "")}" placeholder="Titre de la demande">
+            <input type="text" id="titre-input" maxlength="80" value="${escapeHtml(ligne.Titre || "")}" placeholder="Titre de la demande (80 caractères max.)">
             <span class="fiche-exports">${boutonsExportHtml(ligne.id, "btn-ppt-ligne")}</span>
             ${cleRefBrm(ligne) ? `<input type="text" id="ref-brm-input" class="ref-brm-bandeau" title="Référence BRM" placeholder="Ref BRM" value="${escapeHtml(refBrm(ligne))}">` : ""}
           </div>
@@ -6995,7 +7094,8 @@ function initialiserColonnesBrm() {
 // (lignes RIDA faites ou ajoutées, modifications de la fiche lues dans Emergence_Historique), ce qui reste à faire (actions ouvertes,
 // en retard), les jalons et délais, de quoi répondre aux questions, et un formulaire pour indiquer une nouvelle en séance.
 let compilDecalage = 0, compilHistorique = [];
-const compilFiltres = { texte: "", nouveautes: false, archivees: false };
+const compilFiltres = { texte: "", nouveautes: false, archivees: false, statut: "", porteur: "", demandeur: "", organisation: "" };
+const compilListeNoms = (txt) => String(txt || "").split(/[;,\n]+/).map(x => x.trim()).filter(Boolean);
 const compilOuvertes = new Set();
 function compilDates() {
   const ajd = brmAujourdhui(), dow = new Date(ajd * 1000).getUTCDay();
@@ -7031,7 +7131,24 @@ function compilLignesFiltrees() {
   const mots = normaliserTexteRecherche(compilFiltres.texte).split(/\s+/).filter(Boolean);
   let liste = lignesEmergence.filter(l => String(refBrm(l) || "").trim() !== "" && true);
   if (mots.length) liste = liste.filter(l => { const f = normaliserTexteRecherche([refBrm(l), refDemande(l.id), l.Titre, l.Organisation, personnesTexte(l.Sponsor), personnesTexte(l.Porteurs), l.Statut].join(" ")); return mots.every(m => f.indexOf(m) !== -1); });
+  const F = compilFiltres;
+  if (F.statut) liste = liste.filter(l => (l.Statut || "") === F.statut);
+  if (F.organisation) liste = liste.filter(l => (l.Organisation || "") === F.organisation);
+  if (F.demandeur) liste = liste.filter(l => personnesTexte(l.Sponsor) === F.demandeur);
+  if (F.porteur) liste = liste.filter(l => compilListeNoms(personnesTexte(l.Porteurs)).includes(F.porteur));
   return liste.sort(brmCompare);
+}
+function compilMajSelecteurs() {
+  const base = lignesEmergence.filter(l => String(refBrm(l) || "").trim() !== "");
+  const uniq = (f) => Array.from(new Set(base.flatMap(f).filter(Boolean))).sort((a, b) => a.localeCompare(b, "fr"));
+  const defs = [["compil-f-statut", "statut", "Tous statuts", uniq(l => [l.Statut || ""])], ["compil-f-organisation", "organisation", "Toutes organisations", uniq(l => [l.Organisation || ""])],
+    ["compil-f-demandeur", "demandeur", "Tous demandeurs", uniq(l => [personnesTexte(l.Sponsor)])], ["compil-f-porteur", "porteur", "Tous porteurs", uniq(l => compilListeNoms(personnesTexte(l.Porteurs)))]];
+  defs.forEach(([id, cle, tous, valeurs]) => {
+    const sel = document.getElementById(id); if (!sel) return;
+    if (compilFiltres[cle] && !valeurs.includes(compilFiltres[cle])) valeurs.push(compilFiltres[cle]);
+    sel.innerHTML = "<option value=''>" + tous + "</option>" + valeurs.map(v => "<option value=\"" + escapeHtml(v) + "\"" + (v === compilFiltres[cle] ? " selected" : "") + ">" + escapeHtml(v) + "</option>").join("");
+    sel.classList.toggle("filtre-actif", !!compilFiltres[cle]);
+  });
 }
 function compilLigneRidaHtml(it) {
   const r = it.r, qui = String(r.Porteur || "").trim();
@@ -7059,6 +7176,7 @@ function compilCartesAffichees() {
 }
 function afficherCompil() {
   const zone = document.getElementById("compil-zone"); if (!zone) return;
+  compilMajSelecteurs();
   const { d, liste } = compilCartesAffichees();
   const lib = document.getElementById("compil-libelle"); if (lib) lib.textContent = "Compil du mercredi " + formaterDate(d.compil) + (compilDecalage === 0 ? "" : compilDecalage < 0 ? " (passée)" : " (à venir)") + " — actions faites depuis le " + formaterDate(d.debut) + ", à venir jusqu'au " + formaterDate(d.compil + 7 * 86400);
   const nbNouv = liste.filter(e => e.x.nb).length, nbRet = liste.reduce((s, e) => s + e.x.retard.length, 0);
@@ -7095,6 +7213,8 @@ function brmBasculerVue(v) {
   $("compil-prec").addEventListener("click", () => { compilDecalage--; afficherCompil(); });
   $("compil-suiv").addEventListener("click", () => { compilDecalage++; afficherCompil(); });
   $("compil-aujourdhui").addEventListener("click", () => { compilDecalage = 0; afficherCompil(); });
+  [["compil-f-statut", "statut"], ["compil-f-organisation", "organisation"], ["compil-f-demandeur", "demandeur"], ["compil-f-porteur", "porteur"]].forEach(([id, cle]) => $(id).addEventListener("change", (e) => { compilFiltres[cle] = e.target.value; afficherCompil(); }));
+  $("compil-reinit").addEventListener("click", () => { Object.keys(compilFiltres).forEach(k => { if (typeof compilFiltres[k] === "string") compilFiltres[k] = ""; }); $("compil-recherche").value = ""; afficherCompil(); });
   $("compil-recherche").addEventListener("input", (e) => { compilFiltres.texte = e.target.value; afficherCompil(); });
   $("compil-copier").addEventListener("click", async () => {
     const m = $("compil-msg"), t = compilTexteCopie();
@@ -11386,6 +11506,7 @@ async function chargerParametres() {
     parametres = {};
     (t.id || []).forEach((id, i) => { if (t[cC][i]) parametres[String(t[cC][i])] = { id, valeur: t[cV][i] == null ? "" : String(t[cV][i]), description: cD ? t[cD][i] : "" }; });
     parametresDisponibles = true;
+    try { if (typeof vuesRafraichirListe === "function") vuesRafraichirListe(); } catch (e) { /* non bloquant */ }
     appliquerStatutsParametres();
     appliquerStatutsClotureParametres();
   } catch (e) {
