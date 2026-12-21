@@ -1,6 +1,6 @@
-// Widget Emergence — v1.15
-// Numéro de release : <majeure>.<build> (1.15 = release majeure 1, build 15).
-const VERSION_WIDGET = "1.15";
+// Widget Emergence — v1.16
+// Numéro de release : <majeure>.<build> (1.16 = release majeure 1, build 16).
+const VERSION_WIDGET = "1.16";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -7017,11 +7017,13 @@ function compilDonnees(l, d) {
   const nouvelles = [];
   lignes.forEach(r => { if (r.RIDA !== "A" || !r.Fait_le) return; const t = Number(r.Fait_le) || 0; if (t && dans(t)) nouvelles.push({ r, t, genre: "Action terminée" }); });
   nouvelles.sort((a, b) => b.t - a.t);
+  const fin = d.compil + 7 * 86400; // semaine à venir : ]compil, compil+7j] ; les actions ouvertes échues avant la compil sont reprises « en retard »
+  const avenir = lignes.filter(r => r.RIDA === "A" && !r.Fait_le && Number(r.Pour_le) && Number(r.Pour_le) <= fin).sort((a, b) => Number(a.Pour_le) - Number(b.Pour_le));
   const ouvertes = lignes.filter(r => r.RIDA === "A" && !r.Fait_le).sort((a, b) => (Number(a.Pour_le) || 9e12) - (Number(b.Pour_le) || 9e12));
   const retard = ouvertes.filter(r => Number(r.Pour_le) && Number(r.Pour_le) < d.ajd);
   const changements = [];
   const recents = [];
-  return { nouvelles, ouvertes, retard, changements, recents, nb: nouvelles.length + changements.length };
+  return { nouvelles, ouvertes, retard, changements, recents, avenir, nb: nouvelles.length + changements.length };
 }
 function compilLignesFiltrees() {
   const mots = normaliserTexteRecherche(compilFiltres.texte).split(/\s+/).filter(Boolean);
@@ -7034,34 +7036,43 @@ function compilLigneRidaHtml(it) {
   return "<div class='cp-ligne'><span class='cp-date'>" + escapeHtml(formaterDate(it.t).slice(0, 5)) + "</span><span class='cp-type cp-type-" + escapeHtml(r.RIDA || "") + "' title='" + escapeHtml(it.genre || "") + "'>" + escapeHtml(r.RIDA || "?") + "</span>" +
     "<span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + "" + "</span>" + (qui ? "<span class='cp-qui'>" + escapeHtml(qui) + "</span>" : "") + "</div>";
 }
+function compilLigneAvenirHtml(r, d) {
+  const late = Number(r.Pour_le) <= d.compil, qui = String(r.Porteur || "").trim();
+  return "<div class='cp-ligne" + (late ? " cp-retard" : "") + "'><span class='cp-date'>" + escapeHtml(formaterDate(r.Pour_le).slice(0, 5)) + "</span><span class='cp-type cp-type-A'>A</span><span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + (late ? " <i class='cp-genre'>en retard</i>" : "") + "</span>" + (qui ? "<span class='cp-qui'>" + escapeHtml(qui) + "</span>" : "") + "</div>";
+}
 function compilCarteHtml(l, d, x) {
   // Rapport d'activité : titre + actions faites sur la période, rien d'autre (le détail est dans la fiche).
   return "<div class='cp-carte ouvert' data-id='" + l.id + "'><div class='cp-tete'>" +
     "<span class='cp-ref'>" + escapeHtml(String(refBrm(l))) + "</span><span class='cp-emg'>" + escapeHtml(refDemande(l.id)) + "</span>" +
     "<b class='cp-titre'><a style='color:inherit;text-decoration:none;' href='#' data-cp='fiche' title='Ouvrir la fiche'>" + escapeHtml(l.Titre || "Sans titre") + "</a></b>" + badgeStatut(l.Statut) + "</div>" +
-    "<div class='cp-corps'>" + x.nouvelles.map(compilLigneRidaHtml).join("") + "</div></div>";
+    "<div class='cp-corps'>" +
+    (x.nouvelles.length ? "<div class='cp-bloc'><div class='cp-bloc-titre'>✅ Actions faites</div>" + x.nouvelles.map(compilLigneRidaHtml).join("") + "</div>" : "") +
+    (x.avenir.length ? "<div class='cp-bloc'><div class='cp-bloc-titre'>📅 Actions de la semaine à venir</div>" + x.avenir.map(r => compilLigneAvenirHtml(r, d)).join("") + "</div>" : "") + "</div></div>";
 }
 function compilCartesAffichees() {
   const d = compilDates();
-  const liste = compilLignesFiltrees().map(l => ({ l, x: compilDonnees(l, d) })).filter(e => e.x.nb > 0); // sans avancement : masquée
+  const liste = compilLignesFiltrees().map(l => ({ l, x: compilDonnees(l, d) })).filter(e => e.x.nb > 0 || e.x.avenir.length > 0); // sans avancement : masquée
   return { d, liste };
 }
 function afficherCompil() {
   const zone = document.getElementById("compil-zone"); if (!zone) return;
   const { d, liste } = compilCartesAffichees();
-  const lib = document.getElementById("compil-libelle"); if (lib) lib.textContent = "Compil du mercredi " + formaterDate(d.compil) + (compilDecalage === 0 ? "" : compilDecalage < 0 ? " (passée)" : " (à venir)") + " — actions faites depuis le " + formaterDate(d.debut);
+  const lib = document.getElementById("compil-libelle"); if (lib) lib.textContent = "Compil du mercredi " + formaterDate(d.compil) + (compilDecalage === 0 ? "" : compilDecalage < 0 ? " (passée)" : " (à venir)") + " — actions faites depuis le " + formaterDate(d.debut) + ", à venir jusqu'au " + formaterDate(d.compil + 7 * 86400);
   const nbNouv = liste.filter(e => e.x.nb).length, nbRet = liste.reduce((s, e) => s + e.x.retard.length, 0);
-  const info = document.getElementById("compil-info"); if (info) info.textContent = liste.length + " demande(s) avec avancement · " + liste.reduce((s, e) => s + e.x.nb, 0) + " action(s) faite(s)";
+  const info = document.getElementById("compil-info"); if (info) info.textContent = liste.length + " demande(s) · " + liste.reduce((s, e) => s + e.x.nb, 0) + " action(s) faite(s) · " + liste.reduce((s, e) => s + e.x.avenir.length, 0) + " à venir";
   const dl = null; if (dl) dl.innerHTML = (typeof acteursTriesParNom !== "undefined" ? acteursTriesParNom : []).map(a => "<option value=\"" + escapeHtml(nomActeurParId(a.id)) + "\"></option>").join("");
-  zone.innerHTML = liste.length ? liste.map(e => compilCarteHtml(e.l, d, e.x)).join("") : "<div class='brm-vide'>Aucune action faite sur cette période.</div>";
+  zone.innerHTML = liste.length ? liste.map(e => compilCarteHtml(e.l, d, e.x)).join("") : "<div class='brm-vide'>Aucune action faite ni à venir.</div>";
 }
 function compilTexteCopie() {
   const { d, liste } = compilCartesAffichees(), L = ["Compil du mercredi " + formaterDate(d.compil) + " — actions faites depuis le " + formaterDate(d.debut), ""];
-  liste.filter(e => e.x.nb).forEach(({ l, x }) => {
+  liste.forEach(({ l, x }) => {
     L.push("■ " + refBrm(l) + " · " + refDemande(l.id) + " · " + (l.Titre || "Sans titre") + " (" + (l.Statut || "—") + ")");
+    if (x.nouvelles.length) L.push("  Faites :");
     x.nouvelles.forEach(n => L.push("  - " + formaterDate(n.t) + " [" + (LIBELLES_TYPE_RIDA[n.r.RIDA] || n.r.RIDA) + "] " + (n.r.Description || "") + (n.r.Porteur ? " (" + n.r.Porteur + ")" : "")));
     x.changements.forEach(c => L.push("  - " + formaterDate(compilJourLocal(c.quand)) + " [Fiche] " + c.champ + " : " + (c.avant || "—") + " → " + (c.apres || "—")));
-        L.push("");
+        if (x.avenir.length) L.push("  À venir :");
+    x.avenir.forEach(r => L.push("  - " + formaterDate(r.Pour_le) + " " + (r.Description || "") + (r.Porteur ? " (" + r.Porteur + ")" : "") + (Number(r.Pour_le) <= d.compil ? " [en retard]" : "")));
+    L.push("");
   });
   return L.join("\n").trim();
 }
