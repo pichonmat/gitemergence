@@ -1,6 +1,6 @@
-// Widget Emergence — v0.289
+// Widget Emergence — v0.290
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.289";
+const VERSION_WIDGET = "0.290";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6458,6 +6458,7 @@ function brmImportAnalyser(lignesXlsx, exclues) {
         if (brmImportNorm(nv) !== brmImportNorm(ligne[c])) changes[c] = { avant: String(ligne[c] || "—").replace(/\s+/g, " ").trim(), apres: nv.replace(/\s+/g, " ").trim(), ecrire: nv };
       });
     } else if (valeurs.Statut && !brmImportStatutValide(valeurs.Statut)) alertes.push("Statut inconnu : « " + valeurs.Statut + " » (« Nouveau » sera utilisé)");
+    Object.values(changes).forEach(ch => { ch.creation = /^(—|0|)$/.test(String(ch.avant).trim()); }); // ancienne valeur vide ou 0 = création de la valeur
     res.push({ num: i + 2, ligne, valeurs, changes, alertes, etat: !ligne ? "nouveau" : Object.keys(changes).length ? "modifie" : "identique" });
   });
   return res;
@@ -6475,6 +6476,9 @@ function brmImportModale() {
 }
 function brmImportRendre(message, erreur) {
   const b = brmImportModale(), st = brmImport, cols = BRM_IMPORT_COLONNES;
+  // v0.290 : le rendu ne doit pas déplacer la vue → on mémorise les défilements et le focus, puis on les restaure
+  const zD = b.querySelector(".bi-defile"), pos = { bx: b.scrollTop, bl: b.scrollLeft, dx: zD ? zD.scrollTop : 0, dl: zD ? zD.scrollLeft : 0 };
+  const foc = document.activeElement && b.contains(document.activeElement) ? (document.activeElement.getAttribute("data-bi-i") !== null ? "[data-bi-i='" + document.activeElement.getAttribute("data-bi-i") + "']" : document.activeElement.getAttribute("data-bi-col") ? "[data-bi-col='" + document.activeElement.getAttribute("data-bi-col") + "']" : document.activeElement.id ? "#" + document.activeElement.id : null) : null;
   const nN = st.lignes.filter(r => r.etat === "nouveau").length, nM = st.lignes.filter(r => r.etat === "modifie").length, nI = st.lignes.length - nN - nM;
   const visibles = st.lignes.filter(r => !(st.masquerIdentiques && r.etat === "identique"));
   const lib = (c) => (BRM_COLONNES.find(x => x[0] === c) || [c, c])[1];
@@ -6482,6 +6486,7 @@ function brmImportRendre(message, erreur) {
     const nv = r.valeurs[c], txt = nv === undefined ? "" : (BRM_IMPORT_DATES.includes(c) ? nv.texte : nv), ch = r.changes[c];
     if (st.exclues.has(c)) return "<td class='bi-exclue' title='Colonne exclue de la mise à jour'>" + escapeHtml(txt) + "</td>";
     if (r.etat === "nouveau") return "<td title=\"" + escapeHtml(txt) + "\">" + escapeHtml(txt) + "</td>";
+    if (ch && ch.creation) return "<td class='bi-modif bi-cree' title='Valeur vide avant : création'><b>" + escapeHtml(ch.apres) + "</b><div class='bi-avant'>🆕 création (vide avant)</div></td>";
     if (ch) return "<td class='bi-modif' title=\"" + escapeHtml("Avant : " + ch.avant) + "\"><b>" + escapeHtml(ch.apres) + "</b><div class='bi-avant'>avant : " + escapeHtml(ch.avant) + "</div></td>";
     return "<td class='bi-egal' title=\"" + escapeHtml(txt) + "\">" + escapeHtml(txt) + "</td>";
   };
@@ -6502,6 +6507,9 @@ function brmImportRendre(message, erreur) {
         "<td>" + (r.ligne ? escapeHtml(refDemande(r.ligne.id)) : "—") + "</td>" + cols.map(c => cellule(r, c)).join("") +
         "<td class='bi-alerte'>" + escapeHtml(r.alertes.join(" ; ")) + "</td></tr>";
     }).join("") : "<tr><td colspan='" + (cols.length + 4) + "' style='padding:14px;color:#777;'>Aucune ligne à afficher.</td></tr>") + "</tbody></table></div>";
+  const zD2 = b.querySelector(".bi-defile");
+  b.scrollTop = pos.bx; b.scrollLeft = pos.bl; if (zD2) { zD2.scrollTop = pos.dx; zD2.scrollLeft = pos.dl; }
+  if (foc) { const el = b.querySelector(foc); if (el) el.focus({ preventScroll: true }); }
 }
 function brmImportClic(e) {
   const st = brmImport; if (!st) return;
