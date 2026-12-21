@@ -1,6 +1,6 @@
-// Widget Emergence — v1.16
-// Numéro de release : <majeure>.<build> (1.16 = release majeure 1, build 16).
-const VERSION_WIDGET = "1.16";
+// Widget Emergence — v1.17
+// Numéro de release : <majeure>.<build> (1.17 = release majeure 1, build 17).
+const VERSION_WIDGET = "1.17";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -7019,11 +7019,13 @@ function compilDonnees(l, d) {
   nouvelles.sort((a, b) => b.t - a.t);
   const fin = d.compil + 7 * 86400; // semaine à venir : ]compil, compil+7j] ; les actions ouvertes échues avant la compil sont reprises « en retard »
   const avenir = lignes.filter(r => r.RIDA === "A" && !r.Fait_le && Number(r.Pour_le) && Number(r.Pour_le) <= fin).sort((a, b) => Number(a.Pour_le) - Number(b.Pour_le));
+  // Rien dans la semaine à venir : on indique au moins les 2 prochaines actions ouvertes (datées d'abord, puis sans date)
+  const prochaines = avenir.length ? [] : lignes.filter(r => r.RIDA === "A" && !r.Fait_le).sort((a, b) => (Number(a.Pour_le) || 9e15) - (Number(b.Pour_le) || 9e15)).slice(0, 2);
   const ouvertes = lignes.filter(r => r.RIDA === "A" && !r.Fait_le).sort((a, b) => (Number(a.Pour_le) || 9e12) - (Number(b.Pour_le) || 9e12));
   const retard = ouvertes.filter(r => Number(r.Pour_le) && Number(r.Pour_le) < d.ajd);
   const changements = [];
   const recents = [];
-  return { nouvelles, ouvertes, retard, changements, recents, avenir, nb: nouvelles.length + changements.length };
+  return { nouvelles, ouvertes, retard, changements, recents, avenir, prochaines, nb: nouvelles.length + changements.length };
 }
 function compilLignesFiltrees() {
   const mots = normaliserTexteRecherche(compilFiltres.texte).split(/\s+/).filter(Boolean);
@@ -7037,8 +7039,8 @@ function compilLigneRidaHtml(it) {
     "<span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + "" + "</span>" + (qui ? "<span class='cp-qui'>" + escapeHtml(qui) + "</span>" : "") + "</div>";
 }
 function compilLigneAvenirHtml(r, d) {
-  const late = Number(r.Pour_le) <= d.compil, qui = String(r.Porteur || "").trim();
-  return "<div class='cp-ligne" + (late ? " cp-retard" : "") + "'><span class='cp-date'>" + escapeHtml(formaterDate(r.Pour_le).slice(0, 5)) + "</span><span class='cp-type cp-type-A'>A</span><span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + (late ? " <i class='cp-genre'>en retard</i>" : "") + "</span>" + (qui ? "<span class='cp-qui'>" + escapeHtml(qui) + "</span>" : "") + "</div>";
+  const late = !!Number(r.Pour_le) && Number(r.Pour_le) <= d.compil, qui = String(r.Porteur || "").trim();
+  return "<div class='cp-ligne" + (late ? " cp-retard" : "") + "'><span class='cp-date'>" + escapeHtml((Number(r.Pour_le) ? formaterDate(r.Pour_le).slice(0, 5) : "") || "—") + "</span><span class='cp-type cp-type-A'>A</span><span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + (late ? " <i class='cp-genre'>en retard</i>" : "") + "</span>" + (qui ? "<span class='cp-qui'>" + escapeHtml(qui) + "</span>" : "") + "</div>";
 }
 function compilCarteHtml(l, d, x) {
   // Rapport d'activité : titre + actions faites sur la période, rien d'autre (le détail est dans la fiche).
@@ -7047,7 +7049,8 @@ function compilCarteHtml(l, d, x) {
     "<b class='cp-titre'><a style='color:inherit;text-decoration:none;' href='#' data-cp='fiche' title='Ouvrir la fiche'>" + escapeHtml(l.Titre || "Sans titre") + "</a></b>" + badgeStatut(l.Statut) + "</div>" +
     "<div class='cp-corps'>" +
     (x.nouvelles.length ? "<div class='cp-bloc'><div class='cp-bloc-titre'>✅ Actions faites</div>" + x.nouvelles.map(compilLigneRidaHtml).join("") + "</div>" : "") +
-    (x.avenir.length ? "<div class='cp-bloc'><div class='cp-bloc-titre'>📅 Actions de la semaine à venir</div>" + x.avenir.map(r => compilLigneAvenirHtml(r, d)).join("") + "</div>" : "") + "</div></div>";
+    (x.avenir.length ? "<div class='cp-bloc'><div class='cp-bloc-titre'>📅 Actions de la semaine à venir</div>" + x.avenir.map(r => compilLigneAvenirHtml(r, d)).join("") + "</div>" : "") +
+    (x.prochaines.length ? "<div class='cp-bloc'><div class='cp-bloc-titre'>📅 Rien la semaine à venir — prochaines actions</div>" + x.prochaines.map(r => compilLigneAvenirHtml(r, d)).join("") + "</div>" : "") + "</div></div>";
 }
 function compilCartesAffichees() {
   const d = compilDates();
@@ -7072,6 +7075,8 @@ function compilTexteCopie() {
     x.changements.forEach(c => L.push("  - " + formaterDate(compilJourLocal(c.quand)) + " [Fiche] " + c.champ + " : " + (c.avant || "—") + " → " + (c.apres || "—")));
         if (x.avenir.length) L.push("  À venir :");
     x.avenir.forEach(r => L.push("  - " + formaterDate(r.Pour_le) + " " + (r.Description || "") + (r.Porteur ? " (" + r.Porteur + ")" : "") + (Number(r.Pour_le) <= d.compil ? " [en retard]" : "")));
+    if (x.prochaines.length) L.push("  Rien la semaine à venir — prochaines actions :");
+    x.prochaines.forEach(r => L.push("  - " + (Number(r.Pour_le) ? formaterDate(r.Pour_le) : "sans date") + " " + (r.Description || "") + (r.Porteur ? " (" + r.Porteur + ")" : "")));
     L.push("");
   });
   return L.join("\n").trim();
