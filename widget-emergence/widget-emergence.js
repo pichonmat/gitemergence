@@ -1,6 +1,6 @@
-// Widget Emergence — v1.17
-// Numéro de release : <majeure>.<build> (1.17 = release majeure 1, build 17).
-const VERSION_WIDGET = "1.17";
+// Widget Emergence — v1.18
+// Numéro de release : <majeure>.<build> (1.18 = release majeure 1, build 18).
+const VERSION_WIDGET = "1.18";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -7036,11 +7036,11 @@ function compilLignesFiltrees() {
 function compilLigneRidaHtml(it) {
   const r = it.r, qui = String(r.Porteur || "").trim();
   return "<div class='cp-ligne'><span class='cp-date'>" + escapeHtml(formaterDate(it.t).slice(0, 5)) + "</span><span class='cp-type cp-type-" + escapeHtml(r.RIDA || "") + "' title='" + escapeHtml(it.genre || "") + "'>" + escapeHtml(r.RIDA || "?") + "</span>" +
-    "<span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + "" + "</span>" + (qui ? "<span class='cp-qui'>" + escapeHtml(qui) + "</span>" : "") + "</div>";
+    "<span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + (qui ? " <span class='cp-qui'>(" + escapeHtml(qui) + ")</span>" : "") + "</span>" + "</div>";
 }
 function compilLigneAvenirHtml(r, d) {
   const late = !!Number(r.Pour_le) && Number(r.Pour_le) <= d.compil, qui = String(r.Porteur || "").trim();
-  return "<div class='cp-ligne" + (late ? " cp-retard" : "") + "'><span class='cp-date'>" + escapeHtml((Number(r.Pour_le) ? formaterDate(r.Pour_le).slice(0, 5) : "") || "—") + "</span><span class='cp-type cp-type-A'>A</span><span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + (late ? " <i class='cp-genre'>en retard</i>" : "") + "</span>" + (qui ? "<span class='cp-qui'>" + escapeHtml(qui) + "</span>" : "") + "</div>";
+  return "<div class='cp-ligne" + (late ? " cp-retard" : "") + "'><span class='cp-date'>" + escapeHtml((Number(r.Pour_le) ? formaterDate(r.Pour_le).slice(0, 5) : "") || "—") + "</span><span class='cp-type cp-type-A'>A</span><span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + (qui ? " <span class='cp-qui'>(" + escapeHtml(qui) + ")</span>" : "") + (late ? " <i class='cp-genre'>en retard</i>" : "") + "</span>" + "</div>";
 }
 function compilCarteHtml(l, d, x) {
   // Rapport d'activité : titre + actions faites sur la période, rien d'autre (le détail est dans la fiche).
