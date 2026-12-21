@@ -208,3 +208,19 @@ Onglet de lecture (aucune écriture), présenté en tableau (Statut, Titre, Date
 
 ## Import Excel BRM (v0.286)
 Reporting › BRM › « 📥 Import Excel » : lit un .xlsx au format de l'export BRM (lecteur zip/XML interne, aucune bibliothèque). Rapprochement par Ref BRM, sinon par titre parmi les demandes sans Ref BRM (0/vide), sinon « nouveau ». Colonnes importées : Ref BRM, Statut, Titre, Objet, Date d'entrée, Go/noGo, MVP prévisionnel/réalisé, Organisation (une cellule vide n'efface rien). Revue en tableau (nouveau / modifié surligné, avant → après) puis application des lignes cochées.
+
+## Table `Emergence_Historique` (v1.1)
+
+Créée automatiquement par le widget à la première modification. Une ligne par champ modifié (écritures faites via le widget uniquement ; pour les modifications directes dans Grist, utiliser le panneau « Activité » de Grist).
+
+| Colonne | Type | Contenu |
+|---|---|---|
+| `Demande` | Int | id de la demande concernée |
+| `Quand` | DateTime (Europe/Paris) | date et heure de la modification |
+| `Auteur` | Text | e-mail de l'utilisateur Grist (« inconnu » si indisponible) |
+| `Objet` | Text | « Demande » ou « RIDA #id » |
+| `Operation` | Text | Création / Modification / Suppression |
+| `Champ` | Text | libellé du champ modifié (vide pour création / suppression) |
+| `Avant`, `Apres` | Text | ancienne et nouvelle valeur (lisibles : noms des personnes, dates jj-mm-aaaa ; 20 000 caractères max) |
+
+Tracés : champs de la demande, création / suppression d'une demande, création / modification / suppression d'une ligne RIDA. Non tracés : lignes automatiques du journal (« Champ … modifié », changements d'état), contacts, messages. Consultation : onglet « Historique » de la fiche (filtres auteur / champ). Si Grist refuse l'écriture, l'historique est désactivé pour la session sans bloquer l'enregistrement.

@@ -9,7 +9,7 @@ grist.ready({ requiredAccess: 'full' });
 const FORMAT = "emergence-sauvegarde", VERSION_FORMAT = 1;
 // Tables utilisées par le widget Émergence (les autres tables du document ne sont pas sauvegardées par défaut).
 const TABLES_EMERGENCE = ["Emergence", "Emergence_Acteurs", "Emergence_PJ", "Emergence_Rida", "Emergence_Images", "Emergence_Templates",
-  "Emergence_Parametres", "Emergence_BalInno", "Emergence_Satisfaction", "Emergence_Session"];
+  "Emergence_Parametres", "Emergence_BalInno", "Emergence_Satisfaction", "Emergence_Historique", "Emergence_Session"];
 const $ = (id) => document.getElementById(id);
 const journal = (t) => { $("journal").textContent += t + "\n"; $("journal").scrollTop = 1e9; };
 const statut = (id, t, cls) => { $(id).textContent = t; $(id).className = "statut" + (cls ? " " + cls : ""); };

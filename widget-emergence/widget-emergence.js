@@ -1,6 +1,6 @@
-// Widget Emergence — v1.0
-// Numéro de release : <majeure>.<build> (1.0 = release majeure 1, build 0).
-const VERSION_WIDGET = "1.0";
+// Widget Emergence — v1.1
+// Numéro de release : <majeure>.<build> (1.1 = release majeure 1, build 1).
+const VERSION_WIDGET = "1.1";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -437,12 +437,112 @@ function appliquerActions(actions) {
   return p;
 }
 
+// ===================== Historique des modifications (v1.1) =====================
+// Chaque écriture du widget sur une demande ou sur ses lignes RIDA est tracée dans la table « Emergence_Historique »
+// (créée automatiquement) : une ligne par champ modifié, avec la date/heure, l'auteur (e-mail Grist), l'ancienne et la
+// nouvelle valeur. Les créations et suppressions de demandes ou de lignes RIDA sont tracées aussi. Les lignes
+// automatiques du journal (« Champ … modifié », changements d'état) ne sont pas dupliquées. Seules les modifications
+// faites via le widget sont tracées (pour les modifications directes dans Grist : panneau « Activité » de Grist).
+// Un échec d'écriture de l'historique ne bloque jamais l'enregistrement de la demande.
+const TABLE_HISTORIQUE = "Emergence_Historique";
+const HISTO_MAX_CHARS = 20000;
+const HISTO_PERSONNES = new Set(["Sponsor", "Porteurs", "Parties_prenantes_concernees", "Porteurs2"]);
+const HISTO_CHAMPS_IGNORES = new Set([COLONNE_DATE_MODIF_EMERGENCE, "Date_de_modification", "ID2", "Organisation_Id"]);
+const HISTO_LIBELLES_RIDA = { RIDA: "Type", Description: "Description", Pour_le: "Pour le", Fait_le: "Fait le", Porteur: "Porteur" };
+let historiqueRefuse = false;      // table impossible à créer ou à écrire : historique désactivé pour la session
+let historiqueTablePrete = false;
+
+function histoTexte(champ, v) {
+  if (v === null || v === undefined || v === 0 || v === false) return "";
+  if (Array.isArray(v)) {
+    const items = v[0] === "L" ? v.slice(1) : v;
+    return items.map(x => HISTO_PERSONNES.has(champ) && typeof x === "number" ? nomActeurParId(x) : String(x)).join(", ");
+  }
+  if (HISTO_PERSONNES.has(champ) && typeof v === "number") return nomActeurParId(v);
+  if (typeof v === "number" && /^(Date|Fait_le|Pour_le)/.test(champ)) return formaterDate(v);
+  return String(v).replace(/\r\n?/g, "\n").trim().slice(0, HISTO_MAX_CHARS);
+}
+function histoLibelleChamp(champ, rida) { return rida ? (HISTO_LIBELLES_RIDA[champ] || champ) : libelleChampJournal(champ); }
+function histoResumeRida(r) {
+  return [LIBELLES_TYPE_RIDA[r.RIDA] || r.RIDA || "", formaterDate(r.Pour_le), r.Porteur ? "(" + r.Porteur + ")" : "", r.Fait_le ? "[fait le " + formaterDate(r.Fait_le) + "]" : "", r.Description || ""].filter(Boolean).join(" ");
+}
+// Entrées déjà calculables avant l'écriture (anciennes valeurs lues dans les données chargées) + fabriques pour les créations.
+function histoPreparer(actions) {
+  const fixes = [], creations = [];
+  actions.forEach((a, idx) => {
+    if (!Array.isArray(a)) return;
+    const [op, table, id, champs] = a;
+    if (table === TABLE_PRINCIPALE) {
+      if (op === "UpdateRecord" && id && champs && typeof champs === "object") {
+        const ancien = lignesEmergence.find(l => l.id === id) || {};
+        Object.keys(champs).forEach(c => {
+          if (c.startsWith("gristHelper_") || HISTO_CHAMPS_IGNORES.has(c)) return;
+          const avant = histoTexte(c, ancien[c]), apres = histoTexte(c, champs[c]);
+          if (avant !== apres) fixes.push({ demande: id, objet: "Demande", operation: "Modification", champ: histoLibelleChamp(c, false), avant, apres });
+        });
+      } else if (op === "AddRecord") creations.push({ idx, fabrique: (nouvelId) => ({ demande: nouvelId, objet: "Demande", operation: "Création", champ: "", avant: "", apres: String((champs && champs.Titre) || "") }) });
+      else if (op === "RemoveRecord" && id) { const l = lignesEmergence.find(x => x.id === id); fixes.push({ demande: id, objet: "Demande", operation: "Suppression", champ: "", avant: l ? String(l.Titre || "") : "", apres: "" }); }
+    } else if (table === TABLE_RIDA) {
+      const ancien = id ? ridaToutes.find(r => r.id === id) : null;
+      if (op === "AddRecord" && champs) {
+        if (estLigneJournalAuto(champs)) return;
+        creations.push({ idx, fabrique: (nouvelId) => ({ demande: idDepuisRef(champs.ID2), objet: "RIDA #" + nouvelId, operation: "Création", champ: "", avant: "", apres: histoResumeRida(champs) }) });
+      } else if (op === "UpdateRecord" && ancien && champs && typeof champs === "object") {
+        if (estLigneJournalAuto(ancien)) return;
+        Object.keys(champs).forEach(c => {
+          if (c.startsWith("gristHelper_") || HISTO_CHAMPS_IGNORES.has(c)) return;
+          const avant = histoTexte(c, ancien[c]), apres = histoTexte(c, champs[c]);
+          if (avant !== apres) fixes.push({ demande: idDepuisRef(ancien.ID2), objet: "RIDA #" + id, operation: "Modification", champ: histoLibelleChamp(c, true), avant, apres });
+        });
+      } else if (op === "RemoveRecord" && ancien && !estLigneJournalAuto(ancien)) fixes.push({ demande: idDepuisRef(ancien.ID2), objet: "RIDA #" + id, operation: "Suppression", champ: "", avant: histoResumeRida(ancien), apres: "" });
+    }
+  });
+  return { fixes, creations };
+}
+async function histoAssurerTable() {
+  if (historiqueTablePrete) return true;
+  let existe = false;
+  try { existe = ((await grist.docApi.fetchTable("_grist_Tables")).tableId || []).includes(TABLE_HISTORIQUE); } catch (e) { existe = false; }
+  if (!existe) {
+    await grist.docApi.applyUserActions([["AddTable", TABLE_HISTORIQUE, [
+      { id: "Demande", type: "Int", label: "Demande (id)" }, { id: "Quand", type: "DateTime:Europe/Paris", label: "Quand" },
+      { id: "Auteur", type: "Text", label: "Auteur" }, { id: "Objet", type: "Text", label: "Objet" }, { id: "Operation", type: "Text", label: "Opération" },
+      { id: "Champ", type: "Text", label: "Champ" }, { id: "Avant", type: "Text", label: "Avant" }, { id: "Apres", type: "Text", label: "Après" }]]]);
+  }
+  historiqueTablePrete = true; return true;
+}
+async function histoEcrire(entrees) {
+  entrees = entrees.filter(e => e && e.demande);
+  if (!entrees.length || historiqueRefuse) return;
+  try {
+    try { await initialiserPorteurParDefaut(); } catch (e) { /* e-mail indisponible : auteur « inconnu » */ }
+    await histoAssurerTable();
+    const quand = Math.floor(Date.now() / 1000), auteur = emailUtilisateurConnecte || "inconnu";
+    for (let i = 0; i < entrees.length; i += 400) {
+      const lot = entrees.slice(i, i + 400);
+      await grist.docApi.applyUserActions([["BulkAddRecord", TABLE_HISTORIQUE, lot.map(() => null), {
+        Demande: lot.map(e => e.demande), Quand: lot.map(() => quand), Auteur: lot.map(() => auteur), Objet: lot.map(e => e.objet),
+        Operation: lot.map(e => e.operation), Champ: lot.map(e => e.champ), Avant: lot.map(e => e.avant), Apres: lot.map(e => e.apres) }]]);
+    }
+    if (document.getElementById("fiche-historique")) rafraichirOngletHistorique();
+  } catch (e) { historiqueRefuse = true; console.error("Historique des modifications désactivé (écriture impossible dans " + TABLE_HISTORIQUE + ") :", e); }
+}
+
 async function appliquerActionsSerie(actions) {
   const journalise = actions.some(a => Array.isArray(a) && a[0] === "UpdateRecord" && a[1] === TABLE_PRINCIPALE);
   if (journalise || actions.some(a => Array.isArray(a) && a[0] === "AddRecord" && a[1] === TABLE_RIDA)) {
     await initialiserPorteurParDefaut(); // une seule fois ; jamais bloquant en cas d'échec
   }
+  let histo = null;
+  try { histo = historiqueRefuse ? null : histoPreparer(actions); } catch (e) { console.error("Historique : préparation impossible :", e); }
   const resultat = await appliquerActionsBrut(actions);
+  if (histo) {
+    try {
+      const entrees = histo.fixes.slice(), rv = (resultat && resultat.retValues) || [];
+      histo.creations.forEach(c => { let id = rv[c.idx]; if (Array.isArray(id)) id = id[0]; if (typeof id === "number") entrees.push(c.fabrique(id)); });
+      await histoEcrire(entrees);
+    } catch (e) { console.error("Historique :", e); }
+  }
   if (journalise) {
     // Une ligne RIDA de journal a pu être ajoutée : on relit la table RIDA (liste, colonne « Modifié le », fiche).
     try { ridaToutes = tableVersLignes(await grist.docApi.fetchTable(TABLE_RIDA)); } catch (e) { console.error("Rechargement RIDA :", e); }
@@ -3740,6 +3840,38 @@ async function exporterDossier(type, id, bouton) {
 }
 
 // Selon le mode : aperçu sous la liste, ou fiche complète.
+// ----- Onglet « Historique » de la fiche (v1.1) -----
+let histoFiltreAuteur = "", histoFiltreChamp = "";
+async function rafraichirOngletHistorique() {
+  const zone = document.getElementById("fiche-historique"); if (!zone) return;
+  const idDemande = ligneSelectionneeId;
+  let lignes = [], absente = false;
+  try {
+    const t = await grist.docApi.fetchTable(TABLE_HISTORIQUE);
+    const ids = t.id || [];
+    for (let i = 0; i < ids.length; i++) if (t.Demande[i] === idDemande) lignes.push({ id: ids[i], quand: t.Quand[i], auteur: t.Auteur[i] || "", objet: t.Objet[i] || "", operation: t.Operation[i] || "", champ: t.Champ[i] || "", avant: t.Avant[i] || "", apres: t.Apres[i] || "" });
+  } catch (e) { absente = true; }
+  if (idDemande !== ligneSelectionneeId || !document.getElementById("fiche-historique")) return;
+  lignes.sort((a, b) => (b.quand || 0) - (a.quand || 0) || b.id - a.id);
+  if (!lignes.length) { zone.innerHTML = "<div class='histo-vide'>" + (absente ? "Aucune modification enregistrée pour l'instant (l'historique démarre à la prochaine modification faite depuis le widget)." : "Aucune modification enregistrée pour cette demande.") + "</div>"; return; }
+  const auteurs = [...new Set(lignes.map(l => l.auteur))].sort(), champs = [...new Set(lignes.map(l => l.champ || l.objet.replace(/ #\d+$/, "")).filter(Boolean))].sort();
+  if (histoFiltreAuteur && !auteurs.includes(histoFiltreAuteur)) histoFiltreAuteur = "";
+  if (histoFiltreChamp && !champs.includes(histoFiltreChamp)) histoFiltreChamp = "";
+  const visibles = lignes.filter(l => (!histoFiltreAuteur || l.auteur === histoFiltreAuteur) && (!histoFiltreChamp || (l.champ || l.objet.replace(/ #\d+$/, "")) === histoFiltreChamp));
+  const heure = (e) => { if (!e) return ""; const d = new Date(e * 1000); const p = (n) => String(n).padStart(2, "0"); return p(d.getDate()) + "-" + p(d.getMonth() + 1) + "-" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes()); };
+  zone.innerHTML = "<div class='histo-barre'><label>Auteur <select id='histo-f-auteur'><option value=''>Tous</option>" + auteurs.map(a => "<option value=\"" + escapeHtml(a) + "\"" + (a === histoFiltreAuteur ? " selected" : "") + ">" + escapeHtml(a) + "</option>").join("") + "</select></label>" +
+    "<label>Champ <select id='histo-f-champ'><option value=''>Tous</option>" + champs.map(c => "<option value=\"" + escapeHtml(c) + "\"" + (c === histoFiltreChamp ? " selected" : "") + ">" + escapeHtml(c) + "</option>").join("") + "</select></label>" +
+    "<span class='histo-nb'>" + visibles.length + " / " + lignes.length + " modification(s)</span></div>" +
+    "<div class='histo-defile'><table class='histo-table'><thead><tr><th>Quand</th><th>Auteur</th><th>Objet</th><th>Champ</th><th>Avant</th><th>Après</th></tr></thead><tbody>" +
+    visibles.map(l => "<tr class='histo-" + (l.operation === "Création" ? "cre" : l.operation === "Suppression" ? "sup" : "mod") + "'><td class='histo-quand'>" + escapeHtml(heure(l.quand)) + "</td><td>" + escapeHtml(l.auteur) + "</td>" +
+      "<td>" + escapeHtml(l.objet) + (l.operation !== "Modification" ? " <span class='histo-op'>" + escapeHtml(l.operation) + "</span>" : "") + "</td><td>" + escapeHtml(l.champ) + "</td>" +
+      "<td><div class='histo-val histo-avant'>" + escapeHtml(l.avant) + "</div></td><td><div class='histo-val'>" + escapeHtml(l.apres) + "</div></td></tr>").join("") + "</tbody></table></div>";
+  const fa = document.getElementById("histo-f-auteur"), fc = document.getElementById("histo-f-champ");
+  if (fa) fa.addEventListener("change", () => { histoFiltreAuteur = fa.value; rafraichirOngletHistorique(); });
+  if (fc) fc.addEventListener("change", () => { histoFiltreChamp = fc.value; rafraichirOngletHistorique(); });
+  zone.querySelectorAll(".histo-val").forEach(d => d.addEventListener("click", () => d.classList.toggle("ouvert")));
+}
+
 function afficherFiche(ligne) {
   if (modeApercu) afficherApercu(ligne); else afficherFicheComplete(ligne);
 }
@@ -3944,6 +4076,7 @@ function afficherFicheComplete(ligne) {
       <button class="tab-btn ${ongletActif === 'main-courante' ? 'active' : ''}" data-tab="main-courante">Main courante</button>
       <button class="tab-btn ${ongletActif === 'autres' ? 'active' : ''}" data-tab="autres">Autres champs</button>
       <button class="tab-btn ${ongletActif === 'messages' ? 'active' : ''}" data-tab="messages" id="tab-btn-messages-fiche">Messages</button>
+      <button class="tab-btn ${ongletActif === 'historique' ? 'active' : ''}" data-tab="historique" id="tab-btn-historique-fiche" title="Qui a modifié quoi, et quand">Historique</button>
     </div>
     <div class="tab-panel ${ongletActif === 'rida' ? 'active' : ''}" data-panel="rida">${ridaContenu}</div>
     <div class="tab-panel ${ongletActif === 'general' ? 'active' : ''}" data-panel="general">
@@ -3963,8 +4096,10 @@ function afficherFicheComplete(ligne) {
       <ul class="liste-champs">${listeChamps}</ul>
     </div>
     <div class="tab-panel ${ongletActif === 'messages' ? 'active' : ''}" data-panel="messages"><div id="fiche-messages"></div></div>
+    <div class="tab-panel ${ongletActif === 'historique' ? 'active' : ''}" data-panel="historique"><div id="fiche-historique"></div></div>
   `;
   rafraichirOngletMessagesFiche();
+  if (ongletActif === "historique") rafraichirOngletHistorique();
 
   conteneur.querySelectorAll(".tab-btn").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -3973,6 +4108,7 @@ function afficherFicheComplete(ligne) {
       conteneur.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
       btn.classList.add("active");
       conteneur.querySelector(".tab-panel[data-panel='" + ongletActif + "']").classList.add("active");
+      if (ongletActif === "historique") rafraichirOngletHistorique();
     });
   });
 

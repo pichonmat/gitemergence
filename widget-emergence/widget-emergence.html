@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v1.0 -->
+<!-- Widget Emergence — v1.1 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -2039,6 +2039,19 @@
   .avt-aide { color:#555; font-style:italic; }
   body.tables-absentes #vue-demandes, body.tables-absentes #vue-actions, body.tables-absentes #vue-contacts, body.tables-absentes #vue-planning,
   body.tables-absentes #vue-reporting, body.tables-absentes #vue-ia, body.tables-absentes #vue-messages, body.tables-absentes .tag-mode { display:none !important; }
+  .histo-barre { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin:6px 0; font-size:calc(12px * var(--echelle-texte)); }
+  .histo-nb { color:#666; margin-left:auto; }
+  .histo-vide { color:#777; padding:14px; font-style:italic; }
+  .histo-defile { overflow:auto; max-height:calc(100vh - 300px); border:1px solid #dde; }
+  .histo-table { border-collapse:collapse; width:100%; font-size:calc(12px * var(--echelle-texte)); table-layout:auto; }
+  .histo-table th { color:#1a3a6b; position:sticky; top:0; background:#eef1f8; text-align:left; padding:4px 8px; border-bottom:1px solid #ccd; }
+  .histo-table td { padding:3px 8px; border-bottom:1px solid #eee; vertical-align:top; }
+  .histo-quand { white-space:nowrap; color:#444; }
+  .histo-val { max-width:360px; white-space:pre-wrap; word-break:break-word; max-height:4.6em; overflow:hidden; cursor:pointer; }
+  .histo-val.ouvert { max-height:none; }
+  .histo-avant { color:#92400e; }
+  .histo-cre td { background:#f0fdf4; } .histo-sup td { background:#fef2f2; }
+  .histo-op { font-size:0.85em; font-weight:700; color:#555; }
 </style>
 
 <div class="modale-fond" id="modale-ppt-fond" style="display:none;">
