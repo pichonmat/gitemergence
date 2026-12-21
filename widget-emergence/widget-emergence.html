@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v1.14 -->
+<!-- Widget Emergence — v1.15 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -257,7 +257,7 @@
       <button type="button" id="brm-xlsx" title="Télécharger le tableau affiché (filtres, tri et colonnes en cours) au format Excel">📊 Export Excel</button>
       <button type="button" id="brm-importer" title="Importer un Excel au format de l'export BRM : revue des nouveautés et modifications avant application">📥 Import Excel</button><input type="file" id="brm-import-fichier" accept=".xlsx" style="display:none;">
       <button type="button" id="brm-pdf" title="Télécharger la liste affichée (avec le filtre en cours) au format PDF">📄 Export PDF</button>
-      <button type="button" id="brm-copier" title="Copie la liste (demandes + éléments RIDA) en texte, pour un mail ou un compte rendu">📋 Copier</button>
+      <button type="button" class="btn-brm-actualiser" title="Relire les données (RIDA et demandes) et rafraîchir">🔄 Actualiser</button><button type="button" id="brm-copier" title="Copie la liste (demandes + éléments RIDA) en texte, pour un mail ou un compte rendu">📋 Copier</button>
       <span id="brm-msg" class="msg-export-activite"></span>
       <span id="brm-info" class="kanban-filtre-info"></span>
     </div>
@@ -267,7 +267,7 @@
         <button type="button" id="compil-prec" title="Compil précédente">◀</button><button type="button" id="compil-aujourdhui" title="Compil du mercredi en cours / à venir">Cette compil</button><button type="button" id="compil-suiv" title="Compil suivante">▶</button>
         <b id="compil-libelle"></b>
         <input type="search" id="compil-recherche" placeholder="🔍 Filtrer (titre, Ref BRM, porteur…)" style="min-width:220px;">
-        <button type="button" id="compil-copier" title="Copie les actions faites (texte) pour le compte rendu">📋 Copier les nouvelles</button><span id="compil-msg" class="msg-export-activite"></span>
+        <button type="button" class="btn-brm-actualiser" title="Relire les données (RIDA et demandes) et rafraîchir">🔄 Actualiser</button><button type="button" id="compil-copier" title="Copie les actions faites (texte) pour le compte rendu">📋 Copier les nouvelles</button><span id="compil-msg" class="msg-export-activite"></span>
         <span id="compil-info" class="kanban-filtre-info"></span>
       </div>
             <div id="compil-zone"></div>

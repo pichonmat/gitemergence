@@ -1,6 +1,6 @@
-// Widget Emergence — v1.14
-// Numéro de release : <majeure>.<build> (1.14 = release majeure 1, build 14).
-const VERSION_WIDGET = "1.14";
+// Widget Emergence — v1.15
+// Numéro de release : <majeure>.<build> (1.15 = release majeure 1, build 15).
+const VERSION_WIDGET = "1.15";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -547,6 +547,7 @@ async function appliquerActionsSerie(actions) {
     // Une ligne RIDA de journal a pu être ajoutée : on relit la table RIDA (liste, colonne « Modifié le », fiche).
     try { ridaToutes = tableVersLignes(await grist.docApi.fetchTable(TABLE_RIDA)); } catch (e) { console.error("Rechargement RIDA :", e); }
   }
+  brmApresEcriture(); // v1.15 : tient le reporting BRM à jour après toute écriture du widget
   return resultat;
 }
 
@@ -6495,17 +6496,35 @@ document.getElementById("tag-messages").addEventListener("click", () => basculer
 // « Cette semaine » = reporting hebdomadaire ; « Aujourd'hui » = situation à date (statuts, porteurs, kanbans) ;
 // « Évolution » = évolution dans le temps (actions par semaine, délais de traitement). L'ancien onglet Activité est absorbé.
 let sousOngletReporting = "aujourdhui";
+// --- Actualisation du reporting BRM (v1.15) : relit RIDA + demandes puis réaffiche l'onglet BRM actif (tableau ou compil).
+function brmEstVisible() { const pb = document.getElementById("reporting-pane-brm"); return !!pb && pb.offsetParent !== null; }
+function brmRedessiner() { const pb = document.getElementById("reporting-pane-brm"); if (!pb) return; if (pb.getAttribute("data-brm-vue") === "compil") afficherCompil(); else afficherBrm(); }
+let brmRechargeEnCours = false;
+async function brmRecharger(avecMessage) {
+  if (brmRechargeEnCours) return; brmRechargeEnCours = true;
+  const btns = document.querySelectorAll(".btn-brm-actualiser"); btns.forEach(b => { b.disabled = true; });
+  try {
+    ridaToutes = tableVersLignes(await grist.docApi.fetchTable(TABLE_RIDA));
+    await chargerTablePrincipale();
+    if (typeof compilChargerHistorique === "function") await compilChargerHistorique();
+    brmRedessiner();
+  } catch (e) { console.error("Actualisation BRM :", e); }
+  btns.forEach(b => { b.disabled = false; }); brmRechargeEnCours = false;
+}
+function brmApresEcriture() { if (brmEstVisible()) setTimeout(() => brmRecharger(), 300); }
+
 function afficherSousOngletReporting(choix) {
   if (choix) sousOngletReporting = choix;
   const panneaux = { semaine: "reporting-pane-semaine", aujourdhui: "reporting-pane-aujourdhui", evolution: "reporting-pane-evolution", cartographie: "reporting-pane-cartographie", brm: "reporting-pane-brm" }; // (« reporting-aujourdhui » est déjà le bouton Semaine en cours)
   Object.keys(panneaux).forEach(k => { const el = document.getElementById(panneaux[k]); if (el) el.style.display = k === sousOngletReporting ? "" : "none"; });
   document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.classList.toggle("actif", b.getAttribute("data-sous-onglet") === sousOngletReporting));
   if (sousOngletReporting === "semaine") afficherReporting();
-  else if (sousOngletReporting === "brm") { initialiserBrm(); const pb = document.getElementById("reporting-pane-brm"); if (pb && pb.getAttribute("data-brm-vue") === "compil") brmBasculerVue("compil"); else afficherBrm(); }
+  else if (sousOngletReporting === "brm") { initialiserBrm(); brmRecharger(); const pb = document.getElementById("reporting-pane-brm"); if (pb && pb.getAttribute("data-brm-vue") === "compil") brmBasculerVue("compil"); else afficherBrm(); }
   else if (sousOngletReporting === "cartographie") { initialiserCartographie(); rendreStatutsCartographie(); afficherCartographie(); }
   else afficherActivite();
 }
 document.querySelectorAll("#sous-onglets-reporting .sous-onglet-reporting").forEach(b => b.addEventListener("click", () => afficherSousOngletReporting(b.getAttribute("data-sous-onglet"))));
+document.querySelectorAll(".btn-brm-actualiser").forEach(b => b.addEventListener("click", () => brmRecharger()));
 
 // --- Reporting › BRM (v0.260) ---
 // Une ligne par demande ayant une Ref BRM (titre, porteur, demandeur) ; dessous, en petit : les éléments RIDA à venir (ou actions ouvertes en retard)
@@ -7050,7 +7069,7 @@ function brmBasculerVue(v) {
   const pane = document.getElementById("reporting-pane-brm"); if (!pane) return;
   pane.setAttribute("data-brm-vue", v);
   document.querySelectorAll("#brm-onglets .brm-onglet").forEach(b => b.classList.toggle("actif", b.getAttribute("data-brm-onglet") === v));
-  if (v === "compil") { afficherCompil(); compilChargerHistorique().then(() => { if (pane.getAttribute("data-brm-vue") === "compil") afficherCompil(); }); }
+  if (v === "compil") { afficherCompil(); brmRecharger(); }
   else afficherBrm();
 }
 (function initCompil() {
