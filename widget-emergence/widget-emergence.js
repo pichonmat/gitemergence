@@ -1,6 +1,6 @@
-// Widget Emergence — v0.285
+// Widget Emergence — v0.286
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.285";
+const VERSION_WIDGET = "0.286";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6350,6 +6350,222 @@ function exporterXlsxBrm() {
   } catch (e) { console.error("Export Excel BRM :", e); msg.textContent = "⚠️ " + e.message; }
   setTimeout(() => { msg.textContent = ""; }, 3000);
 }
+// ===================== Import Excel BRM (v0.286) =====================
+// Lit un .xlsx (même format que « Export Excel » du reporting BRM) puis affiche un tableau de revue : lignes nouvelles / modifiées surlignées,
+// application sélective ligne par ligne. Lecteur .xlsx interne (zip + XML du navigateur) : aucune bibliothèque, aucun code externe.
+const BRM_IMPORT_COLONNES = ["Ref_BRM", "Statut", "Titre", "Objet_de_la_demande", "Date_de_soumission", "Date_Go_NoGo_SDID", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation"];
+const BRM_IMPORT_DATES = ["Date_de_soumission", "Date_Go_NoGo_SDID", "Date_MVP_previsionnelle", "Date_MVP_realisee"];
+let brmImport = null; // { nomFichier, lignes:[...], masquerIdentiques, selection:Set }
+
+async function inflaterBrut(octets) {
+  if (typeof DecompressionStream === "undefined") throw new Error("Ce navigateur ne sait pas décompresser les fichiers Excel (DecompressionStream absent).");
+  const flux = new Blob([octets]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(flux).arrayBuffer());
+}
+async function dezipper(buffer) {
+  const u = new Uint8Array(buffer), dv = new DataView(buffer), fichiers = {};
+  let eocd = -1;
+  for (let i = u.length - 22; i >= Math.max(0, u.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("Ce fichier n'est pas un classeur Excel (.xlsx) valide.");
+  const n = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+  const dec = new TextDecoder("utf-8");
+  for (let k = 0; k < n; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const methode = dv.getUint16(p + 10, true), tc = dv.getUint32(p + 20, true), ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const nom = dec.decode(u.subarray(p + 46, p + 46 + ln));
+    if (/^xl\/(sharedStrings\.xml|worksheets\/sheet\d+\.xml|workbook\.xml)$/.test(nom)) {
+      const dl = dv.getUint16(off + 26, true), de = dv.getUint16(off + 28, true), debut = off + 30 + dl + de, brut = u.subarray(debut, debut + tc);
+      fichiers[nom] = dec.decode(methode === 0 ? brut : methode === 8 ? await inflaterBrut(brut) : (() => { throw new Error("Compression non gérée (" + methode + ")."); })());
+    }
+    p += 46 + ln + le + lc;
+  }
+  return fichiers;
+}
+async function lireXlsxPremiereFeuille(buffer) {
+  const f = await dezipper(buffer), parser = new DOMParser();
+  const feuilles = Object.keys(f).filter(k => /worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => parseInt(a.match(/(\d+)\.xml/)[1], 10) - parseInt(b.match(/(\d+)\.xml/)[1], 10));
+  if (!feuilles.length) throw new Error("Aucune feuille trouvée dans le classeur.");
+  const texteNoeud = (el) => [...el.getElementsByTagName("t")].map(t => t.textContent).join("");
+  const partages = [];
+  if (f["xl/sharedStrings.xml"]) [...parser.parseFromString(f["xl/sharedStrings.xml"], "application/xml").getElementsByTagName("si")].forEach(si => partages.push(texteNoeud(si)));
+  const doc = parser.parseFromString(f[feuilles[0]], "application/xml"), lignes = [];
+  [...doc.getElementsByTagName("row")].forEach(row => {
+    const cellules = [];
+    [...row.getElementsByTagName("c")].forEach(c => {
+      const ref = c.getAttribute("r") || "", m = /^([A-Z]+)/.exec(ref); if (!m) return;
+      let idx = 0; for (const ch of m[1]) idx = idx * 26 + (ch.charCodeAt(0) - 64); idx -= 1;
+      const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0];
+      let val = "", num = false;
+      if (t === "s") val = partages[parseInt(v ? v.textContent : "-1", 10)] || "";
+      else if (t === "inlineStr") val = texteNoeud(c);
+      else if (v) { if (t === "str" || t === "e") val = v.textContent; else if (t === "b") val = v.textContent === "1" ? "VRAI" : "FAUX"; else { val = Number(v.textContent); num = true; } }
+      cellules[idx] = { v: val, num };
+    });
+    lignes.push(cellules);
+  });
+  return lignes;
+}
+function brmImportTexte(c) { return c === undefined || c === null || c.v === undefined ? "" : (c.num ? String(c.v) : String(c.v)).replace(/\r\n?/g, "\n").trim(); }
+function brmImportDate(c) { // → { epoch|null, invalide:bool, texte }
+  if (!c || c.v === "" || c.v === undefined) return { epoch: null, invalide: false, texte: "" };
+  if (c.num) { const e = Math.round((c.v - 25569) * 86400); return { epoch: e, invalide: !(e > 0), texte: formaterDate(e) }; }
+  const t = String(c.v).trim(); let m;
+  if ((m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(t))) { const e = Math.floor(Date.UTC(+m[3], +m[2] - 1, +m[1]) / 1000); return { epoch: e, invalide: false, texte: formaterDate(e) }; }
+  if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t))) { const e = Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000); return { epoch: e, invalide: false, texte: formaterDate(e) }; }
+  return { epoch: null, invalide: true, texte: t };
+}
+function brmImportColRef() { const l = lignesEmergence.find(x => Object.keys(x).some(k => k.replace(/_/g, "").toLowerCase() === "refbrm")); return l ? Object.keys(l).find(k => k.replace(/_/g, "").toLowerCase() === "refbrm") : "Ref_BRM"; }
+function brmImportRefNumerique() { const k = brmImportColRef(); return lignesEmergence.some(l => typeof l[k] === "number" && l[k] !== 0) || lignesEmergence.every(l => l[k] === 0 || l[k] === null || typeof l[k] === "number"); }
+function brmImportStatutValide(t) { const v = String(t || "").trim().toLowerCase(); const s = STATUTS.find(x => x.nom.toLowerCase() === v); return s ? s.nom : null; }
+const brmImportNorm = (t) => normaliserTexteRecherche(String(t || "").replace(/\s+/g, " ").trim());
+
+// Analyse : rapproche chaque ligne Excel d'une demande (1) par Ref BRM, sinon (2) par titre parmi les demandes sans Ref BRM (0 / vide), sinon « nouveau ».
+function brmImportAnalyser(lignesXlsx) {
+  if (!lignesXlsx.length) throw new Error("Le fichier est vide.");
+  const entetes = (lignesXlsx[0] || []).map(c => brmImportNorm(brmImportTexte(c))), colIdx = {};
+  BRM_COLONNES.forEach(([cle, lib]) => { const i = entetes.findIndex(h => h === brmImportNorm(lib) || h === brmImportNorm(cle)); if (i >= 0) colIdx[cle] = i; });
+  if (colIdx.Ref_BRM === undefined && colIdx.Titre === undefined) throw new Error("Colonnes « Ref BRM » et « Titre » introuvables : le fichier n'a pas le format de l'export BRM.");
+  const colRef = brmImportColRef();
+  const parRef = new Map(), sansRef = [];
+  lignesEmergence.forEach(l => { const r = String(l[colRef] == null ? "" : l[colRef]).trim(); if (r && r !== "0") { if (!parRef.has(r)) parRef.set(r, []); parRef.get(r).push(l); } else sansRef.push(l); });
+  const dejaPris = new Set(), res = [];
+  lignesXlsx.slice(1).forEach((cells, i) => {
+    const get = (c) => colIdx[c] === undefined ? undefined : cells[colIdx[c]];
+    const vides = Object.values(colIdx).every(ix => brmImportTexte(cells[ix]) === "");
+    if (!cells || vides) return;
+    const valeurs = {}, alertes = [];
+    BRM_IMPORT_COLONNES.forEach(c => {
+      if (colIdx[c] === undefined) return;
+      if (BRM_IMPORT_DATES.includes(c)) { const d = brmImportDate(get(c)); valeurs[c] = d; if (d.invalide) alertes.push("Date illisible dans « " + (BRM_COLONNES.find(x => x[0] === c) || [0, c])[1] + " » : « " + d.texte + " »"); }
+      else valeurs[c] = brmImportTexte(get(c));
+    });
+    const ref = valeurs.Ref_BRM === undefined ? "" : String(valeurs.Ref_BRM).replace(/\.0+$/, "");
+    const titre = valeurs.Titre === undefined ? "" : valeurs.Titre;
+    let ligne = null;
+    if (ref && ref !== "0") { const c = (parRef.get(ref) || []).filter(l => !dejaPris.has(l.id)); ligne = c.find(l => brmImportNorm(l.Titre) === brmImportNorm(titre)) || c[0] || null; }
+    if (!ligne && titre) ligne = sansRef.find(l => !dejaPris.has(l.id) && brmImportNorm(l.Titre) === brmImportNorm(titre)) || null;
+    if (ligne) dejaPris.add(ligne.id);
+    const changes = {};
+    if (ligne) {
+      BRM_IMPORT_COLONNES.forEach(c => {
+        if (!(c in valeurs)) return;
+        const nv = valeurs[c];
+        if (c === "Ref_BRM") { const av = String(ligne[colRef] == null ? "" : ligne[colRef]).trim(); if (nv !== "" && nv !== av) changes[c] = { avant: av || "—", apres: nv, ecrire: nv }; return; }
+        if (BRM_IMPORT_DATES.includes(c)) { if (nv.epoch !== null && nv.epoch !== (ligne[c] || null)) changes[c] = { avant: formaterDate(ligne[c]) || "—", apres: nv.texte, ecrire: nv.epoch }; return; }
+        if (nv === "") return; // cellule vide dans l'Excel = pas de modification (rien n'est effacé)
+        if (c === "Statut") { const ok = brmImportStatutValide(nv); if (!ok) { alertes.push("Statut inconnu : « " + nv + " » (ignoré)"); return; } if (ok !== normaliserStatut(ligne.Statut)) changes[c] = { avant: ligne.Statut || "—", apres: ok, ecrire: ok }; return; }
+        if (brmImportNorm(nv) !== brmImportNorm(ligne[c])) changes[c] = { avant: String(ligne[c] || "—").replace(/\s+/g, " ").trim(), apres: nv.replace(/\s+/g, " ").trim(), ecrire: nv };
+      });
+    } else if (valeurs.Statut && !brmImportStatutValide(valeurs.Statut)) alertes.push("Statut inconnu : « " + valeurs.Statut + " » (« Nouveau » sera utilisé)");
+    res.push({ num: i + 2, ligne, valeurs, changes, alertes, etat: !ligne ? "nouveau" : Object.keys(changes).length ? "modifie" : "identique" });
+  });
+  return res;
+}
+function brmImportAppliquable(r) { return r.etat !== "identique" && (r.etat === "nouveau" ? !!(r.valeurs.Titre || r.valeurs.Ref_BRM) : true); }
+function brmImportModale() {
+  let fond = document.getElementById("brm-import-fond");
+  if (!fond) {
+    fond = document.createElement("div"); fond.id = "brm-import-fond"; fond.className = "modale-fond";
+    fond.innerHTML = "<div class='modale-boite brm-import-boite'></div>";
+    document.body.appendChild(fond);
+    fond.addEventListener("click", brmImportClic); fond.addEventListener("change", brmImportChange);
+  }
+  fond.style.display = "flex"; return fond.querySelector(".brm-import-boite");
+}
+function brmImportRendre(message, erreur) {
+  const b = brmImportModale(), st = brmImport, cols = BRM_IMPORT_COLONNES;
+  const nN = st.lignes.filter(r => r.etat === "nouveau").length, nM = st.lignes.filter(r => r.etat === "modifie").length, nI = st.lignes.length - nN - nM;
+  const visibles = st.lignes.filter(r => !(st.masquerIdentiques && r.etat === "identique"));
+  const lib = (c) => (BRM_COLONNES.find(x => x[0] === c) || [c, c])[1];
+  const cellule = (r, c) => {
+    const nv = r.valeurs[c], txt = nv === undefined ? "" : (BRM_IMPORT_DATES.includes(c) ? nv.texte : nv), ch = r.changes[c];
+    if (r.etat === "nouveau") return "<td title=\"" + escapeHtml(txt) + "\">" + escapeHtml(txt) + "</td>";
+    if (ch) return "<td class='bi-modif' title=\"" + escapeHtml("Avant : " + ch.avant) + "\"><b>" + escapeHtml(ch.apres) + "</b><div class='bi-avant'>avant : " + escapeHtml(ch.avant) + "</div></td>";
+    return "<td class='bi-egal' title=\"" + escapeHtml(txt) + "\">" + escapeHtml(txt) + "</td>";
+  };
+  b.innerHTML =
+    "<div class='modale-titre'>📥 Import Excel BRM — revue des modifications <span style='font-weight:400;color:#777;font-size:0.8em;'>" + escapeHtml(st.nomFichier) + "</span></div>" +
+    "<div class='bi-barre'><span class='bi-badge bi-n'>" + nN + " nouvelle(s)</span><span class='bi-badge bi-m'>" + nM + " modifiée(s)</span><span class='bi-badge bi-i'>" + nI + " identique(s)</span>" +
+    "<label><input type='checkbox' id='bi-masquer'" + (st.masquerIdentiques ? " checked" : "") + "> Masquer les identiques</label>" +
+    "<button type='button' data-bi='tout'>☑ Tout sélectionner (nouvelles + modifiées)</button><button type='button' data-bi='rien'>☐ Tout désélectionner</button>" +
+    "<button type='button' data-bi='appliquer' class='bi-appliquer'" + (st.selection.size ? "" : " disabled") + ">✔ Appliquer la sélection (" + st.selection.size + ")</button>" +
+    "<button type='button' data-bi='fermer'>Fermer</button></div>" +
+    "<div class='bi-aide'>Seules les colonnes Ref BRM, Statut, Titre, Objet, dates (entrée, Go/noGo, MVP) et Organisation sont importées. Une cellule vide dans l'Excel n'efface rien. Demandeur, Porteur, Offres &amp; Services, 1er atelier et RIDA ne sont pas modifiés.</div>" +
+    "<div class='modale-msg" + (erreur ? " erreur" : "") + "' id='bi-msg'>" + escapeHtml(message || "") + "</div>" +
+    "<div class='bi-defile'><table class='bi-table'><thead><tr><th></th><th>État</th><th>Demande</th>" + cols.map(c => "<th>" + escapeHtml(lib(c)) + "</th>").join("") + "<th>Alertes</th></tr></thead><tbody>" +
+    (visibles.length ? visibles.map(r => {
+      const i = st.lignes.indexOf(r), ok = brmImportAppliquable(r);
+      return "<tr class='bi-" + r.etat + "'><td><input type='checkbox' data-bi-i='" + i + "'" + (st.selection.has(i) ? " checked" : "") + (ok ? "" : " disabled") + "></td>" +
+        "<td><span class='bi-etat bi-etat-" + r.etat + "'>" + (r.etat === "nouveau" ? "🆕 Nouveau" : r.etat === "modifie" ? "✏️ Modifié" : "= Identique") + "</span><div class='bi-avant'>Excel l." + r.num + "</div></td>" +
+        "<td>" + (r.ligne ? escapeHtml(refDemande(r.ligne.id)) : "—") + "</td>" + cols.map(c => cellule(r, c)).join("") +
+        "<td class='bi-alerte'>" + escapeHtml(r.alertes.join(" ; ")) + "</td></tr>";
+    }).join("") : "<tr><td colspan='" + (cols.length + 4) + "' style='padding:14px;color:#777;'>Aucune ligne à afficher.</td></tr>") + "</tbody></table></div>";
+}
+function brmImportClic(e) {
+  const st = brmImport; if (!st) return;
+  const bt = e.target.closest("[data-bi]"); if (!bt) { if (e.target.id === "brm-import-fond") { /* clic hors boîte : on garde la revue ouverte */ } return; }
+  const a = bt.getAttribute("data-bi");
+  if (a === "fermer") { document.getElementById("brm-import-fond").style.display = "none"; brmImport = null; }
+  else if (a === "tout") { st.selection = new Set(st.lignes.map((r, i) => brmImportAppliquable(r) ? i : -1).filter(i => i >= 0 && !(st.masquerIdentiques && st.lignes[i].etat === "identique"))); brmImportRendre(); }
+  else if (a === "rien") { st.selection.clear(); brmImportRendre(); }
+  else if (a === "appliquer") brmImportAppliquer();
+}
+function brmImportChange(e) {
+  const st = brmImport; if (!st) return;
+  if (e.target.id === "bi-masquer") { st.masquerIdentiques = e.target.checked; brmImportRendre(); return; }
+  const i = e.target.getAttribute && e.target.getAttribute("data-bi-i");
+  if (i !== null && i !== undefined) { if (e.target.checked) st.selection.add(Number(i)); else st.selection.delete(Number(i)); brmImportRendre(); }
+}
+async function brmImportAppliquer() {
+  const st = brmImport; if (!st || !st.selection.size) return;
+  const choisies = [...st.selection].map(i => st.lignes[i]).filter(r => r && brmImportAppliquable(r));
+  const nN = choisies.filter(r => r.etat === "nouveau").length, nM = choisies.length - nN;
+  if (!window.confirm("Appliquer " + nM + " modification(s) et créer " + nN + " nouvelle(s) demande(s) dans Émergence ?")) return;
+  const colRef = brmImportColRef(), refNum = brmImportRefNumerique();
+  const ecrireRef = (v) => refNum && /^\d+$/.test(String(v)) ? Number(v) : v;
+  try {
+    const maj = [];
+    choisies.filter(r => r.etat === "modifie").forEach(r => {
+      const champs = {}; Object.keys(r.changes).forEach(c => { champs[c === "Ref_BRM" ? colRef : c] = c === "Ref_BRM" ? ecrireRef(r.changes[c].ecrire) : r.changes[c].ecrire; });
+      maj.push(["UpdateRecord", TABLE_PRINCIPALE, r.ligne.id, champs]);
+    });
+    if (maj.length) await appliquerActions(maj);
+    for (const r of choisies.filter(x => x.etat === "nouveau")) {
+      const v = r.valeurs, champs = { Statut: brmImportStatutValide(v.Statut) || NOM_STATUT.nouveau };
+      if (v.Titre) champs.Titre = v.Titre;
+      if (v.Objet_de_la_demande) champs.Objet_de_la_demande = v.Objet_de_la_demande;
+      if (v.Organisation) champs.Organisation = v.Organisation;
+      if (v.Ref_BRM) champs[colRef] = ecrireRef(v.Ref_BRM);
+      BRM_IMPORT_DATES.forEach(c => { if (v[c] && v[c].epoch !== null) champs[c] = v[c].epoch; });
+      if (!champs.Date_de_soumission) champs.Date_de_soumission = aujourdHuiEpoch();
+      const resultat = await appliquerActions([["AddRecord", TABLE_PRINCIPALE, null, champs]]);
+      let id = resultat && resultat.retValues ? resultat.retValues[0] : null; if (Array.isArray(id)) id = id[0];
+      if (typeof id === "number" && journalModificationsActif) await appliquerActions([["AddRecord", TABLE_RIDA, null, { ID2: id, RIDA: "I", Pour_le: aujourdHuiEpoch(), Fait_le: aujourdHuiEpoch(), Description: "Création (import Excel BRM)" }]]);
+    }
+    await chargerTablePrincipale(); await chargerTablesAnnexes();
+    if (typeof remplirOptionsFiltres === "function") remplirOptionsFiltres();
+    afficherListe(); afficherBrm();
+    st.lignes = brmImportAnalyser(st.brutes); st.selection = new Set();
+    brmImportRendre("✅ " + nM + " modification(s) appliquée(s), " + nN + " demande(s) créée(s). Le tableau ci-dessous est recalculé : les lignes traitées sont maintenant identiques.");
+  } catch (err) { console.error("Import BRM :", err); brmImportRendre("⚠️ Échec : " + err.message, true); }
+}
+async function brmImportFichier(fichier) {
+  const msg = document.getElementById("brm-msg");
+  try {
+    msg.textContent = "Lecture du fichier…";
+    const brutes = await lireXlsxPremiereFeuille(await fichier.arrayBuffer());
+    brmImport = { nomFichier: fichier.name, brutes, lignes: brmImportAnalyser(brutes), masquerIdentiques: false, selection: new Set() };
+    msg.textContent = "";
+    brmImportRendre();
+  } catch (e) { console.error("Import Excel BRM :", e); msg.textContent = "⚠️ " + e.message; setTimeout(() => { msg.textContent = ""; }, 8000); }
+}
+(function initImportBrm() {
+  const bouton = document.getElementById("brm-importer"), saisie = document.getElementById("brm-import-fichier");
+  if (!bouton || !saisie) return;
+  bouton.addEventListener("click", () => { saisie.value = ""; saisie.click(); });
+  saisie.addEventListener("change", () => { if (saisie.files && saisie.files[0]) brmImportFichier(saisie.files[0]); });
+})();
+
 function exporterPdfBrm() {
   const msg = document.getElementById("brm-msg");
   try { const octets = construirePdfBrm().finir("Émergence — Suivi BRM"); telechargerBlob(new Blob([octets], { type: "application/pdf" }), "suivi_brm_" + new Date().toISOString().slice(0, 10) + ".pdf"); msg.textContent = "✅ PDF généré"; }

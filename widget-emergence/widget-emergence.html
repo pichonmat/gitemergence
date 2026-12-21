@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.285 -->
+<!-- Widget Emergence — v0.286 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -247,6 +247,7 @@
       <label class="filtre-archivees"><input type="checkbox" id="brm-archivees"> Inclure les clôturées</label>
       <span style="position:relative;display:inline-block;"><button type="button" id="brm-colonnes" title="Afficher / masquer des colonnes">🗂 Colonnes</button><div id="brm-popup-colonnes" class="brm-popup-colonnes" style="display:none;"></div></span>
       <button type="button" id="brm-xlsx" title="Télécharger le tableau affiché (filtres, tri et colonnes en cours) au format Excel">📊 Export Excel</button>
+      <button type="button" id="brm-importer" title="Importer un Excel au format de l'export BRM : revue des nouveautés et modifications avant application">📥 Import Excel</button><input type="file" id="brm-import-fichier" accept=".xlsx" style="display:none;">
       <button type="button" id="brm-pdf" title="Télécharger la liste affichée (avec le filtre en cours) au format PDF">📄 Export PDF</button>
       <button type="button" id="brm-copier" title="Copie la liste (demandes + éléments RIDA) en texte, pour un mail ou un compte rendu">📋 Copier</button>
       <span id="brm-msg" class="msg-export-activite"></span>
@@ -1502,6 +1503,24 @@
   .btn-config-colonnes { font-size: calc(14px * var(--echelle-texte)); padding: 5px 9px; line-height: 1; }
   #popup-config-colonnes { padding: 8px 10px; min-width: 200px; }
   .badge-cloture { display:inline-block; background:#475569; color:#fff; font-weight:700; font-size:12px; padding:2px 8px; border-radius:10px; white-space:nowrap; }
+  #brm-import-fond .brm-import-boite { width: 96vw !important; max-width: none !important; height: 92vh; display: flex; flex-direction: column; box-sizing: border-box; }
+  .bi-barre { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+  .bi-badge { padding:2px 10px; border-radius:10px; font-weight:700; font-size:12px; }
+  .bi-n { background:#dcfce7; color:#166534; } .bi-m { background:#fef3c7; color:#92400e; } .bi-i { background:#e5e7eb; color:#374151; }
+  .bi-appliquer { background:#166534; color:#fff; font-weight:700; border-radius:4px; padding:3px 12px; }
+  .bi-appliquer:disabled { background:#9ca3af; }
+  .bi-aide { font-size:0.82em; color:#6b7280; margin-bottom:4px; }
+  .bi-defile { flex:1 1 auto; min-height:0; overflow:auto; border:1px solid #ccd; }
+  .bi-table { border-collapse:collapse; width:100%; font-size:12.5px; table-layout:auto !important; }
+  .bi-table th, .bi-table td { overflow:visible !important; text-overflow:clip !important; }
+  .bi-table td { white-space:normal; word-break:break-word; }
+  .bi-table th { position:sticky; top:0; background:#1f2937; color:#fff; padding:4px 6px; text-align:left; z-index:2; white-space:nowrap; }
+  .bi-table td { border-bottom:1px solid #e5e7eb; padding:3px 6px; vertical-align:top; max-width:280px; }
+  .bi-nouveau td { background:#ecfdf5; } .bi-identique td { color:#6b7280; }
+  .bi-table td.bi-modif { background:#fde68a; }
+  .bi-avant { font-size:10.5px; color:#6b7280; font-weight:400; }
+  .bi-etat { font-weight:700; white-space:nowrap; } .bi-etat-nouveau { color:#166534; } .bi-etat-modifie { color:#92400e; }
+  .bi-alerte { color:#b00020; font-size:11.5px; }
   .ligne-config-colonne { display:flex; align-items:center; gap:6px; }
   .nom-config-colonne { flex:1; }
   .btn-ordre-colonne { cursor:pointer; color:#3b5bdb; font-size:11px; padding:0 3px; user-select:none; }
