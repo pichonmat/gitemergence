@@ -1,6 +1,6 @@
-// Widget Emergence — v1.20
-// Numéro de release : <majeure>.<build> (1.20 = release majeure 1, build 20).
-const VERSION_WIDGET = "1.20";
+// Widget Emergence — v1.21
+// Numéro de release : <majeure>.<build> (1.21 = release majeure 1, build 21).
+const VERSION_WIDGET = "1.21";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -1792,6 +1792,7 @@ function construirePopupConfigColonnes() {
 
 // Applique l'affichage/masquage des colonnes (en-têtes + cellules) selon colonnesVisibles.
 function appliquerVisibiliteColonnes() {
+  try { vuesVerifierSelection(); } catch (e) { /* non bloquant */ }
   const table = document.getElementById("table-liste");
   if (!table) return;
   table.querySelectorAll("thead th[data-col]").forEach(th => {
@@ -2325,36 +2326,52 @@ function vuesAppliquer(v) {
   reordonnerColonnesListe(); appliquerLargeursColonnes(); appliquerVisibiliteColonnes(); construirePopupConfigColonnes();
   afficherListe(); mettreAJourIconesFiltreListe();
 }
-function vuesRafraichirListe(selection) {
-  const sel = document.getElementById("select-vues"); if (!sel) return;
-  const liste = vuesLire(), courant = selection !== undefined ? selection : sel.value;
-  sel.innerHTML = "<option value=''>📑 Vues" + (liste.length ? " (" + liste.length + ")" : "") + "…</option>" + liste.map(v => "<option value=\"" + escapeHtml(v.nom) + "\">" + escapeHtml(v.nom) + "</option>").join("");
-  sel.value = liste.some(v => v.nom === courant) ? courant : "";
-  const sup = document.getElementById("btn-vue-supprimer"); if (sup) sup.disabled = !sel.value;
+// Vue active : elle repasse sur « Vues » dès que filtres, colonnes ou ordre des colonnes ne correspondent plus à la vue appliquée.
+let vueActive = "", vueSignature = "", vuesEnApplication = false;
+function vuesVerifierSelection() {
+  if (!vueActive || vuesEnApplication) return;
+  if (JSON.stringify(vuesCapturer()) !== vueSignature) { vueActive = ""; vuesRafraichirListe(); }
+}
+function vuesRafraichirListe() {
+  const btn = document.getElementById("btn-vues"), pop = document.getElementById("popup-vues"); if (!btn || !pop) return;
+  const liste = vuesLire();
+  if (vueActive && !liste.some(v => v.nom === vueActive)) vueActive = "";
+  btn.textContent = "📑 " + (vueActive || "Vues" + (liste.length ? " (" + liste.length + ")" : "")) + " ▾";
+  btn.classList.toggle("actif", !!vueActive);
+  pop.innerHTML = liste.length ? liste.map(v => "<div class='vue-item" + (v.nom === vueActive ? " vue-courante" : "") + "' data-nom=\"" + escapeHtml(v.nom) + "\"><span class='vue-nom'>" + escapeHtml(v.nom) + "</span><button type='button' class='vue-suppr' title='Supprimer cette vue'>🗑</button></div>").join("")
+    : "<div class='vue-vide'>Aucune vue enregistrée.<br>Réglez filtres et colonnes puis cliquez sur 💾.</div>";
 }
 (function initVuesDemandes() {
   const $ = (id) => document.getElementById(id);
-  if (!$("select-vues")) return;
-  const zone = $("vue-nom-zone"), champ = $("vue-nom");
-  $("select-vues").addEventListener("change", (e) => {
-    const v = vuesLire().find(x => x.nom === e.target.value);
-    $("btn-vue-supprimer").disabled = !v;
-    if (v) vuesAppliquer(v);
+  if (!$("btn-vues")) return;
+  const zone = $("vue-nom-zone"), champ = $("vue-nom"), pop = $("popup-vues");
+  const fermer = () => { pop.style.display = "none"; };
+  $("btn-vues").addEventListener("click", (e) => { e.stopPropagation(); vuesRafraichirListe(); pop.style.display = pop.style.display === "none" ? "" : "none"; });
+  document.addEventListener("click", (e) => { if (!e.target.closest("#conteneur-vues")) fermer(); });
+  pop.addEventListener("click", async (e) => {
+    const item = e.target.closest(".vue-item"); if (!item) return;
+    const nom = item.getAttribute("data-nom");
+    if (e.target.closest(".vue-suppr")) {
+      const b = e.target.closest(".vue-suppr");
+      if (!b.classList.contains("confirmer")) { b.classList.add("confirmer"); b.textContent = "Supprimer ?"; setTimeout(() => { if (b.isConnected) { b.classList.remove("confirmer"); b.textContent = "🗑"; } }, 3000); return; }
+      await vuesEcrire(vuesLire().filter(v => v.nom !== nom)); if (vueActive === nom) vueActive = ""; vuesRafraichirListe(); return;
+    }
+    const v = vuesLire().find(x => x.nom === nom); if (!v) return;
+    fermer(); vuesEnApplication = true;
+    try { vuesAppliquer(v); } finally { vuesEnApplication = false; }
+    vueActive = nom; vueSignature = JSON.stringify(vuesCapturer()); vuesRafraichirListe();
   });
-  $("btn-vue-enregistrer").addEventListener("click", () => { zone.style.display = ""; champ.value = $("select-vues").value || ""; champ.focus(); champ.select(); });
+  $("btn-vue-enregistrer").addEventListener("click", () => { zone.style.display = ""; champ.value = vueActive || ""; champ.focus(); champ.select(); });
   $("vue-nom-annuler").addEventListener("click", () => { zone.style.display = "none"; });
   const valider = async () => {
     const nom = champ.value.trim().slice(0, 40); if (!nom) { champ.focus(); return; }
     const liste = vuesLire().filter(v => v.nom !== nom); liste.push(Object.assign({ nom }, vuesCapturer()));
     liste.sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
-    await vuesEcrire(liste); zone.style.display = "none"; vuesRafraichirListe(nom);
+    await vuesEcrire(liste); zone.style.display = "none";
+    vueActive = nom; vueSignature = JSON.stringify(vuesCapturer()); vuesRafraichirListe();
   };
   $("vue-nom-ok").addEventListener("click", valider);
   champ.addEventListener("keydown", (e) => { if (e.key === "Enter") valider(); else if (e.key === "Escape") zone.style.display = "none"; });
-  $("btn-vue-supprimer").addEventListener("click", async () => {
-    const nom = $("select-vues").value; if (!nom) return;
-    await vuesEcrire(vuesLire().filter(v => v.nom !== nom)); vuesRafraichirListe("");
-  });
 })();
 
 // Champ de recherche globale : déclenché à partir de 3 caractères (légère temporisation pour ne pas
@@ -2556,6 +2573,7 @@ function infobulleObjetDemande(ligne) {
 
 let activiteRidaCache = new Map();
 function afficherListe() {
+  try { vuesVerifierSelection(); } catch (e) { /* non bloquant */ }
   try { majLegendePriorites(); } catch (e) { /* non bloquant */ }
   setTimeout(() => { try { migrerAnciensStatutsSiAdmin(); } catch (e) { /* non bloquant */ } }, 0);
   clearTimeout(timerEditionListe);
@@ -2703,6 +2721,7 @@ function afficherListe() {
 // Réordonne en-têtes et cellules selon ORDRE_COLONNES (les cellules sont générées dans l'ordre par défaut ;
 // on les repère par data-col pour pouvoir les replacer).
 function reordonnerColonnesListe() {
+  try { vuesVerifierSelection(); } catch (e) { /* non bloquant */ }
   const table = document.getElementById("table-liste");
   if (!table) return;
   const rangEntete = table.querySelector("thead tr");
