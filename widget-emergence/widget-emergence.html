@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v1.10 -->
+<!-- Widget Emergence — v1.11 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -248,7 +248,8 @@
     </div>
   </div>
   </div>
-  <div id="reporting-pane-brm" style="display:none;">
+  <div id="reporting-pane-brm" style="display:none;" data-brm-vue="tableau">
+    <div class="brm-onglets" id="brm-onglets"><button type="button" class="brm-onglet actif" data-brm-onglet="tableau">📋 Tableau</button><button type="button" class="brm-onglet" data-brm-onglet="compil" title="Aide à la compilation du mercredi : nouvelles, reste à faire, saisie en séance">🗓 Compil du mercredi</button></div>
     <div class="carto-barre">
       <input type="search" id="brm-recherche" placeholder="🔍 Filtre global (tous les champs)…" style="min-width:260px;">
       <label class="filtre-archivees"><input type="checkbox" id="brm-archivees"> Inclure les clôturées</label>
@@ -261,6 +262,20 @@
       <span id="brm-info" class="kanban-filtre-info"></span>
     </div>
     <div id="brm-zone"></div>
+    <div id="brm-vue-compil">
+      <div class="carto-barre compil-barre">
+        <button type="button" id="compil-prec" title="Compil précédente">◀</button><button type="button" id="compil-aujourdhui" title="Compil du mercredi en cours / à venir">Cette compil</button><button type="button" id="compil-suiv" title="Compil suivante">▶</button>
+        <b id="compil-libelle"></b>
+        <input type="search" id="compil-recherche" placeholder="🔍 Filtrer (titre, Ref BRM, porteur…)" style="min-width:220px;">
+        <label class="filtre-archivees"><input type="checkbox" id="compil-nouveautes"> Seulement nouveautés / retards</label>
+        <label class="filtre-archivees"><input type="checkbox" id="compil-archivees"> Inclure les clôturées</label>
+        <button type="button" id="compil-deplier">⊞ Tout déplier</button><button type="button" id="compil-replier">⊟ Tout replier</button>
+        <button type="button" id="compil-copier" title="Copie les nouvelles et retards (texte) pour le compte rendu">📋 Copier les nouvelles</button><span id="compil-msg" class="msg-export-activite"></span>
+        <span id="compil-info" class="kanban-filtre-info"></span>
+      </div>
+      <datalist id="compil-dl-porteurs"></datalist>
+      <div id="compil-zone"></div>
+    </div>
   </div>
   <div id="reporting-pane-cartographie" style="display:none;">
     <div class="carto-barre">
@@ -2077,6 +2092,29 @@
   .sb-aide { font-size:calc(11px * var(--echelle-texte)); color:#666; margin-top:6px; }
   .cellule-delai { text-align:right; } .cellule-delai.delai-fini { color:#000; } .cellule-delai.delai-cours { color:#15803d; font-weight:700; }
   #table-liste th[data-col=Delai_SD], #table-liste th[data-col=Delai_MAD] { text-align:right; }
+  .brm-onglets { display:flex; gap:4px; margin:6px 0 4px; }
+  .brm-onglet { border:1px solid #cbd5e1; background:#f8fafc; padding:5px 14px; border-radius:6px 6px 0 0; cursor:pointer; font:inherit; font-weight:600; color:#555; }
+  .brm-onglet.actif { background:#fff; color:#0f5f5a; border-color:#14a39a; border-bottom-color:#fff; }
+  #reporting-pane-brm[data-brm-vue=tableau] #brm-vue-compil, #reporting-pane-brm[data-brm-vue=compil] > .carto-barre, #reporting-pane-brm[data-brm-vue=compil] > #brm-zone { display:none; }
+  #brm-vue-compil .compil-barre { position:static; display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0; }
+  .cp-carte { border:1px solid #d8dee4; border-radius:8px; margin:6px 0; background:#fff; }
+  .cp-carte.ouvert { border-color:#14a39a; }
+  .cp-tete { display:flex; align-items:center; gap:8px; padding:6px 10px; cursor:pointer; flex-wrap:wrap; }
+  .cp-tete:hover { background:#f3f8f8; }
+  .cp-ref { font-weight:700; color:#0f5f5a; min-width:42px; } .cp-emg { color:#777; font-size:0.85em; }
+  .cp-titre { flex:1 1 240px; }
+  .cp-comptes { display:flex; gap:6px; align-items:center; margin-left:auto; flex-wrap:wrap; }
+  .cp-delai { font-size:0.85em; padding:1px 6px; border-radius:10px; background:#f3f4f6; } .cp-delai.delai-cours { color:#15803d; font-weight:700; } .cp-delai.delai-fini { color:#000; } .cp-delai-vide { color:#999; }
+  .cp-badge { font-size:0.85em; padding:1px 7px; border-radius:10px; background:#eef2f7; } .cp-badge-nouv { background:#dcfce7; color:#166534; font-weight:700; } .cp-badge-retard { background:#fee2e2; color:#991b1b; font-weight:700; }
+  .cp-corps { padding:4px 12px 10px 28px; border-top:1px solid #eef0f3; }
+  .cp-jalons, .cp-pers { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:0.9em; margin:5px 0; } .cp-jalons i, .cp-pers i { color:#777; font-style:normal; margin-right:4px; }
+  .cp-bloc { margin:8px 0; } .cp-bloc-titre { font-weight:700; margin-bottom:3px; color:#1a3a6b; }
+  .cp-ligne { display:flex; gap:8px; padding:2px 0; align-items:baseline; } .cp-date { color:#555; min-width:38px; font-variant-numeric:tabular-nums; }
+  .cp-type { font-weight:700; min-width:16px; text-align:center; } .cp-type-A { color:#c2570c; } .cp-type-D { color:#6b21a8; } .cp-type-I { color:#1e40af; } .cp-type-F { color:#0f766e; }
+  .cp-desc { flex:1; word-break:break-word; } .cp-qui { color:#555; font-size:0.9em; white-space:nowrap; } .cp-genre { color:#777; font-size:0.85em; }
+  .cp-retard .cp-date, .cp-retard .cp-desc { color:#b91c1c; } .cp-vide { color:#888; font-style:italic; }
+  .cp-form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:10px 0 6px; padding:8px; background:#f6faf9; border:1px dashed #9ccfc9; border-radius:6px; }
+  .cp-saisie { flex:1 1 280px; } .cp-porteur { width:170px; } .cp-msg.erreur { color:#b91c1c; } .cp-actions { display:flex; gap:8px; margin-top:6px; }
 </style>
 
 <div class="modale-fond" id="modale-ppt-fond" style="display:none;">
