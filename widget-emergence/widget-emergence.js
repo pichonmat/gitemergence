@@ -1,6 +1,6 @@
-// Widget Emergence — v1.8
-// Numéro de release : <majeure>.<build> (1.8 = release majeure 1, build 8).
-const VERSION_WIDGET = "1.8";
+// Widget Emergence — v1.9
+// Numéro de release : <majeure>.<build> (1.9 = release majeure 1, build 9).
+const VERSION_WIDGET = "1.9";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -3983,8 +3983,8 @@ function delaiBrmDemande(ligne, c1, c2, mois) {
 function delaiListe(ligne, col) { const d = DELAIS_BRM[col]; return delaiBrmDemande(ligne, d.debut, d.fin, d.mois); }
 function celluleDelaiHtml(ligne, col) {
   const r = delaiListe(ligne, col), d = DELAIS_BRM[col];
-  if (r.n === null) return "<td class='cellule-delai' style='text-align:center;color:#bbb;' title=\"" + escapeHtml(d.titre + (r.incoherent ? " : dates incohérentes" : " : date de début non renseignée")) + "\">" + (r.incoherent ? "⚠" : "—") + "</td>";
-  return "<td class='cellule-delai " + (r.depasse ? "delai-ko" : "delai-ok") + (r.enCours ? " delai-cours" : "") + "' style='text-align:center;' title=\"" + escapeHtml(d.titre + " : " + r.n + " jours ouvrés" + (r.enCours ? " (en cours, calculé jusqu'à aujourd'hui)" : "") + (r.depasse ? " — limite dépassée" : "")) + "\">" + r.n + " j" + (r.enCours ? "…" : "") + "</td>";
+  if (r.n === null) return "<td class='cellule-delai' style='text-align:right;color:#bbb;' title=\"" + escapeHtml(d.titre + (r.incoherent ? " : dates incohérentes" : " : date de début non renseignée")) + "\">" + (r.incoherent ? "⚠" : "—") + "</td>";
+  return "<td class='cellule-delai " + (r.enCours ? "delai-cours" : "delai-fini") + "' style='text-align:right;' title=\""  + escapeHtml(d.titre + " : " + r.n + " jours ouvrés" + (r.enCours ? " (en cours, calculé jusqu'à aujourd'hui)" : "") + (r.depasse ? " — limite dépassée" : "")) + "\">" + r.n + " j</td>";
 }
 
 // ----- Onglet « BRM » de la fiche : délais + schéma du processus (v1.5) -----
