@@ -1,6 +1,6 @@
-// Widget Emergence — v0.286
+// Widget Emergence — v0.287
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.286";
+const VERSION_WIDGET = "0.287";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -8221,6 +8221,8 @@ if (btnExportPdfActivite) btnExportPdfActivite.addEventListener("click", exporte
 let planningDecalage = 0; // 0 = semaine en cours
 const planningFiltres = { types: new Set(["A", "I", "D"]), porteur: "", partiePrenante: "", titre: "", organisation: "", general: "", actionsOuvertes: false, flags: new Set() };
 let planningMode = "rida"; // "rida" | "dem-passe" | "dem-dernier"
+let planningEmpiler = false;                  // v0.287 : regrouper (empiler) par porteur dans chaque jour
+const planningPilesRepliees = new Set();      // clés « jour|porteur » repliées
 const JOURS_COURTS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
 function datePlanningRida(r) {
@@ -8283,6 +8285,43 @@ function remplirListesFiltresPlanning() {
   if (dl) dl.innerHTML = acteursTriesParNom.map(a => "<option value=\"" + escapeHtml(nomActeurParId(a.id)) + "\"></option>").join("");
 }
 
+function planningCarteDemande({ id, r }, masquerPorteur) {
+        const d = nomDemandeParId2(r.ID2);
+        return "<div class='planning-carte planning-carte-demande' data-demande-id='" + id + "' title=\"" + escapeHtml((d.titre || "") + "\nDernier RIDA : " + (LIBELLES_TYPE_RIDA[r.RIDA] || "") + " — " + (r.Description || "")) + "\">" +
+          enteteOrgSponsor(d) +
+          "<div class='planning-carte-tete'><span class='planning-carte-type'>" + escapeHtml(d.statut || "—") + "</span></div>" +
+          "<div class='planning-carte-titre'><b>" + escapeHtml(d.titre || "—") + "</b></div>" +
+          "<div class='planning-carte-desc'>" + escapeHtml((LIBELLES_TYPE_RIDA[r.RIDA] || "") + " : " + (r.Description || "(sans description)")) + "</div>" +
+          (r.Porteur && !masquerPorteur ? "<div class='planning-carte-porteur'>" + escapeHtml(r.Porteur) + "</div>" : "") + "</div>";
+}
+function planningCarteRida(r, masquerPorteur) {
+        const d = nomDemandeParId2(r.ID2);
+        const fait = !!r.Fait_le && r.RIDA !== "I";
+        return "<div class='planning-carte planning-type-" + escapeHtml(r.RIDA || "") + (fait ? " planning-fait" : "") + "' data-demande-id='" + (d.id || "") + "' title=\"" + escapeHtml((LIBELLES_TYPE_RIDA[r.RIDA] || "") + " — " + (d.titre || "") + (r.Porteur ? " — " + r.Porteur : "") + "\n" + (r.Description || "")) + "\">" +
+          enteteOrgSponsor(d) +
+          "<div class='planning-carte-tete'><span class='planning-carte-type'>" + escapeHtml(LIBELLES_TYPE_RIDA[r.RIDA] || r.RIDA || "—") + "</span>" + (fait ? "<span class='planning-carte-ok'>✓ fait</span>" : "") + "</div>" +
+          // 2e ligne : titre de la demande (petit, gras) suivi du sponsor entre parenthèses ;
+          // dernière ligne : porteur de la ligne RIDA.
+          "<div class='planning-carte-titre'><b>" + escapeHtml(d.titre || "—") + "</b></div>" +
+          "<div class='planning-carte-desc'>" + escapeHtml(r.Description || "(sans description)") + "</div>" +
+          (r.Porteur && !masquerPorteur ? "<div class='planning-carte-porteur'>" + escapeHtml(r.Porteur) + "</div>" : "") + "</div>";
+}
+// Contenu d'un jour : liste simple, ou (option « Empiler par porteur ») une pile repliable par porteur.
+function planningHtmlJour(items, modeDemandes, jour) {
+  const carte = (it, m) => modeDemandes ? planningCarteDemande(it, m) : planningCarteRida(it, m);
+  const porteurDe = (it) => String((modeDemandes ? it.r : it).Porteur || "").trim() || "(sans porteur)";
+  if (!planningEmpiler) return items.map(it => carte(it, false)).join("");
+  const piles = new Map();
+  items.forEach(it => { const k = porteurDe(it); if (!piles.has(k)) piles.set(k, []); piles.get(k).push(it); });
+  return [...piles.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "fr")).map(([porteur, liste]) => {
+    const cle = jour + "|" + porteur, repliee = planningPilesRepliees.has(cle);
+    return "<div class='planning-pile" + (repliee ? " planning-pile-repliee" : "") + "'>" +
+      "<div class='planning-pile-tete' data-pile=\"" + escapeHtml(cle) + "\" title='Cliquer pour " + (repliee ? "déplier" : "replier") + " la pile'>" +
+      "<span class='planning-pile-fleche'>" + (repliee ? "▸" : "▾") + "</span> " + escapeHtml(porteur) + " <span class='planning-nb'>" + liste.length + "</span></div>" +
+      (repliee ? "" : liste.map(it => carte(it, true)).join("")) + "</div>";
+  }).join("");
+}
+
 function afficherPlanning() {
   const grille = document.getElementById("planning-grille");
   if (!grille) return;
@@ -8320,30 +8359,15 @@ function afficherPlanning() {
     total += items.length;
     html += "<div class='planning-jour" + (jour === aujourdhui ? " planning-aujourdhui" : "") + (i >= 5 ? " planning-weekend" : "") + "'>" +
       "<div class='planning-jour-entete'>" + JOURS_COURTS[i] + " " + formaterDate(jour).slice(0, 5) + (items.length ? " <span class='planning-nb'>" + items.length + "</span>" : "") + "</div>" +
-      (items.length && modeDemandes ? items.map(({ id, r }) => {
-        const d = nomDemandeParId2(r.ID2);
-        return "<div class='planning-carte planning-carte-demande' data-demande-id='" + id + "' title=\"" + escapeHtml((d.titre || "") + "\nDernier RIDA : " + (LIBELLES_TYPE_RIDA[r.RIDA] || "") + " — " + (r.Description || "")) + "\">" +
-          enteteOrgSponsor(d) +
-          "<div class='planning-carte-tete'><span class='planning-carte-type'>" + escapeHtml(d.statut || "—") + "</span></div>" +
-          "<div class='planning-carte-titre'><b>" + escapeHtml(d.titre || "—") + "</b></div>" +
-          "<div class='planning-carte-desc'>" + escapeHtml((LIBELLES_TYPE_RIDA[r.RIDA] || "") + " : " + (r.Description || "(sans description)")) + "</div>" +
-          (r.Porteur ? "<div class='planning-carte-porteur'>" + escapeHtml(r.Porteur) + "</div>" : "") + "</div>";
-      }).join("") : items.length ? items.map(r => {
-        const d = nomDemandeParId2(r.ID2);
-        const fait = !!r.Fait_le && r.RIDA !== "I";
-        return "<div class='planning-carte planning-type-" + escapeHtml(r.RIDA || "") + (fait ? " planning-fait" : "") + "' data-demande-id='" + (d.id || "") + "' title=\"" + escapeHtml((LIBELLES_TYPE_RIDA[r.RIDA] || "") + " — " + (d.titre || "") + (r.Porteur ? " — " + r.Porteur : "") + "\n" + (r.Description || "")) + "\">" +
-          enteteOrgSponsor(d) +
-          "<div class='planning-carte-tete'><span class='planning-carte-type'>" + escapeHtml(LIBELLES_TYPE_RIDA[r.RIDA] || r.RIDA || "—") + "</span>" + (fait ? "<span class='planning-carte-ok'>✓ fait</span>" : "") + "</div>" +
-          // 2e ligne : titre de la demande (petit, gras) suivi du sponsor entre parenthèses ;
-          // dernière ligne : porteur de la ligne RIDA.
-          "<div class='planning-carte-titre'><b>" + escapeHtml(d.titre || "—") + "</b></div>" +
-          "<div class='planning-carte-desc'>" + escapeHtml(r.Description || "(sans description)") + "</div>" +
-          (r.Porteur ? "<div class='planning-carte-porteur'>" + escapeHtml(r.Porteur) + "</div>" : "") + "</div>";
-      }).join("") : "<div class='planning-vide'>—</div>") + "</div>";
+      (items.length ? planningHtmlJour(items, modeDemandes, jour) : "<div class='planning-vide'>—</div>") + "</div>";
   }
   grille.innerHTML = html;
   const nb = document.getElementById("planning-compteur");
   if (nb) nb.textContent = total + (modeDemandes ? " demande" : " élément") + (total > 1 ? "s" : "") + " cette semaine" + (modeDemandes ? "" : sansDate ? " · " + sansDate + " sans date (non affiché" + (sansDate > 1 ? "s" : "") + ")" : "");
+  grille.querySelectorAll(".planning-pile-tete").forEach(el => el.addEventListener("click", () => {
+    const cle = el.getAttribute("data-pile"); if (planningPilesRepliees.has(cle)) planningPilesRepliees.delete(cle); else planningPilesRepliees.add(cle);
+    afficherPlanning();
+  }));
   grille.querySelectorAll(".planning-carte[data-demande-id]").forEach(el => el.addEventListener("click", () => {
     const id = parseInt(el.getAttribute("data-demande-id"), 10);
     if (!id) return;
@@ -8365,6 +8389,7 @@ function afficherPlanning() {
     if (planningFiltres.flags.has(em)) planningFiltres.flags.delete(em); else planningFiltres.flags.add(em);
     afficherPlanning();
   });
+  $("planning-empiler").addEventListener("change", (e) => { planningEmpiler = e.target.checked; afficherPlanning(); });
   $("planning-mode").addEventListener("change", (e) => { planningMode = e.target.value; afficherPlanning(); });
   document.querySelectorAll(".planning-type-chk").forEach(cb => cb.addEventListener("change", () => {
     if (cb.checked) planningFiltres.types.add(cb.value); else planningFiltres.types.delete(cb.value);

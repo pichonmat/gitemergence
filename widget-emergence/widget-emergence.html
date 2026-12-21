@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.286 -->
+<!-- Widget Emergence — v0.287 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -153,6 +153,7 @@
     <button type="button" id="planning-suivante" title="Semaine suivante">▶</button>
     <button type="button" id="planning-aujourdhui">Semaine en cours</button>
     <select id="planning-mode" title="Que placer dans le calendrier ?"><option value="rida">Éléments RIDA</option><option value="dem-passe">Demandes — dernier RIDA passé</option><option value="dem-dernier">Demandes — dernière date RIDA (y compris à venir)</option></select>
+    <label class="planning-chk" title="Regroupe, dans chaque jour, les éléments du même porteur en une pile repliable (clic sur l'en-tête de la pile)"><input type="checkbox" id="planning-empiler"> Empiler par porteur</label>
     <span id="planning-compteur" class="msg-export-activite"></span>
   </div>
   <div class="barre-planning barre-planning-types">
@@ -780,6 +781,10 @@
   .planning-nb { background: #1a3a6b; color: #fff; border-radius: 9px; padding: 0 6px; font-size: calc(10px * var(--echelle-texte)); margin-left: 4px; }
   .planning-vide { color: #c0c4cc; text-align: center; padding: 8px 0; }
   .planning-carte { background: #fff; border: 1px solid #e0e0e0; border-left: 4px solid #999; border-radius: 6px; padding: 4px 6px; margin-bottom: 4px; cursor: pointer; font-size: calc(11px * var(--echelle-texte)); }
+  .planning-pile { border:1px solid #c7d2e4; border-radius:6px; background:#eef2fa; padding:3px; margin-bottom:5px; }
+  .planning-pile-tete { font-weight:700; font-size:calc(11px * var(--echelle-texte)); color:#1a3a6b; cursor:pointer; padding:1px 3px 3px; user-select:none; }
+  .planning-pile-repliee .planning-pile-tete { padding-bottom:1px; }
+  .planning-pile .planning-carte { margin-bottom:3px; }
   .planning-carte:hover { background: #f0f4ff; }
   .planning-type-A { border-left-color: #c2570c; } .planning-type-D { border-left-color: #6b21a8; } .planning-type-I { border-left-color: #1e40af; }
   .planning-carte-tete { display: flex; justify-content: space-between; font-weight: 700; }
