@@ -1,6 +1,6 @@
-// Widget Emergence — v1.6
-// Numéro de release : <majeure>.<build> (1.6 = release majeure 1, build 6).
-const VERSION_WIDGET = "1.6";
+// Widget Emergence — v1.7
+// Numéro de release : <majeure>.<build> (1.7 = release majeure 1, build 7).
+const VERSION_WIDGET = "1.7";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -749,6 +749,8 @@ let largeursColonnes = {
   "Date_de_soumission": 100,
   "Date_Proposition": 100,
   "Date_Go_NoGo_SDID": 100,
+  "Delai_SD": 90,
+  "Delai_MAD": 90,
   "Date_1er_atelier": 100,
   "Date_MVP_previsionnelle": 110,
   "Date_MVP_realisee": 110,
@@ -766,7 +768,7 @@ let largeursColonnes = {
 };
 
 const ORDRE_COLONNES = [
-  "Ppt", "Ref_Emergence", "Priorite", "Statut", "Cloturee", "Etat", "Date_de_derniere_modification", "Activite_rida", "Date_de_soumission", "Date_Proposition", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation", "Sponsor", "Porteurs",
+  "Ppt", "Ref_Emergence", "Priorite", "Statut", "Cloturee", "Etat", "Date_de_derniere_modification", "Activite_rida", "Date_de_soumission", "Date_Proposition", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Delai_SD", "Delai_MAD", "Organisation", "Sponsor", "Porteurs",
   "Titre", "Ref_BRM", "Typologie_de_la_demande", "Tag", "Offres_Services", "Parties_prenantes_concernees", "Action_ouverte"
 ];
 
@@ -843,6 +845,8 @@ const LIBELLES_COLONNES = {
   "Date_de_soumission": "Date d'entrée",
   "Date_Proposition": "Proposition",
   "Date_Go_NoGo_SDID": "GO/NOGO",
+  "Delai_SD": "Délai SD",
+  "Delai_MAD": "Délai MAD",
   "Date_1er_atelier": "1er atelier",
   "Date_MVP_previsionnelle": "MVP prévisionnel",
   "Date_MVP_realisee": "MVP réalisé",
@@ -2332,6 +2336,9 @@ function trierLignes(lignes) {
       vA = x.sem * 1e6 + x.mois * 1e3 + x.avant;
       vB = y.sem * 1e6 + y.mois * 1e3 + y.avant;
     }
+    if (colonneTri === "Delai_SD" || colonneTri === "Delai_MAD") {
+      const na = delaiListe(a, colonneTri).n, nb = delaiListe(b, colonneTri).n; vA = na === null ? -1 : na; vB = nb === null ? -1 : nb; // sans délai : regroupés en tête (tri croissant)
+    }
     if (colonneTri === "Date_1er_atelier") {
       vA = datePremierAtelier(a.id);
       vB = datePremierAtelier(b.id);
@@ -2515,6 +2522,7 @@ function afficherListe() {
       "<td class='cellule-derniere-modif' title='Date du premier atelier (première ligne RIDA de type atelier)'>" + (formaterDate(datePremierAtelier(ligne.id)) || "—") + "</td>" +
       "<td class='cellule-liste-editable' data-edit='date' data-champ='Date_MVP_previsionnelle' title=\"" + escapeHtml(formaterDate(ligne.Date_MVP_previsionnelle) || "") + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (formaterDate(ligne.Date_MVP_previsionnelle) || "—") + "</span></td>" +
       "<td class='cellule-liste-editable' data-edit='date' data-champ='Date_MVP_realisee' title=\"" + escapeHtml(formaterDate(ligne.Date_MVP_realisee) || "") + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (formaterDate(ligne.Date_MVP_realisee) || "—") + "</span></td>" +
+      celluleDelaiHtml(ligne, "Delai_SD") + celluleDelaiHtml(ligne, "Delai_MAD") +
       "<td class='cellule-liste-editable' data-edit='organisation' title=\"" + escapeHtml(ligne.Organisation || "") + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + escapeHtml(ligne.Organisation || "—") + "</span></td>" +
       "<td class='cellule-liste-editable' data-edit='sponsor' title=\"" + escapeHtml(sponsorNom) + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (escapeHtml(sponsorNom) || "—") + "</span></td>" +
       "<td class='cellule-liste-editable' data-edit='porteur' title=\"" + escapeHtml(porteurTexte) + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (escapeHtml(porteurTexte) || "—") + "</span></td>" +
@@ -3958,6 +3966,27 @@ function hgExporterCsv() {
   telechargerBlob(new Blob(["\uFEFF" + lignes.join("\r\n")], { type: "text/csv;charset=utf-8" }), "historique_emergence_" + d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + ".csv");
 }
 
+// Délai en jours ouvrés entre deux dates d'une demande ; début renseigné sans fin = calcul jusqu'à aujourd'hui (enCours).
+// Limite en mois : dépassée (depasse) si la fin est postérieure au début + N mois. Utilisé par le schéma BRM et la liste.
+const DELAIS_BRM = {
+  Delai_SD: { debut: "Date_de_soumission", fin: "Date_Proposition", mois: 2, libelle: "Délai SD", titre: "Délai Date d'entrée → Proposition (réponse de la SD), limite 2 mois" },
+  Delai_MAD: { debut: "Date_Go_NoGo_SDID", fin: "Date_MVP_realisee", mois: 6, libelle: "Délai MAD", titre: "Délai GO/NOGO → MVP réalisé (mise à disposition), limite 6 mois" }
+};
+function delaiBrmDemande(ligne, c1, c2, mois) {
+  const a = Number(ligne[c1]) || 0; let b = Number(ligne[c2]) || 0, enCours = false;
+  if (a && !b) { b = aujourdHuiEpoch(); enCours = true; }
+  const n = joursOuvresEntre(a, b);
+  if (n === null) return { n: null, enCours: false, depasse: false, incoherent: !!(a && b), fin: b };
+  const d = new Date(a * 1000), limite = Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + mois, d.getUTCDate()) / 1000);
+  return { n, enCours, depasse: b > limite, incoherent: false, fin: b };
+}
+function delaiListe(ligne, col) { const d = DELAIS_BRM[col]; return delaiBrmDemande(ligne, d.debut, d.fin, d.mois); }
+function celluleDelaiHtml(ligne, col) {
+  const r = delaiListe(ligne, col), d = DELAIS_BRM[col];
+  if (r.n === null) return "<td class='cellule-delai' style='text-align:center;color:#bbb;' title=\"" + escapeHtml(d.titre + (r.incoherent ? " : dates incohérentes" : " : date de début non renseignée")) + "\">" + (r.incoherent ? "⚠" : "—") + "</td>";
+  return "<td class='cellule-delai " + (r.depasse ? "delai-ko" : "delai-ok") + (r.enCours ? " delai-cours" : "") + "' style='text-align:center;' title=\"" + escapeHtml(d.titre + " : " + r.n + " jours ouvrés" + (r.enCours ? " (en cours, calculé jusqu'à aujourd'hui)" : "") + (r.depasse ? " — limite dépassée" : "")) + "\">" + r.n + " j" + (r.enCours ? " ⏳" : "") + "</td>";
+}
+
 // ----- Onglet « BRM » de la fiche : délais + schéma du processus (v1.5) -----
 // Schéma du parcours d'une demande BRM ; les repères reliés à une date de la fiche affichent cette date et
 // l'indiquent au survol : Transmission à la SD = date d'entrée ; Réponse de la SD = Proposition ; Go client = GO/NOGO ;
@@ -3981,13 +4010,10 @@ function schemaBrmHtml(ligne) {
   // Délai réel (jours ouvrés, comme les tuiles), en gros caractères : vert si la limite en mois est respectée, rouge sinon.
   // Début renseigné sans fin : calcul jusqu'à aujourd'hui, signalé « en cours ».
   const delai = (c1, c2, mois, libDe, libA) => {
-    const a = Number(ligne[c1]) || 0; let b = Number(ligne[c2]) || 0, enCours = false;
-    if (a && !b) { b = aujourdHuiEpoch(); enCours = true; }
-    const n = joursOuvresEntre(a, b);
-    if (n === null) return { txt: a && b ? "dates incohérentes" : "—", fill: "#9ca3af", enCours: false, tip: "Délai " + libDe + " → " + libA + " : " + (a && b ? "dates incohérentes" : "date de début non renseignée") };
-    const d = new Date(a * 1000), limite = Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + mois, d.getUTCDate()) / 1000);
-    return { txt: n + " j ouvrés", fill: b <= limite ? "#15803d" : "#b91c1c", enCours,
-      tip: "Délai " + libDe + " → " + libA + " : " + n + " jours ouvrés" + (enCours ? " (en cours : calculé jusqu'à aujourd'hui, " + formaterDate(b) + ", " + libA + " non renseignée)" : "") + " — " + (b <= limite ? "dans" : "au-delà de") + " la limite de " + mois + " mois" };
+    const r = delaiBrmDemande(ligne, c1, c2, mois);
+    if (r.n === null) return { txt: "—", fill: "#9ca3af", enCours: false, tip: "Délai " + libDe + " → " + libA + " : " + (r.incoherent ? "dates incohérentes" : "date de début non renseignée") };
+    return { txt: r.n + " j ouvrés", fill: r.depasse ? "#b91c1c" : "#15803d", enCours: r.enCours,
+      tip: "Délai " + libDe + " → " + libA + " : " + r.n + " jours ouvrés" + (r.enCours ? " (en cours : calculé jusqu'à aujourd'hui, " + formaterDate(r.fin) + ", " + libA + " non renseignée)" : "") + " — " + (r.depasse ? "au-delà de" : "dans") + " la limite de " + mois + " mois" };
   };
   const d2 = delai("Date_de_soumission", "Date_Proposition", 2, "Transmission à la SD (date d'entrée)", "Réponse de la SD (Proposition)");
   const d6 = delai("Date_Go_NoGo_SDID", "Date_MVP_realisee", 6, "Go client (GO/NOGO)", "Mise à disposition (MVP réalisé)");
@@ -8505,6 +8531,7 @@ function valeurCsvColonne(ligne, col) {
     case "Date_de_soumission": case "Date_Proposition": case "Date_Go_NoGo_SDID": case "Date_MVP_previsionnelle": case "Date_MVP_realisee":
       return formaterDate(ligne[col]) || "";
     case "Date_1er_atelier": return formaterDate(datePremierAtelier(ligne.id)) || "";
+    case "Delai_SD": case "Delai_MAD": { const r = delaiListe(ligne, col); return r.n === null ? "" : r.n + " j" + (r.enCours ? " (en cours)" : ""); }
     case "Organisation": return ligne.Organisation || "";
     case "Sponsor": return nomActeur(ligne.Sponsor) || "";
     case "Porteurs": return ligne.Porteurs || "";
