@@ -1,6 +1,6 @@
-// Widget Emergence — v1.9
-// Numéro de release : <majeure>.<build> (1.9 = release majeure 1, build 9).
-const VERSION_WIDGET = "1.9";
+// Widget Emergence — v1.10
+// Numéro de release : <majeure>.<build> (1.10 = release majeure 1, build 10).
+const VERSION_WIDGET = "1.10";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -989,7 +989,7 @@ let filtreModifAu = null;                     // borne haute incluse (ms, minuit
 let filtreRefBrmRenseigne = false;            // true = masque les demandes sans Ref BRM
 // Filtre Statut à sélection multiple : initialisé sur les statuts 0 à 4
 let filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
-let filtreArchivees = "incluses"; // demandes clôturées : masquees (défaut) | incluses | seules
+let filtreArchivees = "masquees"; // demandes clôturées : masquees (défaut, v1.10) | incluses | seules
 let ongletActif = "rida";
 
 grist.ready({ requiredAccess: 'full' });
@@ -2238,7 +2238,7 @@ document.getElementById("btn-reset-filtres").addEventListener("click", () => {
   filtreStatutSelection = new Set(STATUTS_ACTIFS_PAR_DEFAUT);
   filtrePrioriteSelection = new Set();
   filtreTypologieSelection = new Set();
-  filtreArchivees = "incluses";
+  filtreArchivees = "masquees";
   filtreTagSelection = new Set();
   filtreOsSelection = new Set();
   filtreEtatSelection = new Set();
