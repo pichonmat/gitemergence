@@ -1,6 +1,6 @@
-// Widget Emergence — v1.3
-// Numéro de release : <majeure>.<build> (1.3 = release majeure 1, build 3).
-const VERSION_WIDGET = "1.3";
+// Widget Emergence — v1.4
+// Numéro de release : <majeure>.<build> (1.4 = release majeure 1, build 4).
+const VERSION_WIDGET = "1.4";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -3892,6 +3892,70 @@ async function rafraichirOngletHistorique() {
   if (fa) fa.addEventListener("change", () => { histoFiltreAuteur = fa.value; rafraichirOngletHistorique(); });
   if (fc) fc.addEventListener("change", () => { histoFiltreChamp = fc.value; rafraichirOngletHistorique(); });
   zone.querySelectorAll(".histo-val").forEach(d => d.addEventListener("click", () => d.classList.toggle("ouvert")));
+}
+
+// ----- ⚙️ Paramètres › Historique : toutes les modifications, avec filtres (v1.4) -----
+let hgLignes = [], hgNbAffiche = 500;
+const hgFiltres = { auteur: "", objet: "", operation: "", champ: "", demande: "", du: "", au: "", texte: "" };
+const hgHeure = (e) => { if (!e) return ""; const d = new Date(e * 1000), p = (n) => String(n).padStart(2, "0"); return p(d.getDate()) + "-" + p(d.getMonth() + 1) + "-" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes()); };
+const hgTypeObjet = (l) => l.objet.replace(/ #\d+$/, "");
+function hgTitreDemande(id) { const l = lignesEmergence.find(x => x.id === id); return l ? refDemande(id) + " — " + (l.Titre || "Sans titre") : refDemande(id) + " (supprimée ?)"; }
+async function hgCharger() {
+  const zone = document.getElementById("hg-zone"); if (!zone) return;
+  zone.innerHTML = "<div class='histo-vide'>Lecture de l'historique…</div>";
+  hgLignes = [];
+  try {
+    const t = await grist.docApi.fetchTable(TABLE_HISTORIQUE), ids = t.id || [];
+    for (let i = 0; i < ids.length; i++) hgLignes.push({ id: ids[i], demande: t.Demande[i], quand: t.Quand[i], auteur: t.Auteur[i] || "", objet: t.Objet[i] || "", operation: t.Operation[i] || "", champ: t.Champ[i] || "", avant: t.Avant[i] || "", apres: t.Apres[i] || "" });
+  } catch (e) { zone.innerHTML = "<div class='histo-vide'>Aucune modification enregistrée pour l'instant (la table « " + TABLE_HISTORIQUE + " » est créée à la première modification faite depuis le widget).</div>"; return; }
+  hgLignes.sort((a, b) => (b.quand || 0) - (a.quand || 0) || b.id - a.id);
+  const opt = (liste, cle) => "<option value=''>Tous</option>" + liste.map(v => "<option value=\"" + escapeHtml(v) + "\"" + (v === hgFiltres[cle] ? " selected" : "") + ">" + escapeHtml(v) + "</option>").join("");
+  const uniques = (f) => [...new Set(hgLignes.map(f).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+  zone.innerHTML = "<div class='histo-barre hg-barre'>" +
+    "<label>Auteur <select data-hg='auteur'>" + opt(uniques(l => l.auteur), "auteur") + "</select></label>" +
+    "<label>Objet <select data-hg='objet'>" + opt(uniques(hgTypeObjet), "objet") + "</select></label>" +
+    "<label>Opération <select data-hg='operation'>" + opt(uniques(l => l.operation), "operation") + "</select></label>" +
+    "<label>Champ <select data-hg='champ'>" + opt(uniques(l => l.champ), "champ") + "</select></label>" +
+    "<label>Demande <input type='text' data-hg='demande' placeholder='EMG-0012 ou titre' value=\"" + escapeHtml(hgFiltres.demande) + "\" style='width:150px;'></label>" +
+    "<label>Du <input type='date' data-hg='du' value='" + hgFiltres.du + "'></label><label>au <input type='date' data-hg='au' value='" + hgFiltres.au + "'></label>" +
+    "<label>Texte <input type='text' data-hg='texte' placeholder='dans avant / après' value=\"" + escapeHtml(hgFiltres.texte) + "\" style='width:150px;'></label>" +
+    "<button type='button' id='hg-reset' class='btn-secondaire'>✕ Réinitialiser</button><button type='button' id='hg-actualiser' class='btn-secondaire'>↻ Actualiser</button><button type='button' id='hg-csv' class='btn-secondaire'>⬇ CSV</button>" +
+    "<span class='histo-nb' id='hg-nb'></span></div><div id='hg-table'></div>";
+  zone.querySelectorAll("[data-hg]").forEach(el => el.addEventListener(el.tagName === "SELECT" || el.type === "date" ? "change" : "input", () => { hgFiltres[el.getAttribute("data-hg")] = el.value; hgNbAffiche = 500; hgRendre(); }));
+  document.getElementById("hg-reset").addEventListener("click", () => { Object.keys(hgFiltres).forEach(k => { hgFiltres[k] = ""; }); hgNbAffiche = 500; hgCharger(); });
+  document.getElementById("hg-actualiser").addEventListener("click", hgCharger);
+  document.getElementById("hg-csv").addEventListener("click", hgExporterCsv);
+  hgRendre();
+}
+function hgFiltrer() {
+  const f = hgFiltres, norm = normaliserTexteRecherche, dem = norm(f.demande), txt = norm(f.texte);
+  const du = f.du ? new Date(f.du + "T00:00:00").getTime() / 1000 : 0, au = f.au ? new Date(f.au + "T23:59:59").getTime() / 1000 : Infinity;
+  return hgLignes.filter(l => (!f.auteur || l.auteur === f.auteur) && (!f.objet || hgTypeObjet(l) === f.objet) && (!f.operation || l.operation === f.operation) && (!f.champ || l.champ === f.champ) &&
+    (l.quand || 0) >= du && (l.quand || 0) <= au && (!dem || norm(hgTitreDemande(l.demande)).indexOf(dem) !== -1) && (!txt || norm(l.avant + " " + l.apres).indexOf(txt) !== -1));
+}
+function hgRendre() {
+  const zt = document.getElementById("hg-table"); if (!zt) return;
+  const liste = hgFiltrer(), vis = liste.slice(0, hgNbAffiche);
+  document.getElementById("hg-nb").textContent = liste.length + " / " + hgLignes.length + " modification(s)";
+  zt.innerHTML = "<div class='histo-defile hg-defile'><table class='histo-table'><thead><tr><th>Quand</th><th>Auteur</th><th>Demande</th><th>Objet</th><th>Champ</th><th>Avant</th><th>Après</th></tr></thead><tbody>" +
+    (vis.length ? vis.map(l => "<tr class='histo-" + (l.operation === "Création" ? "cre" : l.operation === "Suppression" ? "sup" : "mod") + "'><td class='histo-quand'>" + escapeHtml(hgHeure(l.quand)) + "</td><td>" + escapeHtml(l.auteur) + "</td>" +
+      "<td><a href='#' class='hg-lien' data-demande='" + l.demande + "'>" + escapeHtml(hgTitreDemande(l.demande)) + "</a></td>" +
+      "<td>" + escapeHtml(l.objet) + (l.operation !== "Modification" ? " <span class='histo-op'>" + escapeHtml(l.operation) + "</span>" : "") + "</td><td>" + escapeHtml(l.champ) + "</td>" +
+      "<td><div class='histo-val histo-avant'>" + escapeHtml(l.avant) + "</div></td><td><div class='histo-val'>" + escapeHtml(l.apres) + "</div></td></tr>").join("") : "<tr><td colspan='7' class='histo-vide'>Aucune modification ne correspond aux filtres.</td></tr>") +
+    "</tbody></table></div>" + (liste.length > vis.length ? "<div style='margin:6px 0;'><button type='button' id='hg-plus' class='btn-secondaire'>Afficher 500 de plus (" + (liste.length - vis.length) + " restantes)</button></div>" : "");
+  zt.querySelectorAll(".histo-val").forEach(d => d.addEventListener("click", () => d.classList.toggle("ouvert")));
+  zt.querySelectorAll(".hg-lien").forEach(a => a.addEventListener("click", (e) => {
+    e.preventDefault(); const id = parseInt(a.getAttribute("data-demande"), 10); if (!lignesEmergence.some(l => l.id === id)) return;
+    const f = document.getElementById("modale-parametres-fond"); if (f) f.style.display = "none";
+    basculerVue("demandes"); selectionnerLigne(id);
+  }));
+  const plus = document.getElementById("hg-plus"); if (plus) plus.addEventListener("click", () => { hgNbAffiche += 500; hgRendre(); });
+}
+function hgExporterCsv() {
+  const liste = hgFiltrer(), lignes = [["Quand", "Auteur", "Demande", "Objet", "Opération", "Champ", "Avant", "Après"].map(echapperCsv).join(";")];
+  liste.forEach(l => lignes.push([hgHeure(l.quand), l.auteur, hgTitreDemande(l.demande), l.objet, l.operation, l.champ, l.avant, l.apres].map(echapperCsv).join(";")));
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  telechargerBlob(new Blob(["\uFEFF" + lignes.join("\r\n")], { type: "text/csv;charset=utf-8" }), "historique_emergence_" + d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + ".csv");
 }
 
 function afficherFiche(ligne) {
@@ -11955,6 +12019,7 @@ document.addEventListener("click", (e) => {
 // --- Paramètres : onglets (v0.118) ---
 function afficherOngletParametres(nom) {
   if (nom === "sigles" && window.__chargerSigles) window.__chargerSigles();
+  if (nom === "historique") hgCharger();
   if (nom === "etats") initialiserEditeurEtats();
   if (nom === "priorites") initialiserEditeurPriorites();
   if (nom === "messages" && window.__chargerBlacklist) window.__chargerBlacklist();
