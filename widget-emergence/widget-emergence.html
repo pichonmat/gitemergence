@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v0.291 -->
+<!-- Widget Emergence — v0.292 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -10,6 +10,8 @@
   <button type="button" id="btn-parametres" class="btn-parametres" style="display:none;" title="Paramètres généraux (administrateurs)">⚙️</button>
   <span id="utilisateur-connecte" class="utilisateur-connecte" style="display:none;"></span>
 </div>
+
+<div id="avertissement-tables" class="avertissement-tables" style="display:none;"></div>
 
 <div id="vue-demandes">
   <div id="zone-liste-complete">
@@ -2031,6 +2033,12 @@
   tr[data-ancien] td { background: #f8fafc; color: #6b7280; }
   .etat-icone { font-size: 17px; margin-right: 3px; line-height: 1; }
   td.cellule-etat { white-space: nowrap; } td.cellule-etat .texte-cellule-edit { display: block; min-height: 22px; } .ap-etats { font-size: 16px; letter-spacing: 2px; }
+  .avertissement-tables { margin:24px auto; max-width:720px; padding:18px 22px; border:2px solid #d97706; background:#fff7ed; border-radius:10px; line-height:1.5; display:none; }
+  .avertissement-tables > div { margin:6px 0; }
+  .avt-titre { font-weight:700; font-size:calc(16px * var(--echelle-texte)); color:#9a3412; }
+  .avt-aide { color:#555; font-style:italic; }
+  body.tables-absentes #vue-demandes, body.tables-absentes #vue-actions, body.tables-absentes #vue-contacts, body.tables-absentes #vue-planning,
+  body.tables-absentes #vue-reporting, body.tables-absentes #vue-ia, body.tables-absentes #vue-messages, body.tables-absentes .tag-mode { display:none !important; }
 </style>
 
 <div class="modale-fond" id="modale-ppt-fond" style="display:none;">

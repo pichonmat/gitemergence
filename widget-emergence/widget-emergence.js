@@ -1,6 +1,6 @@
-// Widget Emergence — v0.291
+// Widget Emergence — v0.292
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.291";
+const VERSION_WIDGET = "0.292";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -934,6 +934,33 @@ grist.onRecord(record => {
 });
 
 // --- Chargement des données (brutes, via fetchTable) ---
+// --- v0.292 : documents sans les tables Emergence → message d'avertissement + accès aux Paramètres pour les admins ---
+let tablePrincipaleEnErreur = false;
+let tablesEmergenceAbsentes = [];
+async function verifierTablesEmergence() {
+  try {
+    const t = await grist.docApi.fetchTable("_grist_Tables");
+    const presentes = new Set(t.tableId || []);
+    tablesEmergenceAbsentes = [TABLE_PRINCIPALE, TABLE_RIDA, TABLE_ACTEURS].filter(x => !presentes.has(x));
+  } catch (e) { tablesEmergenceAbsentes = tablePrincipaleEnErreur ? [TABLE_PRINCIPALE] : []; }
+  afficherAvertissementTables();
+  if (tablesEmergenceAbsentes.includes(TABLE_PRINCIPALE)) { try { await initialiserPorteurParDefaut(); } catch (e) { /* e-mail indisponible : seul le message est affiché */ } afficherAvertissementTables(); }
+}
+function afficherAvertissementTables() {
+  const absente = tablesEmergenceAbsentes.includes(TABLE_PRINCIPALE);
+  document.body.classList.toggle("tables-absentes", absente);
+  const z = document.getElementById("avertissement-tables"); if (!z) return;
+  z.style.display = absente ? "block" : "none";
+  if (!absente) return;
+  const admin = typeof estAdmin === "function" && estAdmin();
+  z.innerHTML = "<div class='avt-titre'>⚠️ Aucune table Émergence détectée dans ce document Grist</div>" +
+    "<div>Table(s) introuvable(s) : <b>" + tablesEmergenceAbsentes.map(escapeHtml).join("</b>, <b>") + "</b>.</div>" +
+    "<div>Ce widget doit être ajouté dans un document Grist contenant les tables Émergence (<code>" + escapeHtml(TABLE_PRINCIPALE) + "</code>, <code>" + escapeHtml(TABLE_RIDA) + "</code>, <code>" + escapeHtml(TABLE_ACTEURS) + "</code>…), ou ces tables doivent être restaurées / créées.</div>" +
+    (admin ? "<div><button type='button' id='avt-parametres' class='btn-secondaire'>⚙️ Ouvrir les paramètres (administrateur)</button></div>"
+           : "<div class='avt-aide'>Contactez un administrateur du widget : lui seul a accès aux paramètres (sauvegarde / restauration).</div>");
+  const b = document.getElementById("avt-parametres"); if (b) b.addEventListener("click", ouvrirParametres);
+}
+
 async function chargerTablePrincipale() {
   try {
     const table = await grist.docApi.fetchTable(TABLE_PRINCIPALE);
@@ -941,7 +968,7 @@ async function chargerTablePrincipale() {
     lignesEmergence.forEach(l => { l.Statut = normaliserStatut(l.Statut); });
     assurerStatutLegacyCloture();
     if (!dateModifEmergenceRefusee) colonneDateModifEmergenceDisponible = COLONNE_DATE_MODIF_EMERGENCE in table;
-  } catch (e) { console.error("Erreur chargement Emergence :", e); }
+  } catch (e) { tablePrincipaleEnErreur = true; console.error("Erreur chargement Emergence :", e); }
 }
 
 async function chargerTablesAnnexes() {
@@ -9755,6 +9782,7 @@ if (kanbanConteneur) {
 (async function init() {
   await chargerTablesAnnexes();
   await chargerTablePrincipale();
+  verifierTablesEmergence();
   remplirOptionsFiltres();
   afficherListe();
 
@@ -10698,6 +10726,7 @@ function majDroitsUI() {
   const b = document.getElementById("btn-supprimer-demande");
   if (b) b.style.display = estAdmin() ? "" : "none";
   setTimeout(() => { try { migrerAnciensStatutsSiAdmin(); } catch (e) { /* non bloquant */ } }, 0);
+  afficherAvertissementTables();
   const bp = document.getElementById("btn-parametres"); // v0.188 : page Paramètres réservée aux administrateurs
   if (bp) bp.style.display = estAdmin() ? "" : "none";
   if (!estAdmin()) { const fp = document.getElementById("modale-parametres-fond"); if (fp) fp.style.display = "none"; }
