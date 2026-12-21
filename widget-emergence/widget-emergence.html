@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v1.12 -->
+<!-- Widget Emergence — v1.13 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -249,7 +249,7 @@
   </div>
   </div>
   <div id="reporting-pane-brm" style="display:none;" data-brm-vue="tableau">
-    <div class="brm-onglets" id="brm-onglets"><button type="button" class="brm-onglet actif" data-brm-onglet="tableau">📋 Tableau</button><button type="button" class="brm-onglet" data-brm-onglet="compil" title="Aide à la compilation du mercredi : nouvelles, reste à faire, saisie en séance">🗓 Compil du mercredi</button></div>
+    <div class="brm-onglets" id="brm-onglets"><button type="button" class="brm-onglet actif" data-brm-onglet="tableau">📋 Tableau</button><button type="button" class="brm-onglet" data-brm-onglet="compil" title="Aide à la compilation du mercredi : nouvelles, reste à faire, saisie en séance">🗓 Rapport de la semaine (compil)</button></div>
     <div class="carto-barre">
       <input type="search" id="brm-recherche" placeholder="🔍 Filtre global (tous les champs)…" style="min-width:260px;">
       <label class="filtre-archivees"><input type="checkbox" id="brm-archivees"> Inclure les clôturées</label>
@@ -267,14 +267,10 @@
         <button type="button" id="compil-prec" title="Compil précédente">◀</button><button type="button" id="compil-aujourdhui" title="Compil du mercredi en cours / à venir">Cette compil</button><button type="button" id="compil-suiv" title="Compil suivante">▶</button>
         <b id="compil-libelle"></b>
         <input type="search" id="compil-recherche" placeholder="🔍 Filtrer (titre, Ref BRM, porteur…)" style="min-width:220px;">
-        <label class="filtre-archivees"><input type="checkbox" id="compil-nouveautes"> Seulement avec actions faites</label>
-        <label class="filtre-archivees"><input type="checkbox" id="compil-archivees"> Inclure les clôturées</label>
-        <button type="button" id="compil-deplier">⊞ Tout déplier</button><button type="button" id="compil-replier">⊟ Tout replier</button>
         <button type="button" id="compil-copier" title="Copie les actions faites (texte) pour le compte rendu">📋 Copier les nouvelles</button><span id="compil-msg" class="msg-export-activite"></span>
         <span id="compil-info" class="kanban-filtre-info"></span>
       </div>
-      <datalist id="compil-dl-porteurs"></datalist>
-      <div id="compil-zone"></div>
+            <div id="compil-zone"></div>
     </div>
   </div>
   <div id="reporting-pane-cartographie" style="display:none;">
