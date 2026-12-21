@@ -1,6 +1,6 @@
-// Widget Emergence — v1.11
-// Numéro de release : <majeure>.<build> (1.11 = release majeure 1, build 11).
-const VERSION_WIDGET = "1.11";
+// Widget Emergence — v1.12
+// Numéro de release : <majeure>.<build> (1.12 = release majeure 1, build 12).
+const VERSION_WIDGET = "1.12";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6994,14 +6994,14 @@ function compilDonnees(l, d) {
   const lignes = ridaToutes.filter(r => idDepuisRef(r.ID2) === l.id && !estLigneJournalAuto(r));
   const dans = (t) => t > d.debut && t <= d.compil;
   const dateEvt = (r) => r.RIDA === "A" ? (Number(r.Fait_le) || 0) : (Number(r.Fait_le) || Number(r.Pour_le) || 0);
-  const nouvelles = [], vus = new Set();
-  lignes.forEach(r => { const t = dateEvt(r); if (t && dans(t)) { nouvelles.push({ r, t, genre: r.RIDA === "A" ? "Action terminée" : LIBELLES_TYPE_RIDA[r.RIDA] }); vus.add(r.id); } });
-  lignes.forEach(r => { if (vus.has(r.id) || r.RIDA !== "A" || r.Fait_le) return; const m = Number(r[COLONNE_DATE_MODIF_RIDA]) || 0; if (m && dans(m)) nouvelles.push({ r, t: m, genre: "Action ajoutée ou modifiée" }); });
+  // Seules les actions faites depuis la compil précédente sont retenues (v1.12)
+  const nouvelles = [];
+  lignes.forEach(r => { if (r.RIDA !== "A" || !r.Fait_le) return; const t = Number(r.Fait_le) || 0; if (t && dans(t)) nouvelles.push({ r, t, genre: "Action terminée" }); });
   nouvelles.sort((a, b) => b.t - a.t);
   const ouvertes = lignes.filter(r => r.RIDA === "A" && !r.Fait_le).sort((a, b) => (Number(a.Pour_le) || 9e12) - (Number(b.Pour_le) || 9e12));
   const retard = ouvertes.filter(r => Number(r.Pour_le) && Number(r.Pour_le) < d.ajd);
-  const changements = compilHistorique.filter(h => h.demande === l.id && h.objet === "Demande" && h.operation === "Modification" && dans(compilJourLocal(h.quand))).sort((a, b) => b.quand - a.quand);
-  const recents = lignes.filter(r => !vus.has(r.id) && dateEvt(r)).sort((a, b) => dateEvt(b) - dateEvt(a)).slice(0, 3).map(r => ({ r, t: dateEvt(r), genre: r.RIDA === "A" ? "Action terminée" : LIBELLES_TYPE_RIDA[r.RIDA] }));
+  const changements = [];
+  const recents = [];
   return { nouvelles, ouvertes, retard, changements, recents, nb: nouvelles.length + changements.length };
 }
 function compilLignesFiltrees() {
@@ -7021,16 +7021,14 @@ function compilCarteHtml(l, d, x) {
   let h = "<div class='cp-carte" + (ouvert ? " ouvert" : "") + "' data-id='" + l.id + "'><div class='cp-tete' data-cp='basculer'>" +
     "<span class='cp-fleche'>" + (ouvert ? "▾" : "▸") + "</span><span class='cp-ref'>" + escapeHtml(String(refBrm(l))) + "</span><span class='cp-emg'>" + escapeHtml(refDemande(l.id)) + "</span><b class='cp-titre'>" + escapeHtml(l.Titre || "Sans titre") + "</b>" + badgeStatut(l.Statut) +
     "<span class='cp-comptes'>" + chip("Delai_SD", "Réponse") + chip("Delai_MAD", "Réal.") +
-    (x.nb ? "<span class='cp-badge cp-badge-nouv' title='Nouveautés depuis la compil précédente'>🆕 " + x.nb + "</span>" : "") +
-    (x.retard.length ? "<span class='cp-badge cp-badge-retard' title='Actions en retard'>⏰ " + x.retard.length + "</span>" : "") +
-    (x.ouvertes.length - x.retard.length > 0 ? "<span class='cp-badge' title='Autres actions ouvertes'>▶ " + (x.ouvertes.length - x.retard.length) + "</span>" : "") + "</span></div>";
+    (x.nb ? "<span class='cp-badge cp-badge-nouv' title='Actions faites depuis la compil précédente'>✅ " + x.nb + "</span>" : "") +
+    "</span></div>";
   if (!ouvert) return h + "</div>";
   const chg = x.changements.map(c => "<div class='cp-ligne'><span class='cp-date'>" + escapeHtml(formaterDate(compilJourLocal(c.quand)).slice(0, 5)) + "</span><span class='cp-type cp-type-F' title='Modification de la fiche'>✎</span><span class='cp-desc'><b>" + escapeHtml(c.champ) + "</b> : " + escapeHtml(tronquerTexte(c.avant || "—", 60)) + " → " + escapeHtml(tronquerTexte(c.apres || "—", 80)) + "</span><span class='cp-qui'>" + escapeHtml(c.auteur) + "</span></div>").join("");
   h += "<div class='cp-corps'>" +
     "<div class='cp-jalons'>" + [["Entrée", "Date_de_soumission"], ["Proposition", "Date_Proposition"], ["GO/NOGO", "Date_Go_NoGo_SDID"], ["MVP prévu", "Date_MVP_previsionnelle"], ["MVP réalisé", "Date_MVP_realisee"]].map(([a, c]) => "<span><i>" + a + "</i> " + dt(c) + "</span>").join("") + "</div>" +
     "<div class='cp-pers'><span><i>Demandeur</i> " + escapeHtml(personnesTexte(l.Sponsor) || "—") + "</span><span><i>Porteur</i> " + escapeHtml(personnesTexte(l.Porteurs) || "—") + "</span><span><i>Organisation</i> " + escapeHtml(l.Organisation || "—") + "</span><span><i>Dernière modification</i> " + escapeHtml(formaterDerniereModifDemande(l.id) || "—") + "</span></div>" +
-    "<div class='cp-bloc'><div class='cp-bloc-titre'>🆕 Nouvelles depuis le " + escapeHtml(formaterDate(d.debut)) + "</div>" + (x.nb ? x.nouvelles.map(compilLigneRidaHtml).join("") + chg : "<div class='cp-vide'>Rien de nouveau.</div>") + "</div>" +
-    "<div class='cp-bloc'><div class='cp-bloc-titre'>▶ Reste à faire (" + x.ouvertes.length + ")</div>" + (x.ouvertes.length ? x.ouvertes.slice(0, 10).map(r => { const late = Number(r.Pour_le) && Number(r.Pour_le) < d.ajd; return "<div class='cp-ligne" + (late ? " cp-retard" : "") + "'><span class='cp-date'>" + escapeHtml(formaterDate(r.Pour_le).slice(0, 5) || "—") + "</span><span class='cp-type cp-type-A'>A</span><span class='cp-desc'>" + escapeHtml(r.Description || "(sans description)") + (late ? " <i class='cp-genre'>en retard</i>" : "") + "</span>" + (r.Porteur ? "<span class='cp-qui'>" + escapeHtml(r.Porteur) + "</span>" : "") + "</div>"; }).join("") + (x.ouvertes.length > 10 ? "<div class='cp-vide'>… et " + (x.ouvertes.length - 10) + " autre(s) dans la fiche.</div>" : "") : "<div class='cp-vide'>Aucune action ouverte.</div>") + "</div>" +
+    "<div class='cp-bloc'><div class='cp-bloc-titre'>✅ Actions faites depuis la compil du " + escapeHtml(formaterDate(d.debut)) + "</div>" + (x.nb ? x.nouvelles.map(compilLigneRidaHtml).join("") + chg : "<div class='cp-vide'>Aucune action faite sur la période.</div>") + "</div>" +
     (x.recents.length ? "<div class='cp-bloc'><div class='cp-bloc-titre'>🕘 Dernières informations (avant la période)</div>" + x.recents.map(compilLigneRidaHtml).join("") + "</div>" : "") +
     "<div class='cp-form' data-id='" + l.id + "'><b>Indiquer une nouvelle :</b> <select data-cp-champ='type'><option value='I'>Information</option><option value='D'>Décision</option><option value='A'>Action</option></select>" +
     "<input type='text' data-cp-champ='desc' placeholder='Texte de la nouvelle…' class='cp-saisie'>" +
@@ -7043,26 +7041,25 @@ function compilCarteHtml(l, d, x) {
 function compilCartesAffichees() {
   const d = compilDates();
   let liste = compilLignesFiltrees().map(l => ({ l, x: compilDonnees(l, d) }));
-  if (compilFiltres.nouveautes) liste = liste.filter(e => e.x.nb > 0 || e.x.retard.length > 0);
+  if (compilFiltres.nouveautes) liste = liste.filter(e => e.x.nb > 0);
   return { d, liste };
 }
 function afficherCompil() {
   const zone = document.getElementById("compil-zone"); if (!zone) return;
   const { d, liste } = compilCartesAffichees();
-  const lib = document.getElementById("compil-libelle"); if (lib) lib.textContent = "Compil du mercredi " + formaterDate(d.compil) + (compilDecalage === 0 ? "" : compilDecalage < 0 ? " (passée)" : " (à venir)") + " — nouvelles depuis le " + formaterDate(d.debut);
+  const lib = document.getElementById("compil-libelle"); if (lib) lib.textContent = "Compil du mercredi " + formaterDate(d.compil) + (compilDecalage === 0 ? "" : compilDecalage < 0 ? " (passée)" : " (à venir)") + " — actions faites depuis le " + formaterDate(d.debut);
   const nbNouv = liste.filter(e => e.x.nb).length, nbRet = liste.reduce((s, e) => s + e.x.retard.length, 0);
-  const info = document.getElementById("compil-info"); if (info) info.textContent = liste.length + " demande(s) · " + nbNouv + " avec nouveautés · " + nbRet + " action(s) en retard";
+  const info = document.getElementById("compil-info"); if (info) info.textContent = liste.length + " demande(s) · " + nbNouv + " avec action(s) faite(s) · " + liste.reduce((s, e) => s + e.x.nb, 0) + " action(s) au total";
   const dl = document.getElementById("compil-dl-porteurs"); if (dl) dl.innerHTML = (typeof acteursTriesParNom !== "undefined" ? acteursTriesParNom : []).map(a => "<option value=\"" + escapeHtml(nomActeurParId(a.id)) + "\"></option>").join("");
   zone.innerHTML = liste.length ? liste.map(e => compilCarteHtml(e.l, d, e.x)).join("") : "<div class='brm-vide'>Aucune demande BRM à afficher.</div>";
 }
 function compilTexteCopie() {
-  const { d, liste } = compilCartesAffichees(), L = ["Compil du mercredi " + formaterDate(d.compil) + " — nouvelles depuis le " + formaterDate(d.debut), ""];
-  liste.filter(e => e.x.nb || e.x.retard.length).forEach(({ l, x }) => {
+  const { d, liste } = compilCartesAffichees(), L = ["Compil du mercredi " + formaterDate(d.compil) + " — actions faites depuis le " + formaterDate(d.debut), ""];
+  liste.filter(e => e.x.nb).forEach(({ l, x }) => {
     L.push("■ " + refBrm(l) + " · " + refDemande(l.id) + " · " + (l.Titre || "Sans titre") + " (" + (l.Statut || "—") + ")");
     x.nouvelles.forEach(n => L.push("  - " + formaterDate(n.t) + " [" + (LIBELLES_TYPE_RIDA[n.r.RIDA] || n.r.RIDA) + "] " + (n.r.Description || "") + (n.r.Porteur ? " (" + n.r.Porteur + ")" : "")));
     x.changements.forEach(c => L.push("  - " + formaterDate(compilJourLocal(c.quand)) + " [Fiche] " + c.champ + " : " + (c.avant || "—") + " → " + (c.apres || "—")));
-    x.retard.forEach(r => L.push("  ! En retard : " + formaterDate(r.Pour_le) + " " + (r.Description || "") + (r.Porteur ? " (" + r.Porteur + ")" : "")));
-    L.push("");
+        L.push("");
   });
   return L.join("\n").trim();
 }
