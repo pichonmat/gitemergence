@@ -1,6 +1,6 @@
-// Widget Emergence — v0.290
+// Widget Emergence — v0.291
 // Numéro de release : <majeure>.<build> (0.250 = release majeure 0, build 216).
-const VERSION_WIDGET = "0.290";
+const VERSION_WIDGET = "0.291";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -6493,7 +6493,6 @@ function brmImportRendre(message, erreur) {
   b.innerHTML =
     "<div class='modale-titre'>📥 Import Excel BRM — revue des modifications <span style='font-weight:400;color:#777;font-size:0.8em;'>" + escapeHtml(st.nomFichier) + "</span></div>" +
     "<div class='bi-barre'><span class='bi-badge bi-n'>" + nN + " nouvelle(s)</span><span class='bi-badge bi-m'>" + nM + " modifiée(s)</span><span class='bi-badge bi-i'>" + nI + " identique(s)</span>" +
-    "<label><input type='checkbox' id='bi-masquer'" + (st.masquerIdentiques ? " checked" : "") + "> Masquer les identiques</label>" +
     "<button type='button' data-bi='tout'>☑ Tout sélectionner (nouvelles + modifiées)</button><button type='button' data-bi='rien'>☐ Tout désélectionner</button>" +
     "<button type='button' data-bi='appliquer' class='bi-appliquer'" + (st.selection.size ? "" : " disabled") + ">✔ Appliquer la sélection (" + st.selection.size + ")</button>" +
     "<button type='button' data-bi='fermer'>Fermer</button></div>" +
@@ -6506,7 +6505,7 @@ function brmImportRendre(message, erreur) {
         "<td><span class='bi-etat bi-etat-" + r.etat + "'>" + (r.etat === "nouveau" ? "🆕 Nouveau" : r.etat === "modifie" ? "✏️ Modifié" : "= Identique") + "</span><div class='bi-avant'>Excel l." + r.num + "</div></td>" +
         "<td>" + (r.ligne ? escapeHtml(refDemande(r.ligne.id)) : "—") + "</td>" + cols.map(c => cellule(r, c)).join("") +
         "<td class='bi-alerte'>" + escapeHtml(r.alertes.join(" ; ")) + "</td></tr>";
-    }).join("") : "<tr><td colspan='" + (cols.length + 4) + "' style='padding:14px;color:#777;'>Aucune ligne à afficher.</td></tr>") + "</tbody></table></div>";
+    }).join("") : "<tr><td colspan='" + (cols.length + 4) + "' style='padding:14px;color:#777;'>Aucune ligne à modifier ni à créer : toutes les lignes du fichier sont identiques à Émergence.</td></tr>") + "</tbody></table></div>";
   const zD2 = b.querySelector(".bi-defile");
   b.scrollTop = pos.bx; b.scrollLeft = pos.bl; if (zD2) { zD2.scrollTop = pos.dx; zD2.scrollLeft = pos.dl; }
   if (foc) { const el = b.querySelector(foc); if (el) el.focus({ preventScroll: true }); }
@@ -6572,7 +6571,7 @@ async function brmImportFichier(fichier) {
   try {
     msg.textContent = "Lecture du fichier…";
     const brutes = await lireXlsxPremiereFeuille(await fichier.arrayBuffer());
-    brmImport = { nomFichier: fichier.name, brutes, exclues: new Set(), lignes: brmImportAnalyser(brutes), masquerIdentiques: false, selection: new Set() };
+    brmImport = { nomFichier: fichier.name, brutes, exclues: new Set(), lignes: brmImportAnalyser(brutes), masquerIdentiques: true, selection: new Set() };
     msg.textContent = "";
     brmImportRendre();
   } catch (e) { console.error("Import Excel BRM :", e); msg.textContent = "⚠️ " + e.message; setTimeout(() => { msg.textContent = ""; }, 8000); }
