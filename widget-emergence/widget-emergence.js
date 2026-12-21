@@ -1,6 +1,6 @@
-// Widget Emergence — v1.293
-// Numéro de release : <majeure>.<build> (1.293 = release majeure 1, build 293).
-const VERSION_WIDGET = "1.293";
+// Widget Emergence — v1.0
+// Numéro de release : <majeure>.<build> (1.0 = release majeure 1, build 0).
+const VERSION_WIDGET = "1.0";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
