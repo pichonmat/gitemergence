@@ -1,6 +1,6 @@
-// Widget Emergence — v1.2
-// Numéro de release : <majeure>.<build> (1.2 = release majeure 1, build 2).
-const VERSION_WIDGET = "1.2";
+// Widget Emergence — v1.3
+// Numéro de release : <majeure>.<build> (1.3 = release majeure 1, build 3).
+const VERSION_WIDGET = "1.3";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -1058,9 +1058,10 @@ function afficherAvertissementTables() {
   z.innerHTML = "<div class='avt-titre'>⚠️ Aucune table Émergence détectée dans ce document Grist</div>" +
     "<div>Table(s) introuvable(s) : <b>" + tablesEmergenceAbsentes.map(escapeHtml).join("</b>, <b>") + "</b>.</div>" +
     "<div>Ce widget doit être ajouté dans un document Grist contenant les tables Émergence (<code>" + escapeHtml(TABLE_PRINCIPALE) + "</code>, <code>" + escapeHtml(TABLE_RIDA) + "</code>, <code>" + escapeHtml(TABLE_ACTEURS) + "</code>…), ou ces tables doivent être restaurées / créées.</div>" +
-    (admin ? "<div><button type='button' id='avt-parametres' class='btn-secondaire'>⚙️ Ouvrir les paramètres (administrateur)</button></div>"
+    (admin ? "<div style='display:flex;gap:8px;flex-wrap:wrap;'><button type='button' id='avt-parametres' class='btn-secondaire'>⚙️ Ouvrir les paramètres (administrateur)</button><button type='button' id='avt-migration' class='btn-secondaire'>🛠 Migration de la structure</button></div>"
            : "<div class='avt-aide'>Contactez un administrateur du widget : lui seul a accès aux paramètres (sauvegarde / restauration).</div>");
   const b = document.getElementById("avt-parametres"); if (b) b.addEventListener("click", ouvrirParametres);
+  const bm = document.getElementById("avt-migration"); if (bm) bm.addEventListener("click", () => migOuvrir());
 }
 
 // v1.2 : colonne « Date_Proposition » (date de la proposition, juste avant le GO/NOGO). Créée automatiquement si elle manque ;
@@ -9949,6 +9950,7 @@ if (kanbanConteneur) {
   await chargerTablesAnnexes();
   await chargerTablePrincipale();
   verifierTablesEmergence();
+  migDetecter();
   remplirOptionsFiltres();
   afficherListe();
 
@@ -9960,6 +9962,160 @@ if (kanbanConteneur) {
   initialiserPorteurParDefaut();
 })();
 
+
+// ===================== Migration de la structure intégrée (v1.3) =====================
+// Compare le document au modèle attendu par le widget et crée ce qui manque (tables facultatives, colonnes). Ne supprime
+// jamais rien. Détection au démarrage : un bandeau (administrateurs seulement) signale les éléments manquants et ouvre
+// l'écran de migration (aussi accessible depuis ⚙️ Paramètres → Général). Remplace l'outil séparé « migration-structure ».
+// creer:true = table créée si elle manque ; auto:true = créée toute seule par le widget à l'usage (non signalée au démarrage).
+const MIG_STRUCTURE = [
+  { table: "Emergence", colonnes: [
+    ["Titre", "Text"], ["Ref_BRM", "Text"], ["Objet_de_la_demande", "Text"], ["Detail_de_la_demande", "Text"],
+    ["Main_courante", "Text"], ["Organisation", "Text"], ["Sponsor", "Ref:Emergence_Acteurs"],
+    ["Parties_prenantes_concernees", "RefList:Emergence_Acteurs"], ["Porteurs", "Choice"], ["Statut", "Choice"],
+    ["Priorite", "Choice"], ["Date_de_soumission", "Date"], ["Date_de_cloture", "Date"],
+    ["Date_de_modification", "Date", "Date de modification"],
+    ["Tag", "ChoiceList", "Tag"], ["Offres_Services", "ChoiceList", "Offres & Services"], ["Ref_Emergence", "Text", "Réf.", '"EMG-%04d" % $id', "formule"],
+    ["Date_Proposition", "Date", "Proposition"], ["Date_Go_NoGo_SDID", "Date", "GO/NOGO"], ["Date_MVP_previsionnelle", "Date", "MVP (prévisionnel)"], ["Date_MVP_realisee", "Date", "MVP (réalisé)"]
+  ] },
+  { table: "Emergence_Acteurs", colonnes: [["Nom_et_Prenom", "Text"], ["Organisation", "Text"], ["mail", "Text"], ["Role", "Text"]] },
+  { table: "Emergence_Rida", colonnes: [
+    ["ID2", "Ref:Emergence"], ["RIDA", "Text"], ["Porteur", "Text"], ["Pour_le", "Date"], ["Description", "Text"],
+    ["Fait_le", "Date"], ["Date_de_modification", "Date", "Date de modification"], ["Participants", "RefList:Emergence_Acteurs", "Participants"]
+  ] },
+  { table: "Emergence_Images", creer: true, colonnes: [["ID2", "Ref:Emergence", "ID"], ["Nom", "Text"], ["Type", "Text"], ["Date_ajout", "Date", "Date d'ajout"], ["Donnees", "Text", "Données (base64)"]] },
+  { table: "Emergence_Parametres", creer: true, colonnes: [["Cle", "Text", "Clé"], ["Valeur", "Text"], ["Description", "Text"]] },
+  { table: "Emergence_Templates", creer: true, colonnes: [["titre", "Text"], ["Fichier", "Attachments"]] },
+  { table: "Emergence_BalInno", creer: true, colonnes: [
+    ["Recu", "DateTime:Europe/Paris", "Reçu"], ["Expediteur", "Text", "Expéditeur"], ["Destinataires", "Text"], ["Sujet", "Text"], ["Message", "Text"], ["UID", "Numeric"],
+    ["Demandes", "RefList:Emergence", "Demandes"], ["BAL", "Text", "$BAL"]
+  ] },
+  { table: "Emergence_Historique", creer: true, auto: true, colonnes: [
+    ["Demande", "Int", "Demande (id)"], ["Quand", "DateTime:Europe/Paris", "Quand"], ["Auteur", "Text"], ["Objet", "Text"], ["Operation", "Text", "Opération"],
+    ["Champ", "Text"], ["Avant", "Text"], ["Apres", "Text", "Après"]
+  ] },
+  { table: "Emergence_Session", creer: true, auto: true, colonnes: [["Email", "Text", "Email", "user.Email"]] }
+];
+const MIG_CONVERSION = { table: "Emergence", colonne: "Typologie_de_la_demande", type: "ChoiceList" };
+let migPlan = [], migResultat = null, migNbManquants = 0;
+const migBaseType = (t) => String(t || "").split(":")[0];
+
+async function migLireMeta() {
+  const tables = await grist.docApi.fetchTable("_grist_Tables"), cols = await grist.docApi.fetchTable("_grist_Tables_column");
+  const parTable = {}, refVersTable = {};
+  (tables.id || []).forEach((id, i) => { parTable[tables.tableId[i]] = { ref: id, colonnes: {} }; refVersTable[id] = tables.tableId[i]; });
+  (cols.id || []).forEach((id, i) => { const t = refVersTable[cols.parentId[i]]; if (t) parTable[t].colonnes[cols.colId[i]] = { type: cols.type[i], options: cols.widgetOptions[i] || "", formule: !!(cols.isFormula && cols.isFormula[i]) }; });
+  return parTable;
+}
+async function migAnalyser() {
+  const meta = await migLireMeta(), lignes = [], alertes = [];
+  for (const def of MIG_STRUCTURE) {
+    if (!meta[def.table]) {
+      if (def.creer) {
+        lignes.push({ cle: "table:" + def.table, libelle: "Table " + def.table, detail: "à créer (" + def.colonnes.length + " colonnes)", etat: "a-faire", auto: !!def.auto,
+          actions: [["AddTable", def.table, def.colonnes.map(c => { const o = { id: c[0], type: c[1], label: c[2] || c[0], isFormula: false }; if (c[3]) o.formula = c[3]; return o; })]] });
+      } else {
+        alertes.push("La table « " + def.table + " » est introuvable : elle est indispensable au widget et ne peut pas être créée par la migration (ce n'est peut-être pas le bon document).");
+        lignes.push({ cle: "table:" + def.table, libelle: "Table " + def.table, detail: "introuvable", etat: "alerte", actions: [] });
+      }
+      continue;
+    }
+    lignes.push({ cle: "table:" + def.table, libelle: "Table " + def.table, detail: "présente", etat: "ok", actions: [] });
+    for (const [id, type, label, formule, pure] of def.colonnes) {
+      const col = meta[def.table].colonnes[id], refCible = /^Ref(List)?:(.+)$/.exec(type), nom = def.table + "." + id;
+      if (!col) {
+        if (refCible && !meta[refCible[2]] && !MIG_STRUCTURE.some(x => x.table === refCible[2] && x.creer)) { lignes.push({ cle: nom, libelle: nom, detail: "référence vers " + refCible[2] + " (introuvable)", etat: "alerte", actions: [] }); continue; }
+        lignes.push({ cle: nom, libelle: nom, detail: "colonne à créer (" + type + ")", etat: "a-faire",
+          actions: [["AddColumn", def.table, id, pure ? { type, label: label || id, isFormula: true, formula: formule } : { type, label: label || id, isFormula: false }]] });
+      } else if (migBaseType(col.type) !== migBaseType(type) && !col.formule) lignes.push({ cle: nom, libelle: nom, detail: "type " + col.type + " (attendu " + migBaseType(type) + ") — non modifié", etat: "alerte", actions: [] });
+      else lignes.push({ cle: nom, libelle: nom, detail: col.type, etat: "ok", actions: [] });
+    }
+  }
+  const c = MIG_CONVERSION, colT = meta[c.table] && meta[c.table].colonnes[c.colonne];
+  if (colT && colT.type === "Choice") lignes.push({ cle: "conversion", libelle: c.table + "." + c.colonne, detail: "Choice → Choice List (sélection multiple) ; valeurs existantes conservées", etat: "a-faire", conversion: true, optionnel: true, actions: [] });
+  else if (colT) lignes.push({ cle: "conversion", libelle: c.table + "." + c.colonne, detail: colT.type === "ChoiceList" ? "déjà en Choice List" : "type " + colT.type + " — non modifié", etat: colT.type === "ChoiceList" ? "ok" : "alerte", actions: [] });
+  return { lignes, alertes, meta };
+}
+// Détection au démarrage : nombre d'éléments réellement manquants (hors tables créées à l'usage et conversion facultative).
+async function migDetecter() {
+  try {
+    const r = await migAnalyser();
+    migNbManquants = r.lignes.filter(l => l.etat === "a-faire" && !l.auto && !l.optionnel).length;
+  } catch (e) { migNbManquants = 0; console.error("Détection de la structure impossible :", e); }
+  migAfficherBandeau();
+}
+function migAfficherBandeau() {
+  const z = document.getElementById("bandeau-migration"); if (!z) return;
+  const montrer = migNbManquants > 0 && estAdmin();
+  z.style.display = montrer ? "flex" : "none";
+  if (!montrer) return;
+  z.innerHTML = "<span>🛠 Structure du document incomplète : <b>" + migNbManquants + "</b> élément(s) manquant(s) (tables ou colonnes attendues par le widget).</span><button type='button' id='btn-ouvrir-migration' class='btn-secondaire'>Ouvrir la migration</button>";
+  document.getElementById("btn-ouvrir-migration").addEventListener("click", () => migOuvrir());
+}
+function migModale() {
+  let fond = document.getElementById("mig-structure-fond");
+  if (!fond) {
+    fond = document.createElement("div"); fond.id = "mig-structure-fond"; fond.className = "modale-fond";
+    fond.innerHTML = "<div class='modale-boite mig-boite'></div>"; document.body.appendChild(fond);
+    fond.addEventListener("click", (e) => {
+      const a = e.target.getAttribute && e.target.getAttribute("data-mig");
+      if (a === "fermer" || e.target === fond) fond.style.display = "none";
+      else if (a === "actualiser") migOuvrir();
+      else if (a === "appliquer") migAppliquer();
+    });
+  }
+  fond.style.display = "flex"; return fond.querySelector(".mig-boite");
+}
+async function migOuvrir(message, erreur) {
+  if (!estAdmin()) return;
+  const b = migModale();
+  b.innerHTML = "<div class='modale-titre'>🛠 Migration de la structure</div><div class='modale-msg'>Lecture de la structure…</div>";
+  try {
+    const res = await migAnalyser(); migPlan = res.lignes;
+    const nb = migPlan.filter(l => l.etat === "a-faire").length;
+    migNbManquants = migPlan.filter(l => l.etat === "a-faire" && !l.auto && !l.optionnel).length; migAfficherBandeau();
+    b.innerHTML = "<div class='modale-titre'>🛠 Migration de la structure</div>" +
+      "<div class='bi-aide'>Compare le document au modèle attendu par le widget et crée ce qui manque. Rien n'est écrit tant que vous n'avez pas coché puis cliqué sur « Appliquer ». <b>Faites une copie du document avant.</b> Aucune colonne ni donnée n'est supprimée.</div>" +
+      "<div class='modale-msg" + (erreur ? " erreur" : "") + "'>" + escapeHtml(message || (nb ? nb + " élément(s) à créer ou convertir." : "La structure est à jour. Rien à faire.")) + "</div>" +
+      res.alertes.map(a => "<div class='mig-alerte'>" + escapeHtml(a) + "</div>").join("") +
+      "<div class='mig-defile'><table class='mig-table'><thead><tr><th></th><th>Élément</th><th>Détail</th><th>État</th></tr></thead><tbody>" +
+      migPlan.map((l, i) => "<tr><td>" + (l.etat === "a-faire" ? "<input type='checkbox' data-mig-i='" + i + "'" + (l.optionnel ? "" : " checked") + ">" : "") + "</td><td>" + escapeHtml(l.libelle) + "</td><td>" + escapeHtml(l.detail) + (l.auto ? " <i>(créée automatiquement à l'usage)</i>" : "") + "</td><td class='mig-" + l.etat + "'>" + (l.etat === "ok" ? "✓ OK" : l.etat === "a-faire" ? "À faire" : "⚠ À vérifier") + "</td></tr>").join("") + "</tbody></table></div>" +
+      "<div class='bi-barre'><button type='button' data-mig='actualiser'>↻ Actualiser</button><button type='button' data-mig='appliquer' class='bi-appliquer'" + (nb ? "" : " disabled") + ">✔ Appliquer la sélection</button><button type='button' data-mig='fermer'>Fermer</button></div>";
+  } catch (e) { b.innerHTML = "<div class='modale-titre'>🛠 Migration de la structure</div><div class='modale-msg erreur'>Erreur : " + escapeHtml(e.message) + "</div><div class='bi-barre'><button type='button' data-mig='fermer'>Fermer</button></div>"; }
+}
+async function migConvertirTypologie(meta) {
+  const c = MIG_CONVERSION, lire = async () => { const t = await grist.docApi.fetchTable(c.table); return (t.id || []).map((id, i) => ({ id, valeur: t[c.colonne] ? t[c.colonne][i] : null })); };
+  const avant = await lire(), options = meta[c.table].colonnes[c.colonne].options, params = { type: c.type };
+  if (options) params.widgetOptions = options;
+  await grist.docApi.applyUserActions([["ModifyColumn", c.table, c.colonne, params]]);
+  const parId = new Map((await lire()).map(r => [r.id, r.valeur])), corr = [];
+  avant.forEach(r => {
+    const ini = Array.isArray(r.valeur) ? null : (r.valeur == null || r.valeur === "" ? null : String(r.valeur)); if (ini === null) return;
+    const cur = parId.get(r.id); if (!(Array.isArray(cur) && cur[0] === "L" && cur.length > 1)) corr.push(["UpdateRecord", c.table, r.id, { [c.colonne]: ["L", ini] }]);
+  });
+  if (corr.length) await grist.docApi.applyUserActions(corr);
+  return { total: avant.length, corrigees: corr.length };
+}
+async function migAppliquer() {
+  if (!estAdmin()) return;
+  const coches = [...document.querySelectorAll("#mig-structure-fond input[data-mig-i]:checked")].map(c => migPlan[Number(c.getAttribute("data-mig-i"))]);
+  if (!coches.length) { migOuvrir("Rien n'est coché.", true); return; }
+  if (!window.confirm("Appliquer " + coches.length + " modification(s) de structure ? Pensez à avoir fait une copie du document.")) return;
+  const journal = [];
+  try {
+    const meta = await migLireMeta();
+    for (const l of coches.filter(x => x.cle.startsWith("table:"))) { await grist.docApi.applyUserActions(l.actions); journal.push(l.libelle + " créée"); }
+    for (const l of coches.filter(x => !x.cle.startsWith("table:") && !x.conversion)) { await grist.docApi.applyUserActions(l.actions); journal.push(l.libelle + " créée"); }
+    if (coches.some(x => x.conversion)) { const r = await migConvertirTypologie(meta); journal.push("Typologie convertie en Choice List (" + r.total + " fiche(s), " + r.corrigees + " valeur(s) réécrite(s))"); }
+    historiqueTablePrete = false; historiqueRefuse = false; creationPropositionRefusee = false;
+    try { await chargerTablesAnnexes(); await chargerTablePrincipale(); await chargerParametres(); } catch (e) { /* rechargement non bloquant */ }
+    await migOuvrir("Terminé : " + journal.join(" ; ") + ".");
+  } catch (e) { await migOuvrir("Erreur : " + e.message + (journal.length ? " (déjà fait : " + journal.join(" ; ") + ")" : ""), true); }
+}
+(function initMigrationStructure() {
+  const b = document.getElementById("param-migration-structure");
+  if (b) b.addEventListener("click", () => { const f = document.getElementById("modale-parametres-fond"); if (f) f.style.display = "none"; migOuvrir(); });
+})();
 
 // ===================== Onglet IA : questions sur le référentiel =====================
 // Principe : le périmètre (filtres) et les champs cochés sont assemblés en un contexte texte (fiches +
@@ -10894,6 +11050,7 @@ function majDroitsUI() {
   if (b) b.style.display = estAdmin() ? "" : "none";
   setTimeout(() => { try { migrerAnciensStatutsSiAdmin(); } catch (e) { /* non bloquant */ } }, 0);
   afficherAvertissementTables();
+  if (typeof migAfficherBandeau === "function") migAfficherBandeau();
   const bp = document.getElementById("btn-parametres"); // v0.188 : page Paramètres réservée aux administrateurs
   if (bp) bp.style.display = estAdmin() ? "" : "none";
   if (!estAdmin()) { const fp = document.getElementById("modale-parametres-fond"); if (fp) fp.style.display = "none"; }

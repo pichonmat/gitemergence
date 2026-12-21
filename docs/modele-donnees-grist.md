@@ -224,3 +224,7 @@ Créée automatiquement par le widget à la première modification. Une ligne pa
 | `Avant`, `Apres` | Text | ancienne et nouvelle valeur (lisibles : noms des personnes, dates jj-mm-aaaa ; 20 000 caractères max) |
 
 Tracés : champs de la demande, création / suppression d'une demande, création / modification / suppression d'une ligne RIDA. Non tracés : lignes automatiques du journal (« Champ … modifié », changements d'état), contacts, messages. Consultation : onglet « Historique » de la fiche (filtres auteur / champ). Si Grist refuse l'écriture, l'historique est désactivé pour la session sans bloquer l'enregistrement.
+
+## Migration de la structure intégrée (v1.3)
+
+Le widget compare le document au modèle attendu au démarrage. Si des tables ou colonnes manquent, un bandeau (administrateurs seulement) propose d'ouvrir l'écran de migration (aussi accessible via ⚙️ Paramètres → Général → « Migration de la structure », et depuis le message « Aucune table Émergence détectée »). Même logique que l'outil `migration-structure/` (qui reste utilisable) : tables facultatives créées (`Emergence_Images`, `Emergence_Parametres`, `Emergence_Templates`, `Emergence_BalInno`, `Emergence_Historique`, `Emergence_Session`), colonnes manquantes ajoutées, conversion facultative de la typologie en Choice List ; rien n'est jamais supprimé. Les tables `Emergence`, `Emergence_Acteurs` et `Emergence_Rida` ne sont pas créées (alerte si absentes).
