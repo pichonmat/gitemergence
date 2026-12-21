@@ -1,6 +1,6 @@
-// Widget Emergence — v1.5
-// Numéro de release : <majeure>.<build> (1.5 = release majeure 1, build 5).
-const VERSION_WIDGET = "1.5";
+// Widget Emergence — v1.6
+// Numéro de release : <majeure>.<build> (1.6 = release majeure 1, build 6).
+const VERSION_WIDGET = "1.6";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -3973,32 +3973,38 @@ function schemaBrmHtml(ligne) {
   ];
   const libres = [{ x: 158, bas: false, lib: "Entrée au BRM" }, { x: 800, bas: false, lib: "Confirmation client mise à disposition" }];
   const texte = (x, y, t, o) => "<text x='" + x + "' y='" + y + "' text-anchor='" + ((o && o.ancre) || "middle") + "' font-size='" + ((o && o.taille) || 17) + "' fill='" + ((o && o.fill) || GRIS) + "'" + ((o && o.gras) ? " font-weight='700'" : "") + ">" + escapeHtml(t) + "</text>";
-  let g = "<svg class='schema-brm' viewBox='0 0 930 275' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Schéma du parcours BRM' style='width:100%;max-width:930px;height:auto;font-family:inherit;'>";
+  let g = "<svg class='schema-brm' viewBox='0 0 930 295' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Schéma du parcours BRM' style='width:100%;max-width:930px;height:auto;font-family:inherit;'>";
   g += "<defs><marker id='sb-pointe' markerUnits='userSpaceOnUse' markerWidth='14' markerHeight='14' refX='13' refY='7' orient='auto'><path d='M0,1 L14,7 L0,13 z' fill='" + ROSE + "'/></marker><marker id='sb-inutile' markerWidth='1' markerHeight='1'><path d='M0,0 L10,5 L0,10 z' fill='" + ROSE + "'/></marker></defs>";
   g += "<line x1='118' y1='128' x2='866' y2='128' stroke='" + MARINE + "' stroke-width='5'/><path d='M858,116 L880,128 L858,140 z' fill='" + MARINE + "'/>";
   libres.forEach(r => { g += "<line x1='" + r.x + "' y1='46' x2='" + r.x + "' y2='128' stroke='" + MARINE + "' stroke-width='3'/>" + (r.lib.length > 20 ? texte(925, 32, r.lib, { ancre: "end" }) : texte(r.x, 32, r.lib)); });
   // flèches de délai
-  // Délai réel (jours ouvrés, comme les tuiles) affiché au bout de chaque flèche : vert si dans la limite en mois, rouge sinon.
+  // Délai réel (jours ouvrés, comme les tuiles), en gros caractères : vert si la limite en mois est respectée, rouge sinon.
+  // Début renseigné sans fin : calcul jusqu'à aujourd'hui, signalé « en cours ».
   const delai = (c1, c2, mois, libDe, libA) => {
-    const a = Number(ligne[c1]) || 0, b = Number(ligne[c2]) || 0, n = joursOuvresEntre(a, b);
-    if (n === null) return { txt: (a && b) ? "dates incohérentes" : "délai : —", fill: "#9ca3af", tip: "Délai réel " + libDe + " → " + libA + " : dates manquantes ou incohérentes" };
+    const a = Number(ligne[c1]) || 0; let b = Number(ligne[c2]) || 0, enCours = false;
+    if (a && !b) { b = aujourdHuiEpoch(); enCours = true; }
+    const n = joursOuvresEntre(a, b);
+    if (n === null) return { txt: a && b ? "dates incohérentes" : "—", fill: "#9ca3af", enCours: false, tip: "Délai " + libDe + " → " + libA + " : " + (a && b ? "dates incohérentes" : "date de début non renseignée") };
     const d = new Date(a * 1000), limite = Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + mois, d.getUTCDate()) / 1000);
-    return { txt: "= " + n + " j ouvrés", fill: b <= limite ? "#15803d" : "#b91c1c", tip: "Délai réel " + libDe + " → " + libA + " : " + n + " jours ouvrés (" + (b <= limite ? "dans" : "au-delà de") + " la limite de " + mois + " mois)" };
+    return { txt: n + " j ouvrés", fill: b <= limite ? "#15803d" : "#b91c1c", enCours,
+      tip: "Délai " + libDe + " → " + libA + " : " + n + " jours ouvrés" + (enCours ? " (en cours : calculé jusqu'à aujourd'hui, " + formaterDate(b) + ", " + libA + " non renseignée)" : "") + " — " + (b <= limite ? "dans" : "au-delà de") + " la limite de " + mois + " mois" };
   };
   const d2 = delai("Date_de_soumission", "Date_Proposition", 2, "Transmission à la SD (date d'entrée)", "Réponse de la SD (Proposition)");
   const d6 = delai("Date_Go_NoGo_SDID", "Date_MVP_realisee", 6, "Go client (GO/NOGO)", "Mise à disposition (MVP réalisé)");
-  g += "<g><title>" + escapeHtml(d2.tip) + "</title><line x1='192' y1='146' x2='408' y2='146' stroke='" + ROSE + "' stroke-width='3' marker-end='url(#sb-pointe)'/>" + texte(192, 170, "≤ 2 mois", { fill: ROSE, taille: 18, ancre: "start" }) + texte(412, 170, d2.txt, { fill: d2.fill, taille: 13, gras: true, ancre: "end" }) + "</g>";
-  g += "<g><title>" + escapeHtml(d6.tip) + "</title><line x1='468' y1='104' x2='761' y2='104' stroke='" + ROSE + "' stroke-width='3' marker-end='url(#sb-pointe)'/>" + texte(596, 94, "≤ 6 mois", { fill: ROSE, taille: 18, ancre: "start" }) + texte(761, 94, d6.txt, { fill: d6.fill, taille: 13, gras: true, ancre: "end" }) + "</g>";
+  const gros = (x, y, d, ancre) => "<text x='" + x + "' y='" + y + "' text-anchor='" + ancre + "' font-size='26' font-weight='700' fill='" + d.fill + "'>" + escapeHtml(d.txt) + "</text>";
+  const encours = (x, y, d) => d.enCours ? "<text x='" + x + "' y='" + y + "' text-anchor='end' font-size='14' font-weight='700' font-style='italic' fill='" + d.fill + "'>⏳ en cours</text>" : "";
+  g += "<g><title>" + escapeHtml(d2.tip) + "</title><line x1='192' y1='142' x2='408' y2='142' stroke='" + ROSE + "' stroke-width='3' marker-end='url(#sb-pointe)'/>" + texte(192, 164, "≤ 2 mois", { fill: ROSE, taille: 16, ancre: "start" }) + gros(412, 192, d2, "end") + encours(412, 164, d2) + "</g>";
+  g += "<g><title>" + escapeHtml(d6.tip) + "</title><line x1='468' y1='104' x2='761' y2='104' stroke='" + ROSE + "' stroke-width='3' marker-end='url(#sb-pointe)'/>" + texte(596, 66, "≤ 6 mois", { fill: ROSE, taille: 16, ancre: "start" }) + gros(761, 92, d6, "end") + encours(761, 66, d6) + "</g>";
   g += "<line x1='765' y1='104' x2='765' y2='128' stroke='" + ROSE + "' stroke-width='2' stroke-dasharray='3 3'/>";
   // bandeaux bleus
   g += "<path d='M462,58 L566,58 L580,74 L566,90 L462,90 z' fill='" + MARINE + "'/>" + texte(521, 70, "Mise à", { fill: "#fff", taille: 12, gras: true }) + texte(521, 84, "disposition", { fill: "#fff", taille: 12, gras: true });
-  g += "<path d='M204,184 L342,184 L356,196 L342,208 L204,208 z' fill='" + MARINE + "'/>" + texte(273, 201, "Emergence", { fill: "#fff", taille: 12, gras: true });
-  g += "<path d='M381,182 l5,12 13,1 -10,8 3,13 -11,-7 -11,7 3,-13 -10,-8 13,-1 z' fill='" + ROSE + "' transform='translate(0,-4)'/>";
+  g += "<path d='M204,200 L342,200 L356,212 L342,224 L204,224 z' fill='" + MARINE + "'/>" + texte(273, 217, "Emergence", { fill: "#fff", taille: 12, gras: true });
+  g += "<path d='M381,182 l5,12 13,1 -10,8 3,13 -11,-7 -11,7 3,-13 -10,-8 13,-1 z' fill='" + ROSE + "' transform='translate(0,12)'/>";
   // repères reliés aux dates (survol = correspondance + date)
   rep.forEach(r => {
-    const y1 = r.bas ? 128 : 60, y2 = r.bas ? 216 : 128, ty = r.bas ? 238 : 32, info = r.lib + " = " + r.champ + (r.date ? " : " + r.date : " : non renseignée");
+    const y1 = r.bas ? 128 : 60, y2 = r.bas ? 236 : 128, ty = r.bas ? 258 : 32, info = r.lib + " = " + r.champ + (r.date ? " : " + r.date : " : non renseignée");
     g += "<g class='sb-rep' tabindex='0'><title>" + escapeHtml(info) + "</title>" +
-      "<rect x='" + (r.x - (r.lib.length * 4.6)) + "' y='" + (r.bas ? 128 : 14) + "' width='" + (r.lib.length * 9.2) + "' height='" + (r.bas ? 140 : 114) + "' fill='transparent'/>" +
+      "<rect x='" + (r.x - (r.lib.length * 4.6)) + "' y='" + (r.bas ? 128 : 14) + "' width='" + (r.lib.length * 9.2) + "' height='" + (r.bas ? 160 : 114) + "' fill='transparent'/>" +
       "<line x1='" + r.x + "' y1='" + y1 + "' x2='" + r.x + "' y2='" + y2 + "' stroke='" + MARINE + "' stroke-width='3'/>" +
       texte(r.x, ty, r.lib) + (r.date ? texte(r.x, ty + 20, r.date, { fill: MARINE, taille: 15, gras: true }) : texte(r.x, ty + 20, "—", { fill: "#9ca3af", taille: 15 })) + "</g>";
   });
@@ -4220,7 +4226,7 @@ function afficherFicheComplete(ligne) {
     <div class="tab-panel ${ongletActif === 'rida' ? 'active' : ''}" data-panel="rida">${ridaContenu}</div>
     <div class="tab-panel ${ongletActif === 'brm' ? 'active' : ''}" data-panel="brm">
       ${genererKpiFicheHtml(ligne)}
-      <div class="kpi-bloc"><div class="champ-label">Parcours BRM</div>${schemaBrmHtml(ligne)}<div class="sb-aide">Survolez un repère pour voir la date de la fiche qui lui correspond (les flèches indiquent le délai réel en jours ouvrés, vert si la limite est respectée) : Transmission à la SD = date d'entrée, Réponse de la SD = Proposition, Go client = GO/NOGO, Mise à disposition = MVP réalisé.</div></div>
+      <div class="kpi-bloc"><div class="champ-label">Parcours BRM</div>${schemaBrmHtml(ligne)}<div class="sb-aide">Survolez un repère pour voir la date de la fiche qui lui correspond (les flèches indiquent le délai en jours ouvrés, vert si la limite est respectée, « en cours » s'il n'y a pas encore de date de fin (calcul jusqu'à aujourd'hui)) : Transmission à la SD = date d'entrée, Réponse de la SD = Proposition, Go client = GO/NOGO, Mise à disposition = MVP réalisé.</div></div>
     </div>
     <div class="tab-panel ${ongletActif === 'general' ? 'active' : ''}" data-panel="general">
       <div class="kpi-bloc fiche-jalons"><div class="champ-label">Jalons</div>${serpentinApercu(ligne, true)}</div>
