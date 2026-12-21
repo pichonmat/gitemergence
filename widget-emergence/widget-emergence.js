@@ -1,6 +1,6 @@
-// Widget Emergence — v1.1
-// Numéro de release : <majeure>.<build> (1.1 = release majeure 1, build 1).
-const VERSION_WIDGET = "1.1";
+// Widget Emergence — v1.2
+// Numéro de release : <majeure>.<build> (1.2 = release majeure 1, build 2).
+const VERSION_WIDGET = "1.2";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -137,7 +137,7 @@ const LIBELLES_CHAMPS_JOURNAL = {
   Main_courante: "Main courante", Statut: "Statut", Priorite: "Priorité", Sponsor: "Demandeur", Porteurs: "Porteur",
   Parties_prenantes_concernees: "Parties prenantes", Organisation: "Organisation",
   Typologie_de_la_demande: "Points de douleurs", Date_de_soumission: "Date d'entrée",
-  Date_Go_NoGo_SDID: "Go/noGo SDID", Date_MVP_previsionnelle: "Mise à disposition du MVP (prévisionnel)", Date_MVP_realisee: "Mise à disposition du MVP (réalisé)",
+  Date_Proposition: "Proposition", Date_Go_NoGo_SDID: "GO/NOGO", Date_MVP_previsionnelle: "Mise à disposition du MVP (prévisionnel)", Date_MVP_realisee: "Mise à disposition du MVP (réalisé)",
   Date_de_cloture: "Date de clôture", Orientation: "Orientation", Lien_vers_fiche_DS: "Lien vers fiche DS",
   Porteurs2: "Porteurs2", Vecteur_de_remontee_terrain: "Vecteur de remontée terrain",
   Nom_Prenom_demandeurs: "Nom Prénom demandeurs", Territoire: "Territoire",
@@ -747,6 +747,7 @@ let largeursColonnes = {
   "Activite_rida": 90,
   "Priorite": 84,
   "Date_de_soumission": 100,
+  "Date_Proposition": 100,
   "Date_Go_NoGo_SDID": 100,
   "Date_1er_atelier": 100,
   "Date_MVP_previsionnelle": 110,
@@ -765,7 +766,7 @@ let largeursColonnes = {
 };
 
 const ORDRE_COLONNES = [
-  "Ppt", "Ref_Emergence", "Priorite", "Statut", "Cloturee", "Etat", "Date_de_derniere_modification", "Activite_rida", "Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation", "Sponsor", "Porteurs",
+  "Ppt", "Ref_Emergence", "Priorite", "Statut", "Cloturee", "Etat", "Date_de_derniere_modification", "Activite_rida", "Date_de_soumission", "Date_Proposition", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation", "Sponsor", "Porteurs",
   "Titre", "Ref_BRM", "Typologie_de_la_demande", "Tag", "Offres_Services", "Parties_prenantes_concernees", "Action_ouverte"
 ];
 
@@ -840,7 +841,8 @@ const LIBELLES_COLONNES = {
   "Date_de_derniere_modification": "Dernière modification",
   "Activite_rida": "Activité RIDA",
   "Date_de_soumission": "Date d'entrée",
-  "Date_Go_NoGo_SDID": "Go/noGo SDID",
+  "Date_Proposition": "Proposition",
+  "Date_Go_NoGo_SDID": "GO/NOGO",
   "Date_1er_atelier": "1er atelier",
   "Date_MVP_previsionnelle": "MVP prévisionnel",
   "Date_MVP_realisee": "MVP réalisé",
@@ -1061,6 +1063,23 @@ function afficherAvertissementTables() {
   const b = document.getElementById("avt-parametres"); if (b) b.addEventListener("click", ouvrirParametres);
 }
 
+// v1.2 : colonne « Date_Proposition » (date de la proposition, juste avant le GO/NOGO). Créée automatiquement si elle manque ;
+// à sa création, elle est initialisée avec la date du GO/NOGO de chaque demande (une seule fois, jamais ensuite).
+const COLONNE_PROPOSITION = "Date_Proposition";
+let creationPropositionRefusee = false;
+async function assurerColonneProposition(table) {
+  if (COLONNE_PROPOSITION in table || creationPropositionRefusee) return;
+  try {
+    await grist.docApi.applyUserActions([["AddColumn", TABLE_PRINCIPALE, COLONNE_PROPOSITION, { type: "Date", label: "Proposition", isFormula: false }]]);
+    const t = await grist.docApi.fetchTable(TABLE_PRINCIPALE);
+    const ids = [], vals = [];
+    (t.id || []).forEach((id, i) => { const g = t.Date_Go_NoGo_SDID ? t.Date_Go_NoGo_SDID[i] : null; if (typeof g === "number" && g) { ids.push(id); vals.push(g); } });
+    if (ids.length) await grist.docApi.applyUserActions([["BulkUpdateRecord", TABLE_PRINCIPALE, ids, { [COLONNE_PROPOSITION]: vals }]]);
+    lignesEmergence = tableVersLignes(t); lignesEmergence.forEach(l => { l.Statut = normaliserStatut(l.Statut); });
+    console.info("Colonne " + COLONNE_PROPOSITION + " créée et initialisée avec le GO/NOGO (" + ids.length + " demande(s)).");
+  } catch (e) { creationPropositionRefusee = true; console.error("Création de la colonne " + COLONNE_PROPOSITION + " impossible :", e); }
+}
+
 async function chargerTablePrincipale() {
   try {
     const table = await grist.docApi.fetchTable(TABLE_PRINCIPALE);
@@ -1068,6 +1087,7 @@ async function chargerTablePrincipale() {
     lignesEmergence.forEach(l => { l.Statut = normaliserStatut(l.Statut); });
     assurerStatutLegacyCloture();
     if (!dateModifEmergenceRefusee) colonneDateModifEmergenceDisponible = COLONNE_DATE_MODIF_EMERGENCE in table;
+    await assurerColonneProposition(table);
   } catch (e) { tablePrincipaleEnErreur = true; console.error("Erreur chargement Emergence :", e); }
 }
 
@@ -2489,6 +2509,7 @@ function afficherListe() {
       "<td class='cellule-derniere-modif' title='Dernière modification de la demande (fiche ou lignes RIDA)'>" + (formaterDerniereModifDemande(ligne.id) || "—") + "</td>" +
       "<td class='cellule-activite'>" + activiteRidaHtml(activiteRidaCache.get(ligne.id)) + "</td>" +
       "<td class='cellule-liste-editable' data-edit='date' data-champ='Date_de_soumission' title=\"" + escapeHtml(formaterDate(ligne.Date_de_soumission) || "") + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (formaterDate(ligne.Date_de_soumission) || "—") + "</span></td>" +
+      "<td class='cellule-liste-editable' data-edit='date' data-champ='Date_Proposition' title=\"" + escapeHtml(formaterDate(ligne.Date_Proposition) || "") + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (formaterDate(ligne.Date_Proposition) || "—") + "</span></td>" +
       "<td class='cellule-liste-editable' data-edit='date' data-champ='Date_Go_NoGo_SDID' title=\"" + escapeHtml(formaterDate(ligne.Date_Go_NoGo_SDID) || "") + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (formaterDate(ligne.Date_Go_NoGo_SDID) || "—") + "</span></td>" +
       "<td class='cellule-derniere-modif' title='Date du premier atelier (première ligne RIDA de type atelier)'>" + (formaterDate(datePremierAtelier(ligne.id)) || "—") + "</td>" +
       "<td class='cellule-liste-editable' data-edit='date' data-champ='Date_MVP_previsionnelle' title=\"" + escapeHtml(formaterDate(ligne.Date_MVP_previsionnelle) || "") + " (cliquer pour modifier)\"><span class='texte-cellule-edit'>" + (formaterDate(ligne.Date_MVP_previsionnelle) || "—") + "</span></td>" +
@@ -3505,23 +3526,23 @@ function kvApercu(k, v, edit) { // edit = { type, champ } ou null
 }
 // Jalons = les mêmes dates, avec les mêmes noms que dans la fiche de la demande.
 const JALONS_APERCU = [
-  { lib: "Date d'entrée", col: "Date_de_soumission" }, { lib: "Go/noGo SDID", col: "Date_Go_NoGo_SDID" }, { lib: "1er atelier", col: null },
+  { lib: "Date d'entrée", col: "Date_de_soumission" }, { lib: "Proposition", col: "Date_Proposition" }, { lib: "GO/NOGO", col: "Date_Go_NoGo_SDID" }, { lib: "1er atelier", col: null },
   { lib: "MVP prévu", col: "Date_MVP_previsionnelle" }, { lib: "MVP réalisé", col: "Date_MVP_realisee" }, { lib: "Clôture", col: "Date_de_cloture" }
 ];
 function serpentinApercu(d, lectureSeule) {
-  // 6 jalons en serpentin : 3 sur la première ligne (gauche → droite), 3 sur la seconde (droite → gauche)
-  const X = [44, 128, 212], P = [[X[0], 5], [X[1], 5], [X[2], 5], [X[2], 60], [X[1], 60], [X[0], 60]];
+  // 7 jalons en serpentin : 4 sur la première ligne (gauche → droite), 3 sur la seconde (droite → gauche)
+  const PAS = 72, X = [40, 40 + PAS, 40 + 2 * PAS, 40 + 3 * PAS], P = [[X[0], 5], [X[1], 5], [X[2], 5], [X[3], 5], [X[3], 60], [X[2], 60], [X[1], 60]];
   const dates = JALONS_APERCU.map(j => j.col ? ((typeof d[j.col] === "number" && d[j.col]) ? d[j.col] : 0) : (datePremierAtelier(d.id) || 0));
   let dernier = -1; dates.forEach((v, i) => { if (v) dernier = i; });
   const on = i => i <= dernier ? " on" : "";
   let h = "<div class='ap-serp'>";
-  h += "<span class='ap-tr" + on(1) + "' style='left:" + X[0] + "px;top:9px;width:84px'></span><span class='ap-tr" + on(2) + "' style='left:" + X[1] + "px;top:9px;width:84px'></span>";
-  h += "<span class='ap-virage" + on(3) + "'></span>";
-  h += "<span class='ap-tr" + on(4) + "' style='left:" + X[1] + "px;top:64px;width:84px'></span><span class='ap-tr" + on(5) + "' style='left:" + X[0] + "px;top:64px;width:84px'></span>";
+  h += [1, 2, 3].map(k => "<span class='ap-tr" + on(k) + "' style='left:" + X[k - 1] + "px;top:9px;width:" + PAS + "px'></span>").join("");
+  h += "<span class='ap-virage" + on(4) + "' style='left:" + X[3] + "px'></span>";
+  h += [5, 6].map(k => "<span class='ap-tr" + on(k) + "' style='left:" + X[6 - k + 1] + "px;top:64px;width:" + PAS + "px'></span>").join("");
   JALONS_APERCU.forEach((j, i) => {
     const edit = (j.col && lectureSeule) ? "' title='Modifiable dans le bandeau de la fiche" : j.col ? " ap-editable' data-ap-type='date' data-ap-champ='" + j.col + "' title='Cliquer pour modifier" : "' title='Calculé d\\'après les lignes RIDA « atelier » (texte « tenue d\\'un atelier » ou flag 🛠️)";
     h += "<span class='ap-pt" + (dates[i] ? " on" : "") + "' style='left:" + (P[i][0] - 5) + "px;top:" + P[i][1] + "px'></span>";
-    h += "<span class='ap-et' style='left:" + (P[i][0] - 42) + "px;top:" + (P[i][1] + 14) + "px'>" + escapeHtml(j.lib) + "<b class='ap-v" + edit + "'>" + (formaterDate(dates[i]) || "—") + "</b></span>";
+    h += "<span class='ap-et' style='left:" + (P[i][0] - PAS / 2) + "px;top:" + (P[i][1] + 14) + "px;width:" + PAS + "px'>" + escapeHtml(j.lib) + "<b class='ap-v" + edit + "'>" + (formaterDate(dates[i]) || "—") + "</b></span>";
   });
   return h + "</div>";
 }
@@ -3703,7 +3724,7 @@ async function collecterDossier(ligne) {
     ["Ref BRM", cleRefBrm(ligne) ? refBrm(ligne) : ""], ["Lien fiche DS", ligne.Lien_vers_fiche_DS], ["Vecteur de remontée terrain", ligne.Vecteur_de_remontee_terrain],
     ["Demandeurs", ligne.Nom_Prenom_demandeurs], ["Orientation", ligne.Orientation], ["Problématique transverse", ligne.Problematique_transverse],
     ["Politique publique concernée", Array.isArray(ligne.Politique_Publique_concernee) ? ligne.Politique_Publique_concernee.filter(x => x !== "L").join(", ") : ligne.Politique_Publique_concernee],
-    ["Date d'entrée", dt("Date_de_soumission")], ["Go/noGo SDID", dt("Date_Go_NoGo_SDID")], ["MVP prévu", dt("Date_MVP_previsionnelle")], ["MVP réalisé", dt("Date_MVP_realisee")],
+    ["Date d'entrée", dt("Date_de_soumission")], ["Proposition", dt("Date_Proposition")], ["GO/NOGO", dt("Date_Go_NoGo_SDID")], ["MVP prévu", dt("Date_MVP_previsionnelle")], ["MVP réalisé", dt("Date_MVP_realisee")],
     ["En instruction", dt("Date_instruction")], ["Expérimentation", dt("Date_experimentation")], ["Réorientation proposée", dt("Date_reorientation")],
     ["Clôture", dt("Date_de_cloture")], ["Modifiée le", dt("Date_de_modification")]
   ].map(([k, v]) => [k, v == null ? "" : String(v).trim()]).filter(([, v]) => v);
@@ -3999,8 +4020,13 @@ function afficherFicheComplete(ligne) {
           <input type="date" id="date-soumission-input" value="${dateEpochVersInput(ligne.Date_de_soumission)}">
           <span class="msg-sauvegarde" id="msg-date-soumission"></span>
         </div>
-        <div class="champ-editable-inline champ-meta" title="Date du Go/noGo SDID">
-          <span class="champ-label">Go/noGo SDID</span>
+        <div class="champ-editable-inline champ-meta" title="Date de la proposition">
+          <span class="champ-label">Proposition</span>
+          <input type="date" id="date-proposition-input" value="${dateEpochVersInput(ligne.Date_Proposition)}">
+          <span class="msg-sauvegarde" id="msg-date-proposition"></span>
+        </div>
+        <div class="champ-editable-inline champ-meta" title="Date du GO/NOGO">
+          <span class="champ-label">GO/NOGO</span>
           <input type="date" id="date-gonogo-input" value="${dateEpochVersInput(ligne.Date_Go_NoGo_SDID)}">
           <span class="msg-sauvegarde" id="msg-date-gonogo"></span>
         </div>
@@ -4339,7 +4365,7 @@ function afficherFicheComplete(ligne) {
     sauverChampEmergence("Date_de_soumission", inputVersDateEpoch(dateSoumissionInput.value), msgDateSoumission);
   });
 
-  [["#date-gonogo-input", "Date_Go_NoGo_SDID", "#msg-date-gonogo"], ["#date-mvp-prev-input", "Date_MVP_previsionnelle", "#msg-date-mvp-prev"],
+  [["#date-proposition-input", "Date_Proposition", "#msg-date-proposition"], ["#date-gonogo-input", "Date_Go_NoGo_SDID", "#msg-date-gonogo"], ["#date-mvp-prev-input", "Date_MVP_previsionnelle", "#msg-date-mvp-prev"],
     ["#date-mvp-reel-input", "Date_MVP_realisee", "#msg-date-mvp-reel"]].forEach(([sel, champ, selMsg]) => {
     const inp = conteneur.querySelector(sel), msg = conteneur.querySelector(selMsg);
     inp.addEventListener("change", () => sauverChampEmergence(champ, inputVersDateEpoch(inp.value), msg));
@@ -6364,17 +6390,21 @@ function brmLignesFiltrees() {
   const mots = normaliserTexteRecherche(brmTexte).split(/\s+/).filter(Boolean), textes = mots.length ? indexRechercheGlobaleAJour() : null;
   return lignesEmergence.filter(l => (brmArchivees || !estArchivee(l)) && (!textes || ligneCorrespondALaRechercheGlobale(l, textes, mots)));
 }
-const BRM_COLONNES_DATE = ["Date_de_soumission", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee"];
-const BRM_COLONNES = [["Ref_BRM", "Ref BRM"], ["Statut", "Statut"], ["Titre", "Titre"], ["Objet_de_la_demande", "Objet de la demande"], ["Date_de_soumission", "Date d'entrée"], ["Date_Go_NoGo_SDID", "Go/noGo SDID"], ["Date_1er_atelier", "1er atelier"], ["Date_MVP_previsionnelle", "MVP prévisionnel"], ["Date_MVP_realisee", "MVP réalisé"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
+const BRM_COLONNES_DATE = ["Date_de_soumission", "Date_Proposition", "Date_Go_NoGo_SDID", "Date_1er_atelier", "Date_MVP_previsionnelle", "Date_MVP_realisee"];
+const BRM_COLONNES = [["Ref_BRM", "Ref BRM"], ["Statut", "Statut"], ["Titre", "Titre"], ["Objet_de_la_demande", "Objet de la demande"], ["Date_de_soumission", "Date d'entrée"], ["Date_Proposition", "Proposition"], ["Date_Go_NoGo_SDID", "GO/NOGO"], ["Date_1er_atelier", "1er atelier"], ["Date_MVP_previsionnelle", "MVP prévisionnel"], ["Date_MVP_realisee", "MVP réalisé"], ["Organisation", "Organisation"], ["Sponsor", "Demandeur"], ["Porteurs", "Porteur"], ["Offres_Services", "Offres & Services"], ["RIDA", "RIDA"]];
 // Colonnes du tableau BRM : masquage, redimensionnement, permutation (mémorisés dans ce navigateur, localStorage si disponible).
-const BRM_LARGEURS_DEFAUT = { Ref_BRM: 100, Statut: 135, Titre: 230, Objet_de_la_demande: 280, Date_de_soumission: 100, Date_Go_NoGo_SDID: 100, Date_1er_atelier: 100, Date_MVP_previsionnelle: 110, Date_MVP_realisee: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Offres_Services: 160, RIDA: 560 };
+const BRM_LARGEURS_DEFAUT = { Ref_BRM: 100, Statut: 135, Titre: 230, Objet_de_la_demande: 280, Date_de_soumission: 100, Date_Proposition: 100, Date_Go_NoGo_SDID: 100, Date_1er_atelier: 100, Date_MVP_previsionnelle: 110, Date_MVP_realisee: 100, Organisation: 140, Sponsor: 130, Porteurs: 150, Offres_Services: 160, RIDA: 560 };
 const CLE_STOCKAGE_BRM = "emergence_brm_colonnes_v4"; // v4 : colonne Objet après Titre ; v3 : Ref BRM en premier, dates Go/noGo, atelier, MVP juste après la date d'entrée
 let brmTri = { col: "Ref_BRM", dir: 1 }, brmFiltres = {};
 let brmOrdre = BRM_COLONNES.map(c => c[0]), brmMasquees = new Set(), brmLargeurs = Object.assign({}, BRM_LARGEURS_DEFAUT);
 (function chargerBrmColonnes() {
   try {
     const o = JSON.parse(window.localStorage.getItem(CLE_STOCKAGE_BRM) || "null"); if (!o) return;
-    if (Array.isArray(o.ordre)) { const ok = o.ordre.filter(c => brmOrdre.includes(c)); brmOrdre = ok.concat(brmOrdre.filter(c => !ok.includes(c))); }
+    if (Array.isArray(o.ordre)) { // colonne ajoutée depuis (ex. Proposition) : placée après sa voisine de gauche par défaut
+      const defaut = brmOrdre.slice(), ok = o.ordre.filter(c => defaut.includes(c));
+      defaut.forEach((c, i) => { if (ok.includes(c)) return; let pos = 0; for (let k = i - 1; k >= 0; k--) { const ix = ok.indexOf(defaut[k]); if (ix >= 0) { pos = ix + 1; break; } } ok.splice(pos, 0, c); });
+      brmOrdre = ok;
+    }
     if (Array.isArray(o.masquees)) brmMasquees = new Set(o.masquees.filter(c => brmOrdre.includes(c)));
     if (o.largeurs && typeof o.largeurs === "object") Object.keys(o.largeurs).forEach(c => { if (BRM_LARGEURS_DEFAUT[c] && Number(o.largeurs[c]) >= 40) brmLargeurs[c] = Number(o.largeurs[c]); });
   } catch (e) { /* stockage indisponible : choix valable pour la session */ }
@@ -6454,7 +6484,7 @@ function brmTexteCopie() {
 function construirePdfBrm() {
   const pdf = creerEcrivainPdf(), L = pdf.LARGEUR, H = pdf.HAUTEUR, MARGE = 24, BAS = H - 34, GRIS = "#6b7280", ajd = brmAujourdhui();
   const d = new Date(), dateTexte = String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
-  const liste = brmLignesTableau(), cols = brmColonnesVisibles(), sommeLarg = cols.reduce((s, c) => s + brmLargeurs[c[0]], 0), W = L - 2 * MARGE, LIBPDF = { Date_de_soumission: "Date d'entrée", Date_Go_NoGo_SDID: "Go/noGo", Date_MVP_previsionnelle: "MVP prév.", Date_MVP_realisee: "MVP réalisé" }, larg = cols.map(c => brmLargeurs[c[0]] / sommeLarg * W), TAILLE = 6.3;
+  const liste = brmLignesTableau(), cols = brmColonnesVisibles(), sommeLarg = cols.reduce((s, c) => s + brmLargeurs[c[0]], 0), W = L - 2 * MARGE, LIBPDF = { Date_Proposition: "Proposition", Date_de_soumission: "Date d'entrée", Date_Go_NoGo_SDID: "GO/NOGO", Date_MVP_previsionnelle: "MVP prév.", Date_MVP_realisee: "MVP réalisé" }, larg = cols.map(c => brmLargeurs[c[0]] / sommeLarg * W), TAILLE = 6.3;
   let y = 0;
   const entete = (suite) => {
     pdf.nouvellePage(); pdf.rect(0, 0, L, 40, { fill: "#0f5f5a" });
@@ -6516,8 +6546,8 @@ function exporterXlsxBrm() {
 // ===================== Import Excel BRM (v0.286) =====================
 // Lit un .xlsx (même format que « Export Excel » du reporting BRM) puis affiche un tableau de revue : lignes nouvelles / modifiées surlignées,
 // application sélective ligne par ligne. Lecteur .xlsx interne (zip + XML du navigateur) : aucune bibliothèque, aucun code externe.
-const BRM_IMPORT_COLONNES = ["Ref_BRM", "Statut", "Titre", "Objet_de_la_demande", "Date_de_soumission", "Date_Go_NoGo_SDID", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation"];
-const BRM_IMPORT_DATES = ["Date_de_soumission", "Date_Go_NoGo_SDID", "Date_MVP_previsionnelle", "Date_MVP_realisee"];
+const BRM_IMPORT_COLONNES = ["Ref_BRM", "Statut", "Titre", "Objet_de_la_demande", "Date_de_soumission", "Date_Proposition", "Date_Go_NoGo_SDID", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Organisation"];
+const BRM_IMPORT_DATES = ["Date_de_soumission", "Date_Proposition", "Date_Go_NoGo_SDID", "Date_MVP_previsionnelle", "Date_MVP_realisee"];
 let brmImport = null; // { nomFichier, lignes:[...], masquerIdentiques, selection:Set }
 
 async function inflaterBrut(octets) {
@@ -6587,7 +6617,7 @@ function brmImportAnalyser(lignesXlsx, exclues) {
   exclues = exclues || new Set(); // v0.288 : colonnes exclues de la mise à jour
   if (!lignesXlsx.length) throw new Error("Le fichier est vide.");
   const entetes = (lignesXlsx[0] || []).map(c => brmImportNorm(brmImportTexte(c))), colIdx = {};
-  BRM_COLONNES.forEach(([cle, lib]) => { const i = entetes.findIndex(h => h === brmImportNorm(lib) || h === brmImportNorm(cle)); if (i >= 0) colIdx[cle] = i; });
+  BRM_COLONNES.forEach(([cle, lib]) => { const i = entetes.findIndex(h => h === brmImportNorm(lib) || h === brmImportNorm(cle) || (cle === "Date_Go_NoGo_SDID" && h === brmImportNorm("Go/noGo SDID"))); if (i >= 0) colIdx[cle] = i; });
   if (colIdx.Ref_BRM === undefined && colIdx.Titre === undefined) throw new Error("Colonnes « Ref BRM » et « Titre » introuvables : le fichier n'a pas le format de l'export BRM.");
   const colRef = brmImportColRef();
   const parRef = new Map(), sansRef = [];
@@ -6659,7 +6689,7 @@ function brmImportRendre(message, erreur) {
     "<button type='button' data-bi='tout'>☑ Tout sélectionner (nouvelles + modifiées)</button><button type='button' data-bi='rien'>☐ Tout désélectionner</button>" +
     "<button type='button' data-bi='appliquer' class='bi-appliquer'" + (st.selection.size ? "" : " disabled") + ">✔ Appliquer la sélection (" + st.selection.size + ")</button>" +
     "<button type='button' data-bi='fermer'>Fermer</button></div>" +
-    "<div class='bi-aide'>Seules les colonnes Ref BRM, Statut, Titre, Objet, dates (entrée, Go/noGo, MVP) et Organisation sont importées. Une cellule vide dans l'Excel n'efface rien. Décochez l'en-tête d'une colonne pour l'exclure de la mise à jour. Demandeur, Porteur, Offres &amp; Services, 1er atelier et RIDA ne sont pas modifiés.</div>" +
+    "<div class='bi-aide'>Seules les colonnes Ref BRM, Statut, Titre, Objet, dates (entrée, proposition, GO/NOGO, MVP) et Organisation sont importées. Une cellule vide dans l'Excel n'efface rien. Décochez l'en-tête d'une colonne pour l'exclure de la mise à jour. Demandeur, Porteur, Offres &amp; Services, 1er atelier et RIDA ne sont pas modifiés.</div>" +
     "<div class='modale-msg" + (erreur ? " erreur" : "") + "' id='bi-msg'>" + escapeHtml(message || "") + "</div>" +
     "<div class='bi-defile'><table class='bi-table'><thead><tr><th></th><th>État</th><th>Demande</th>" + cols.map(c => "<th" + (st.exclues.has(c) ? " class='bi-th-exclue'" : "") + "><label title='Décocher pour exclure cette colonne de la mise à jour'><input type='checkbox' data-bi-col='" + c + "'" + (st.exclues.has(c) ? "" : " checked") + "> " + escapeHtml(lib(c)) + "</label></th>").join("") + "<th>Alertes</th></tr></thead><tbody>" +
     (visibles.length ? visibles.map(r => {
@@ -7685,7 +7715,7 @@ function construireParcoursStatuts(statuts, comptages, nbArchivees) {
     t(848, 40, "dont " + NOM_STATUT.support, { a: "start", fs: 9.5, i: 1, c: coul(NOM_STATUT.support).texte }) + pill(905, 40, n[NOM_STATUT.support] || 0, coul(NOM_STATUT.support).fond);
   sorties.forEach(s => { g += chemin(s.d, s.c, 5); });
   // jalons (losanges)
-  [[XN, "Entrée", "soumission"], [XG, "Go/NoGo", "Go/NoGo SDID"], [XQ, "1er atelier", "atelier RIDA"]].forEach(([x, titre, sous]) => {
+  [[XN, "Entrée", "soumission"], [XG, "GO/NOGO", "GO/NOGO"], [XQ, "1er atelier", "atelier RIDA"]].forEach(([x, titre, sous]) => {
     g += ligne(x, 130, x, 166, GRY, 1.2) + "<rect x='" + (x - 8) + "' y='109' width='16' height='16' fill='" + INDIGO + "' transform='rotate(45 " + x + " 117)'/>" +
       t(x, 98, titre, { fs: 10, b: 1, c: INDIGO }) + t(x, 86, sous, { fs: 8.5, i: 1, c: "#555a66" });
   });
@@ -7905,12 +7935,12 @@ function construireKanban() {
 }
 
 // ===== Kanban par jalons (v0.166) =====
-// Une demande = UNE colonne : celle du jalon le plus avancé atteint (Entrée → Go/NoGo → 1er atelier → MVP réalisée).
+// Une demande = UNE colonne : celle du jalon le plus avancé atteint (Entrée → GO/NOGO → 1er atelier → MVP réalisée).
 // Mêmes filtres que le kanban par statut. Sous chaque titre : durée moyenne / min / max (jours ouvrés) pour atteindre le
 // jalon depuis le précédent, sur les demandes du périmètre ayant les deux dates (dates incohérentes ignorées).
 const JALONS_KANBAN = [
-  { cle: "entree", titre: "Entrée", sans: "sans Go/NoGo", fond: "#e0f2fe", texte: "#075985", de: null, vers: null },
-  { cle: "gonogo", titre: "Go/NoGo", sans: "sans 1er atelier", fond: "#fef3c7", texte: "#92400e", de: "entree", vers: "gonogo" },
+  { cle: "entree", titre: "Entrée", sans: "sans GO/NOGO", fond: "#e0f2fe", texte: "#075985", de: null, vers: null },
+  { cle: "gonogo", titre: "GO/NOGO", sans: "sans 1er atelier", fond: "#fef3c7", texte: "#92400e", de: "entree", vers: "gonogo" },
   { cle: "atelier", titre: "1er atelier", sans: "sans MVP", fond: "#ede9fe", texte: "#5b21b6", de: "gonogo", vers: "atelier" },
   { cle: "mvp", titre: "MVP réalisée", sans: "", fond: "#dcfce7", texte: "#166534", de: "atelier", vers: "mvp" }
 ];
@@ -7921,7 +7951,7 @@ function jalonAtteint(d) { return d.mvp ? "mvp" : d.atelier ? "atelier" : d.gono
 function statsDureesJalon(lignes, de, vers) {
   const v = [];
   lignes.forEach(({ d }) => {
-    // Sans date de 1er atelier mais avec une date de MVP : la durée se calcule depuis le Go/NoGo.
+    // Sans date de 1er atelier mais avec une date de MVP : la durée se calcule depuis le GO/NOGO.
     const debut = (de === "atelier" && vers === "mvp" && !d.atelier) ? d.gonogo : d[de];
     if (debut && d[vers]) { const n = joursOuvresEntre(debut, d[vers]); if (n !== null) v.push(n); }
   });
@@ -7956,7 +7986,7 @@ function construireKanbanJalons() {
     const contenu = st
       ? "<b>⏱ moy. " + fmt(st.moy) + " j</b><span>min " + st.min + " · max " + st.max + " · " + st.n + " dem.</span>"
       : "<b>⏱</b><span>pas assez de dates</span>";
-    return "<div class='kj-pont' style='left:calc((100% + 8px) * " + (k + 1) + " / 4 - 4px);' title=\"" + escapeHtml("Durée entre « " + nomDe + " » et « " + nomVers + " » (jours ouvrés, demandes ayant les deux dates" + (j.vers === "mvp" ? " ; sans date de 1er atelier, calcul depuis le Go/NoGo" : "") + ")") + "\">" + contenu + "</div>";
+    return "<div class='kj-pont' style='left:calc((100% + 8px) * " + (k + 1) + " / 4 - 4px);' title=\"" + escapeHtml("Durée entre « " + nomDe + " » et « " + nomVers + " » (jours ouvrés, demandes ayant les deux dates" + (j.vers === "mvp" ? " ; sans date de 1er atelier, calcul depuis le GO/NOGO" : "") + ")") + "\">" + contenu + "</div>";
   }).join("");
   return "<div class='kj-interieur'><div class='kj-ponts'>" + ponts + "</div><div class='kj-grille'>" + colonnes + "</div></div>";
 }
@@ -8350,7 +8380,7 @@ function valeurCsvColonne(ligne, col) {
     case "Date_de_derniere_modification": { const t = epochDerniereModifDemande(ligne.id); return t === null ? "" : formaterDate(t); }
     case "Activite_rida": { const a = (activiteRidaCache && activiteRidaCache.get(ligne.id)) || { sem: 0, mois: 0, avant: 0 };
       return "7 j : " + a.sem + " / 8-30 j : " + a.mois + " / avant : " + a.avant; }
-    case "Date_de_soumission": case "Date_Go_NoGo_SDID": case "Date_MVP_previsionnelle": case "Date_MVP_realisee":
+    case "Date_de_soumission": case "Date_Proposition": case "Date_Go_NoGo_SDID": case "Date_MVP_previsionnelle": case "Date_MVP_realisee":
       return formaterDate(ligne[col]) || "";
     case "Date_1er_atelier": return formaterDate(datePremierAtelier(ligne.id)) || "";
     case "Organisation": return ligne.Organisation || "";
@@ -10168,7 +10198,7 @@ function iaContexteFiche(f) {
   L.push("Statut : " + (f.Statut || "—") + " | Priorité : " + (f.Priorite || "—") + " | Organisation : " + (f.Organisation || "—") + " | Réf BRM : " + (refBrm(f) || "—"));
   L.push("Points de douleurs : " + (typologiesDeLigne(f).join(", ") || "—") + " | Offres & Services : " + (long(f.Offres_Services, 300) || "—"));
   try { const e = etatsDeLigne(f).map(x => x.libelle); L.push("États : " + (e.join(", ") || "aucun")); } catch (e) { /* états indisponibles */ }
-  L.push("Jalons — Entrée : " + d(j.entree) + " | Go/NoGo SDID : " + d(j.gonogo) + " | 1er atelier : " + d(j.atelier) + " | MVP prévisionnel : " + d(f.Date_MVP_previsionnelle) + " | MVP réalisé : " + d(j.mvp) + " | Clôture : " + d(f.Date_de_cloture));
+  L.push("Jalons — Entrée : " + d(j.entree) + " | Proposition : " + d(f.Date_Proposition) + " | GO/NOGO : " + d(j.gonogo) + " | 1er atelier : " + d(j.atelier) + " | MVP prévisionnel : " + d(f.Date_MVP_previsionnelle) + " | MVP réalisé : " + d(j.mvp) + " | Clôture : " + d(f.Date_de_cloture));
   const pp = refListVersIds(f.Parties_prenantes_concernees).map(Number).filter(id => acteursParId[id]).map(id => nomActeurParId(id)).join(", ");
   L.push("Demandeur : " + (nomActeur(f.Sponsor) || "—") + " | Porteurs : " + (long(f.Porteurs, 300) || "—") + " | Parties prenantes : " + (pp || "—"));
   GROUPES_CHAMPS_IA.forEach(g => g.champs.forEach(c => { const t = long(f[c], 6000); if (t) L.push(libelleChampJournal(c) + " : " + t); }));
@@ -10309,7 +10339,7 @@ function afficherIa() {
 // (tous les champs renseignés + lignes RIDA), les lignes RIDA sans fiche et les acteurs. Pas de mails,
 // de téléphones ni d'images (remplacées par « [image] »).
 const CHAMPS_EXPORT_IGNORES = new Set(["id", "manualSort", "html_fiche", "Titre", "Ref_Emergence", "Date_de_modification"]);
-const CHAMPS_EXPORT_DATES = new Set(["Date_de_soumission", "Date_Go_NoGo_SDID", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Date_de_cloture"]);
+const CHAMPS_EXPORT_DATES = new Set(["Date_de_soumission", "Date_Proposition", "Date_Go_NoGo_SDID", "Date_MVP_previsionnelle", "Date_MVP_realisee", "Date_de_cloture"]);
 
 function exportTexteMarkdown(v) {
   // Texte libre conservé tel quel (markdown de l'utilisateur), mais : images retirées, titres rétrogradés en gras
@@ -10714,7 +10744,8 @@ function pptContexteLlm(ligne) {
   add("Synthèse de la demande", ligne.Synthese_de_la_demande);
   add("Synthèse de l'irritant et état de son traitement", ligne.Synthese_reformulation_de_l_irritant_et_etat_de_son_traitement);
   add("Main courante", ligne.Main_courante);
-  if (ligne.Date_Go_NoGo_SDID) L.push("Go/noGo SDID : " + formaterDate(ligne.Date_Go_NoGo_SDID));
+  if (ligne.Date_Proposition) L.push("Proposition : " + formaterDate(ligne.Date_Proposition));
+  if (ligne.Date_Go_NoGo_SDID) L.push("GO/NOGO : " + formaterDate(ligne.Date_Go_NoGo_SDID));
   if (ligne.Date_MVP_previsionnelle) L.push("MVP prévisionnel : " + formaterDate(ligne.Date_MVP_previsionnelle));
   if (ligne.Date_MVP_realisee) L.push("MVP réalisé : " + formaterDate(ligne.Date_MVP_realisee));
   if (ligne.Date_de_soumission) L.push("Date d'entrée : " + formaterDate(ligne.Date_de_soumission));
@@ -12101,7 +12132,7 @@ function kpisDemande(l) {
   };
 }
 const DEFINITIONS_KPI = [
-  { cle: "gonogo", libelle: "Date d'entrée → Go/noGo SDID", couleur: "#3b5bdb" },
+  { cle: "gonogo", libelle: "Date d'entrée → GO/NOGO", couleur: "#3b5bdb" },
   { cle: "mvp", libelle: "Date d'entrée → MVP réalisé", couleur: "#2b9348" },
   { cle: "atelier", libelle: "Date d'entrée → 1er atelier", couleur: "#e07b1f" }
 ];
@@ -12175,7 +12206,8 @@ function genererFriseRidaHtml(ligne, ridaLies) {
   if (!debut) return "";
   const cloture = Number(ligne.Date_de_cloture) || 0;
   const jalons = [{ t: debut, lib: "Entrée", cls: "debut" }];
-  if (Number(ligne.Date_Go_NoGo_SDID)) jalons.push({ t: Number(ligne.Date_Go_NoGo_SDID), lib: "Go/noGo", cls: "gonogo" });
+  if (Number(ligne.Date_Proposition)) jalons.push({ t: Number(ligne.Date_Proposition), lib: "Proposition", cls: "gonogo" });
+  if (Number(ligne.Date_Go_NoGo_SDID)) jalons.push({ t: Number(ligne.Date_Go_NoGo_SDID), lib: "GO/NOGO", cls: "gonogo" });
   if (Number(ligne.Date_MVP_previsionnelle)) jalons.push({ t: Number(ligne.Date_MVP_previsionnelle), lib: "MVP prévu", cls: "mvp-prev" });
   if (Number(ligne.Date_MVP_realisee)) jalons.push({ t: Number(ligne.Date_MVP_realisee), lib: "MVP réalisé", cls: "mvp-reel" });
   ateliers.forEach((a, i) => {

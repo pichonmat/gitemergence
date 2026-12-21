@@ -14,7 +14,7 @@ const STRUCTURE = [
     ["Priorite", "Choice"], ["Date_de_soumission", "Date"], ["Date_de_cloture", "Date"],
     ["Date_de_modification", "Date", "Date de modification"],
     ["Tag", "ChoiceList", "Tag"], ["Offres_Services", "ChoiceList", "Offres & Services"], ["Ref_Emergence", "Text", "Réf.", '"EMG-%04d" % $id', "formule"],
-    ["Date_Go_NoGo_SDID", "Date", "Go/noGo SDID"], ["Date_MVP_previsionnelle", "Date", "MVP (prévisionnel)"], ["Date_MVP_realisee", "Date", "MVP (réalisé)"]
+    ["Date_Proposition", "Date", "Proposition"], ["Date_Go_NoGo_SDID", "Date", "GO/NOGO"], ["Date_MVP_previsionnelle", "Date", "MVP (prévisionnel)"], ["Date_MVP_realisee", "Date", "MVP (réalisé)"]
   ] },
   { table: "Emergence_Acteurs", colonnes: [
     ["Nom_et_Prenom", "Text"], ["Organisation", "Text"], ["mail", "Text"], ["Role", "Text"]

@@ -141,11 +141,11 @@ Colonne ajoutée à `Emergence` (v0.143) : `Ref_Emergence` (`Text`, **formule** 
 
 ## Ajouts v0.120
 
-Colonnes ajoutées à `Emergence` (type `Date`) : `Date_Go_NoGo_SDID` (Go/noGo SDID), `Date_MVP_previsionnelle` (MVP prévisionnel), `Date_MVP_realisee` (MVP réalisé). `Date_de_soumission` est affichée « Date d'entrée » dans le widget (colonne inchangée).
+Colonnes ajoutées à `Emergence` (type `Date`) : `Date_Proposition` (Proposition, juste avant le GO/NOGO ; créée automatiquement par le widget v1.2 et initialisée avec la date du GO/NOGO), `Date_Go_NoGo_SDID` (GO/NOGO), `Date_MVP_previsionnelle` (MVP prévisionnel), `Date_MVP_realisee` (MVP réalisé). `Date_de_soumission` est affichée « Date d'entrée » dans le widget (colonne inchangée).
 
 Colonne ajoutée à `Emergence_Rida` : `Participants` (`RefList:Emergence_Acteurs`) — participants d'un atelier (ligne RIDA dont la description contient « tenue d'un atelier » ou commence par le flag 🛠️ ; ces lignes servent aussi à calculer la date du 1er atelier).
 
-KPI (jours ouvrés lundi–vendredi hors jours fériés français) : Date d'entrée → Go/noGo, Date d'entrée → MVP réalisé, Date d'entrée → premier atelier (date de l'atelier = Fait_le, sinon Pour_le).
+KPI (jours ouvrés lundi–vendredi hors jours fériés français) : Date d'entrée → GO/NOGO, Date d'entrée → MVP réalisé, Date d'entrée → premier atelier (date de l'atelier = Fait_le, sinon Pour_le).
 
 ## Emergence_BalInno (v0.128)
 
