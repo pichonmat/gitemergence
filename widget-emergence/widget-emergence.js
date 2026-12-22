@@ -1,6 +1,6 @@
-// Widget Emergence — v1.22
-// Numéro de release : <majeure>.<build> (1.22 = release majeure 1, build 22).
-const VERSION_WIDGET = "1.22";
+// Widget Emergence — v1.23
+// Numéro de release : <majeure>.<build> (1.23 = release majeure 1, build 23).
+const VERSION_WIDGET = "1.23";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -3989,27 +3989,36 @@ async function exporterDossier(type, id, bouton) {
 }
 
 // Selon le mode : aperçu sous la liste, ou fiche complète.
-// ----- Onglet « Pièces jointes » de la fiche (v1.22) -----
-// Table Emergence_PJ (ID2 → demande, Titre, Lien = colonne Attachments). Dépôt par l'API d'attachements du document Grist
-// (même serveur que le document : jeton fourni par grist.docApi.getAccessToken, aucune adresse externe).
+// ----- Onglet « Pièces jointes » de la fiche (v1.22, tableau + type + ligne RIDA v1.23) -----
+// Table Emergence_PJ (ID2 → demande, Titre, Lien = colonne Attachments, Type = colonne créée au besoin). Dépôt par l'API
+// d'attachements du document Grist (même serveur que le document : jeton fourni par grist.docApi.getAccessToken, aucune adresse externe).
+// Chaque dépôt ajoute à la demande UNE seule ligne RIDA (information) par jour, complétée si d'autres fichiers sont déposés le même jour.
 const TABLE_PJ = "Emergence_PJ";
-let pjEnAttente = [];   // { fichier, titre, idPj, erreur, etat, termine } — fichiers choisis, pas encore envoyés
-let pjEnvoiEnCours = false, pjDemandeId = null, pjMessage = { texte: "", erreur: false };
+const PREFIXE_RIDA_PJ = "Pièces jointes ajoutées : ";
+let pjEnAttente = [];   // { fichier, idPj, erreur, etat, termine } — fichiers choisis, pas encore envoyés
+let pjEnvoiEnCours = false, pjDemandeId = null, pjMessage = { texte: "", erreur: false }, pjTypeSaisi = "", pjColonneTypeTentee = false, pjTypesConnus = [];
 function pjTaille(o) { return o < 1024 ? o + " o" : o < 1048576 ? Math.round(o / 1024) + " Ko" : (o / 1048576).toFixed(1).replace(".", ",") + " Mo"; }
+function pjDateHeure(t) { if (!t) return "—"; const d = new Date((t > 1e11 ? t : t * 1000)); return d.toLocaleDateString("fr-FR") + " " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); }
 function pjAfficherMessage(texte, erreur) { pjMessage = { texte: texte || "", erreur: !!erreur }; const m = document.getElementById("pj-msg"); if (m) { m.textContent = pjMessage.texte; m.className = "pj-msg" + (erreur ? " erreur" : ""); } }
 async function pjLire(idDemande) {
   let t;
   try { t = await grist.docApi.fetchTable(TABLE_PJ); } catch (e) { return { absente: true, lignes: [] }; }
+  if (!("Type" in t) && !pjColonneTypeTentee) { // colonne « Type » absente : créée une fois (texte libre)
+    pjColonneTypeTentee = true;
+    try { await grist.docApi.applyUserActions([["AddColumn", TABLE_PJ, "Type", { type: "Text", isFormula: false, label: "Type" }]]); t = await grist.docApi.fetchTable(TABLE_PJ); } catch (e) { console.error("Création de la colonne Type (Emergence_PJ) impossible :", e); }
+  }
+  pjColonneTypeAbsente = !("Type" in t);
   let meta = null;
   try { meta = await grist.docApi.fetchTable("_grist_Attachments"); } catch (e) { /* métadonnées illisibles : noms seulement */ }
+  pjTypesConnus = Array.from(new Set((t.Type || []).map(x => String(x || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, "fr"));
   const lignes = [];
   (t.id || []).forEach((id, i) => {
     if (idDepuisRef(t.ID2 && t.ID2[i]) !== idDepuisRef(idDemande)) return;
     const liste = Array.isArray(t.Lien && t.Lien[i]) ? t.Lien[i].filter(x => typeof x === "number") : [];
     const fichiers = liste.map(att => { const k = meta ? meta.id.indexOf(att) : -1; return { att, nom: k >= 0 ? meta.fileName[k] : "fichier " + att, taille: k >= 0 ? meta.fileSize[k] : 0, date: k >= 0 ? meta.timeUploaded[k] : 0 }; });
-    lignes.push({ id, titre: t.Titre ? t.Titre[i] : "", fichiers });
+    lignes.push({ id, titre: t.Titre ? t.Titre[i] : "", type: t.Type ? String(t.Type[i] || "") : "", sansType: !t.Type, fichiers });
   });
-  lignes.sort((a, b) => a.id - b.id);
+  lignes.sort((a, b) => ((b.fichiers[0] && b.fichiers[0].date) || 0) - ((a.fichiers[0] && a.fichiers[0].date) || 0) || b.id - a.id);
   return { absente: false, lignes };
 }
 async function rafraichirOngletPj() {
@@ -4023,28 +4032,30 @@ async function rafraichirOngletPj() {
     zone.innerHTML = "<div class='pj-aide'>La table <b>" + TABLE_PJ + "</b> n'existe pas dans ce document. <button type='button' id='pj-creer-table' class='btn-secondaire'>Créer la table</button><span id='pj-msg' class='pj-msg'></span></div>";
     document.getElementById("pj-creer-table").addEventListener("click", async (e) => {
       e.target.disabled = true;
-      try { await grist.docApi.applyUserActions([["AddTable", TABLE_PJ, [{ id: "ID2", type: "Ref:Emergence", label: "ID" }, { id: "Titre", type: "Text" }, { id: "Lien", type: "Attachments" }]]]); rafraichirOngletPj(); }
+      try { await grist.docApi.applyUserActions([["AddTable", TABLE_PJ, [{ id: "ID2", type: "Ref:Emergence", label: "ID" }, { id: "Titre", type: "Text" }, { id: "Lien", type: "Attachments" }, { id: "Type", type: "Text" }]]]); pjColonneTypeTentee = true; rafraichirOngletPj(); }
       catch (err) { e.target.disabled = false; pjAfficherMessage("Création impossible : " + err.message, true); }
     });
     return;
   }
-  const ex = lignes.map(l => {
+  const listeTypes = "<datalist id='pj-types'>" + pjTypesConnus.map(t => "<option value=\"" + escapeHtml(t) + "\"></option>").join("") + "</datalist>";
+  const att = pjEnAttente.map((f, i) => "<div class='pj-att-ligne'><span>" + escapeHtml(f.fichier.name) + " <i>· " + pjTaille(f.fichier.size) + "</i></span><span class='pj-att-etat" + (f.erreur ? " erreur" : "") + "'>" + escapeHtml(f.erreur || f.etat || "") + "</span>" +
+    "<button type='button' class='pj-retirer' data-pj-retirer='" + i + "' title='Retirer' " + (pjEnvoiEnCours ? "disabled" : "") + ">✕</button></div>").join("");
+  const lignesHtml = lignes.map(l => {
     const f = l.fichiers[0];
-    return "<div class='pj-ligne' data-pj='" + l.id + "'><div class='pj-haut'><input type='text' class='pj-titre' data-pj-titre='" + l.id + "' maxlength='120' value=\"" + escapeHtml(l.titre || (f ? f.nom : "")) + "\" title='Cliquer pour renommer (Entrée pour valider)'>" +
-      (f ? "<a class='pj-ouvrir btn-secondaire' href='#' data-att='" + f.att + "' title='Ouvrir / télécharger'>⬇ Ouvrir</a>" : "") +
-      "<button type='button' class='pj-suppr' data-pj-suppr='" + l.id + "' title='Supprimer cette pièce jointe'>🗑</button></div>" +
-      "<div class='pj-info'>" + (f ? escapeHtml(f.nom) + " · " + pjTaille(f.taille) + (f.date ? " · ajoutée le " + escapeHtml(formaterDate(Math.floor(f.date > 1e11 ? f.date / 1000 : f.date))) : "") : "<i>fichier absent</i>") + "</div></div>";
-  }).join("") || "<div class='pj-vide'>Aucune pièce jointe.</div>";
-  const att = pjEnAttente.map((f, i) => "<div class='pj-ligne pj-att'><div class='pj-haut'><input type='text' class='pj-titre' data-pj-att='" + i + "' maxlength='120' value=\"" + escapeHtml(f.titre) + "\" aria-label='Titre' " + (pjEnvoiEnCours ? "disabled" : "") + ">" +
-    "<button type='button' class='pj-retirer' data-pj-retirer='" + i + "' title='Retirer' " + (pjEnvoiEnCours ? "disabled" : "") + ">✕</button></div><div class='pj-info" + (f.erreur ? " erreur" : "") + "'>" + escapeHtml(f.erreur || f.etat || f.fichier.name + " · " + pjTaille(f.fichier.size)) + "</div></div>").join("");
-  zone.innerHTML = "<label class='pj-zone' id='pj-zone'><input type='file' id='pj-fichiers' multiple><strong>Choisir des fichiers</strong> ou les déposer ici</label>" +
-    (att ? "<div class='pj-bloc-titre'>À envoyer</div>" + att + "<div class='pj-actions'><button type='button' id='pj-envoyer' class='btn-secondaire' " + (pjEnvoiEnCours ? "disabled" : "") + ">⬆ Envoyer (" + pjEnAttente.length + ")</button></div>" : "") +
-    "<span id='pj-msg' class='pj-msg" + (pjMessage.erreur ? " erreur" : "") + "'>" + escapeHtml(pjMessage.texte) + "</span>" +
-    "<div class='pj-bloc-titre'>Pièces jointes de la demande</div>" + ex;
+    return "<tr data-pj='" + l.id + "'><td class='pj-date'>" + escapeHtml(pjDateHeure(f && f.date)) + "</td>" +
+      "<td>" + (f ? "<a class='pj-ouvrir' href='#' data-att='" + f.att + "' title='Ouvrir / télécharger'>" + escapeHtml(f.nom) + "</a> <span class='pj-taille'>" + pjTaille(f.taille) + "</span>" : "<i>fichier absent</i>") + "</td>" +
+      "<td>" + (l.sansType ? "—" : "<input type='text' class='pj-type' data-pj-type='" + l.id + "' list='pj-types' maxlength='60' value=\"" + escapeHtml(l.type) + "\" placeholder='—' title='Type de la pièce (Entrée pour valider)'>") + "</td>" +
+      "<td class='pj-col-act'><button type='button' class='pj-suppr' data-pj-suppr='" + l.id + "' title='Supprimer cette pièce jointe'>🗑</button></td></tr>";
+  }).join("");
+  zone.innerHTML = listeTypes + "<div class='pj-depot'><label class='pj-zone' id='pj-zone'><input type='file' id='pj-fichiers' multiple><strong>Choisir des fichiers</strong> ou les déposer ici</label>" +
+    "<div class='pj-type-envoi'><label>Type <input type='text' id='pj-type-saisi' list='pj-types' maxlength='60' placeholder='ex. Cadrage, Compte rendu…' value=\"" + escapeHtml(pjTypeSaisi) + "\" " + (pjEnvoiEnCours ? "disabled" : "") + "></label>" +
+    (att ? "<button type='button' id='pj-envoyer' class='btn-secondaire' " + (pjEnvoiEnCours ? "disabled" : "") + ">⬆ Envoyer (" + pjEnAttente.length + ")</button>" : "") + "<span id='pj-msg' class='pj-msg" + (pjMessage.erreur ? " erreur" : "") + "'>" + escapeHtml(pjMessage.texte) + "</span></div>" +
+    (att ? "<div class='pj-att'>" + att + "</div>" : "") + "</div>" +
+    (lignes.length ? "<table class='pj-table'><thead><tr><th>Date d'upload</th><th>Nom du fichier</th><th>Type</th><th></th></tr></thead><tbody>" + lignesHtml + "</tbody></table>" : "<div class='pj-vide'>Aucune pièce jointe.</div>");
 }
 function pjAjouter(liste) {
   if (pjEnvoiEnCours) return;
-  Array.from(liste || []).forEach(fichier => pjEnAttente.push({ fichier, titre: (fichier.name.replace(/\.[^.]+$/, "") || fichier.name).slice(0, 120), erreur: "", etat: "" }));
+  Array.from(liste || []).forEach(fichier => pjEnAttente.push({ fichier, erreur: "", etat: "" }));
   pjAfficherMessage("");
   rafraichirOngletPj();
 }
@@ -4059,32 +4070,54 @@ async function pjTeleverser(fichier) {
   }
   return (await reponse.json())[0];
 }
+// Une seule ligne RIDA « Pièces jointes ajoutées » par demande et par jour : créée au premier dépôt, complétée ensuite.
+async function pjJournaliserRida(idDemande, noms) {
+  try { ridaToutes = tableVersLignes(await grist.docApi.fetchTable(TABLE_RIDA)); } catch (e) { /* cache existant */ }
+  const ajd = aujourdHuiEpoch();
+  const existante = ridaToutes.find(r => idDepuisRef(r.ID2) === idDemande && r.RIDA === "I" && Number(r.Fait_le) === ajd && String(r.Description || "").startsWith(PREFIXE_RIDA_PJ));
+  if (existante) {
+    const deja = String(existante.Description).slice(PREFIXE_RIDA_PJ.length).split(", ").filter(Boolean);
+    const tous = deja.concat(noms.filter(n => !deja.includes(n)));
+    if (tous.length === deja.length) return;
+    await appliquerActions([["UpdateRecord", TABLE_RIDA, existante.id, { Description: PREFIXE_RIDA_PJ + tous.join(", ") }]]);
+  } else {
+    await appliquerActions([["AddRecord", TABLE_RIDA, null, { ID2: idDemande, RIDA: "I", Pour_le: ajd, Fait_le: ajd, Description: PREFIXE_RIDA_PJ + noms.join(", ") }]]);
+  }
+}
 async function pjEnvoyer() {
   if (pjEnvoiEnCours || !pjEnAttente.length) return;
-  const idDemande = ligneSelectionneeId; pjEnvoiEnCours = true; let nb = 0;
+  const idDemande = ligneSelectionneeId, type = pjTypeSaisi.trim(); pjEnvoiEnCours = true; const envoyes = [];
   try {
     for (const f of pjEnAttente) {
       f.erreur = ""; f.etat = "Envoi en cours…"; await rafraichirOngletPj();
       try {
         if (!f.idPj) f.idPj = await pjTeleverser(f.fichier); // id conservé : un échec de création de ligne ne renvoie pas le fichier
-        await appliquerActions([["AddRecord", TABLE_PJ, null, { ID2: idDemande, Titre: f.titre.trim() || f.fichier.name, Lien: ["L", f.idPj] }]]);
-        f.termine = true; nb++;
-      } catch (err) { f.etat = ""; f.erreur = f.fichier.name + " : " + err.message; }
+        const champs = { ID2: idDemande, Titre: f.fichier.name.slice(0, 120), Lien: ["L", f.idPj] };
+        if (type && !pjColonneTypeAbsente) champs.Type = type;
+        await appliquerActions([["AddRecord", TABLE_PJ, null, champs]]);
+        f.termine = true; envoyes.push(f.fichier.name);
+      } catch (err) { f.etat = ""; f.erreur = err.message; }
     }
     pjEnAttente = pjEnAttente.filter(f => !f.termine);
-    pjAfficherMessage(pjEnAttente.length ? nb + " envoyée(s), " + pjEnAttente.length + " en échec" : (nb > 1 ? nb + " pièces jointes ajoutées" : "Pièce jointe ajoutée"), pjEnAttente.length > 0);
-  } finally { pjEnvoiEnCours = false; rafraichirOngletPj(); }
+    let msgRida = "";
+    if (envoyes.length) { try { await pjJournaliserRida(idDemande, envoyes); } catch (err) { msgRida = " (journal RIDA non mis à jour : " + err.message + ")"; } }
+    pjAfficherMessage((pjEnAttente.length ? envoyes.length + " envoyée(s), " + pjEnAttente.length + " en échec" : (envoyes.length > 1 ? envoyes.length + " pièces jointes ajoutées" : "Pièce jointe ajoutée")) + msgRida, pjEnAttente.length > 0 || !!msgRida);
+  } finally {
+    pjEnvoiEnCours = false;
+    if (envoyes.length) { const l = lignesEmergence.find(x => x.id === idDemande); if (l && ligneSelectionneeId === idDemande) afficherFiche(l); else rafraichirOngletPj(); } else rafraichirOngletPj();
+  }
 }
+let pjColonneTypeAbsente = false;
 (function initOngletPj() {
   const racine = document.getElementById("fiche-container"); if (!racine) return;
   racine.addEventListener("change", (e) => { if (e.target.id === "pj-fichiers") { pjAjouter(e.target.files); e.target.value = ""; } });
-  racine.addEventListener("input", (e) => { const i = e.target.getAttribute && e.target.getAttribute("data-pj-att"); if (i != null && pjEnAttente[i]) pjEnAttente[i].titre = e.target.value; });
-  racine.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.getAttribute && e.target.getAttribute("data-pj-titre")) e.target.blur(); });
-  racine.addEventListener("focusout", async (e) => {
-    const idp = e.target.getAttribute && e.target.getAttribute("data-pj-titre"); if (!idp) return;
-    const ligne = e.target.closest(".pj-ligne"); const v = e.target.value.trim().slice(0, 120);
-    if (e.target.defaultValue === e.target.value || !v) { if (!v) rafraichirOngletPj(); return; }
-    try { await appliquerActions([["UpdateRecord", TABLE_PJ, Number(idp), { Titre: v }]]); e.target.defaultValue = e.target.value; } catch (err) { pjAfficherMessage("Renommage impossible : " + err.message, true); }
+  racine.addEventListener("input", (e) => { if (e.target.id === "pj-type-saisi") pjTypeSaisi = e.target.value; });
+  racine.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.getAttribute && e.target.getAttribute("data-pj-type")) e.target.blur(); });
+  racine.addEventListener("focusout", async (e) => { // type d'une pièce déjà déposée : enregistré à la sortie du champ
+    const idp = e.target.getAttribute && e.target.getAttribute("data-pj-type"); if (!idp) return;
+    const v = e.target.value.trim().slice(0, 60);
+    if (e.target.defaultValue === e.target.value) return;
+    try { await appliquerActions([["UpdateRecord", TABLE_PJ, Number(idp), { Type: v }]]); e.target.defaultValue = e.target.value; } catch (err) { pjAfficherMessage("Type non enregistré : " + err.message, true); }
   });
   racine.addEventListener("click", async (e) => {
     const t = e.target;

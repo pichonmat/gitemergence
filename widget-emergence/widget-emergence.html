@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v1.22 -->
+<!-- Widget Emergence — v1.23 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -2123,16 +2123,19 @@
   .vue-suppr { border:none; background:none; cursor:pointer; opacity:.55; padding:2px 4px; } .vue-suppr:hover { opacity:1; }
   .vue-suppr.confirmer { background:#fee2e2; color:#991b1b; border-radius:4px; opacity:1; font-size:0.85em; }
   .vue-vide { color:#777; font-size:0.9em; padding:4px; }
-  .pj-zone { display:block; padding:18px 12px; text-align:center; cursor:pointer; border:2px dashed #929292; border-radius:6px; background:#f6f6f6; margin:6px 0 10px; }
+  .pj-zone { display:block; padding:14px 12px; text-align:center; cursor:pointer; border:2px dashed #929292; border-radius:6px; background:#f6f6f6; margin:6px 0 8px; }
   .pj-zone:hover, .pj-zone.survol, .pj-zone:focus-within { border-color:#1f6feb; background:#eaf2ff; }
-  .pj-zone input { position:absolute; width:1px; height:1px; opacity:0; } .pj-zone strong { color:#1f6feb; }
-  .pj-bloc-titre { font-weight:700; margin:12px 0 4px; color:#1a3a6b; }
-  .pj-ligne { padding:6px 0; border-bottom:1px solid #eee; } .pj-haut { display:flex; gap:8px; align-items:center; }
-  .pj-titre { flex:1; padding:5px 7px; border:1px solid transparent; border-radius:4px; font:inherit; background:transparent; } .pj-titre:hover, .pj-titre:focus { border-color:#929292; background:#fff; }
-  .pj-att .pj-titre { border-color:#929292; background:#fff; }
-  .pj-info { margin-top:2px; font-size:0.85em; color:#666; overflow-wrap:anywhere; } .pj-info.erreur, .pj-msg.erreur { color:#b91c1c; } .pj-msg { color:#18753c; margin-left:8px; }
-  .pj-ouvrir { text-decoration:none; white-space:nowrap; } .pj-suppr, .pj-retirer { border:1px solid #ccc; background:#fff; border-radius:4px; cursor:pointer; padding:3px 8px; }
-  .pj-suppr.confirmer { background:#fee2e2; color:#991b1b; border-color:#f3b4b4; } .pj-vide, .pj-aide { color:#777; padding:8px 0; } .pj-actions { margin:8px 0; }
+  .pj-zone input[type=file] { position:absolute; width:1px; height:1px; opacity:0; } .pj-zone strong { color:#1f6feb; }
+  .pj-type-envoi { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:6px; } .pj-type-envoi input { padding:4px 6px; }
+  .pj-att { margin:4px 0 10px; } .pj-att-ligne { display:flex; gap:10px; align-items:center; padding:3px 6px; background:#f8fafc; border-bottom:1px solid #eee; } .pj-att-ligne > span:first-child { flex:1; overflow-wrap:anywhere; } .pj-att-ligne i { color:#777; }
+  .pj-att-etat { color:#666; font-size:0.85em; } .pj-att-etat.erreur, .pj-msg.erreur { color:#b91c1c; } .pj-msg { color:#18753c; }
+  .pj-table { width:100%; border-collapse:collapse; margin-top:8px; } .pj-table th { text-align:left; background:#eef2f7; color:#1a3a6b; padding:6px 8px; border-bottom:2px solid #cbd5e1; }
+  .pj-table td { padding:5px 8px; border-bottom:1px solid #eee; vertical-align:middle; } .pj-date { white-space:nowrap; color:#444; } .pj-taille { color:#888; font-size:0.85em; }
+  .pj-ouvrir { color:#1f6feb; text-decoration:none; overflow-wrap:anywhere; } .pj-ouvrir:hover { text-decoration:underline; }
+  .pj-type { width:100%; padding:3px 6px; border:1px solid transparent; border-radius:4px; font:inherit; background:transparent; } .pj-type:hover, .pj-type:focus { border-color:#929292; background:#fff; }
+  .pj-col-act { width:1%; white-space:nowrap; text-align:right; }
+  .pj-suppr, .pj-retirer { border:1px solid #ccc; background:#fff; border-radius:4px; cursor:pointer; padding:3px 8px; }
+  .pj-suppr.confirmer { background:#fee2e2; color:#991b1b; border-color:#f3b4b4; } .pj-vide, .pj-aide { color:#777; padding:8px 0; }
 </style>
 
 <div class="modale-fond" id="modale-ppt-fond" style="display:none;">
