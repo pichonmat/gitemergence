@@ -1,4 +1,4 @@
-<!-- Widget Emergence — v1.21 -->
+<!-- Widget Emergence — v1.22 -->
 <div class="barre-mode-vue">
   <button type="button" id="tag-demandes" class="tag-mode tag-mode-demandes active">Demandes</button>
   <button type="button" id="tag-actions" class="tag-mode tag-mode-actions">Rida</button>
@@ -2123,6 +2123,16 @@
   .vue-suppr { border:none; background:none; cursor:pointer; opacity:.55; padding:2px 4px; } .vue-suppr:hover { opacity:1; }
   .vue-suppr.confirmer { background:#fee2e2; color:#991b1b; border-radius:4px; opacity:1; font-size:0.85em; }
   .vue-vide { color:#777; font-size:0.9em; padding:4px; }
+  .pj-zone { display:block; padding:18px 12px; text-align:center; cursor:pointer; border:2px dashed #929292; border-radius:6px; background:#f6f6f6; margin:6px 0 10px; }
+  .pj-zone:hover, .pj-zone.survol, .pj-zone:focus-within { border-color:#1f6feb; background:#eaf2ff; }
+  .pj-zone input { position:absolute; width:1px; height:1px; opacity:0; } .pj-zone strong { color:#1f6feb; }
+  .pj-bloc-titre { font-weight:700; margin:12px 0 4px; color:#1a3a6b; }
+  .pj-ligne { padding:6px 0; border-bottom:1px solid #eee; } .pj-haut { display:flex; gap:8px; align-items:center; }
+  .pj-titre { flex:1; padding:5px 7px; border:1px solid transparent; border-radius:4px; font:inherit; background:transparent; } .pj-titre:hover, .pj-titre:focus { border-color:#929292; background:#fff; }
+  .pj-att .pj-titre { border-color:#929292; background:#fff; }
+  .pj-info { margin-top:2px; font-size:0.85em; color:#666; overflow-wrap:anywhere; } .pj-info.erreur, .pj-msg.erreur { color:#b91c1c; } .pj-msg { color:#18753c; margin-left:8px; }
+  .pj-ouvrir { text-decoration:none; white-space:nowrap; } .pj-suppr, .pj-retirer { border:1px solid #ccc; background:#fff; border-radius:4px; cursor:pointer; padding:3px 8px; }
+  .pj-suppr.confirmer { background:#fee2e2; color:#991b1b; border-color:#f3b4b4; } .pj-vide, .pj-aide { color:#777; padding:8px 0; } .pj-actions { margin:8px 0; }
 </style>
 
 <div class="modale-fond" id="modale-ppt-fond" style="display:none;">

@@ -1,6 +1,6 @@
-// Widget Emergence — v1.21
-// Numéro de release : <majeure>.<build> (1.21 = release majeure 1, build 21).
-const VERSION_WIDGET = "1.21";
+// Widget Emergence — v1.22
+// Numéro de release : <majeure>.<build> (1.22 = release majeure 1, build 22).
+const VERSION_WIDGET = "1.22";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -3989,6 +3989,124 @@ async function exporterDossier(type, id, bouton) {
 }
 
 // Selon le mode : aperçu sous la liste, ou fiche complète.
+// ----- Onglet « Pièces jointes » de la fiche (v1.22) -----
+// Table Emergence_PJ (ID2 → demande, Titre, Lien = colonne Attachments). Dépôt par l'API d'attachements du document Grist
+// (même serveur que le document : jeton fourni par grist.docApi.getAccessToken, aucune adresse externe).
+const TABLE_PJ = "Emergence_PJ";
+let pjEnAttente = [];   // { fichier, titre, idPj, erreur, etat, termine } — fichiers choisis, pas encore envoyés
+let pjEnvoiEnCours = false, pjDemandeId = null, pjMessage = { texte: "", erreur: false };
+function pjTaille(o) { return o < 1024 ? o + " o" : o < 1048576 ? Math.round(o / 1024) + " Ko" : (o / 1048576).toFixed(1).replace(".", ",") + " Mo"; }
+function pjAfficherMessage(texte, erreur) { pjMessage = { texte: texte || "", erreur: !!erreur }; const m = document.getElementById("pj-msg"); if (m) { m.textContent = pjMessage.texte; m.className = "pj-msg" + (erreur ? " erreur" : ""); } }
+async function pjLire(idDemande) {
+  let t;
+  try { t = await grist.docApi.fetchTable(TABLE_PJ); } catch (e) { return { absente: true, lignes: [] }; }
+  let meta = null;
+  try { meta = await grist.docApi.fetchTable("_grist_Attachments"); } catch (e) { /* métadonnées illisibles : noms seulement */ }
+  const lignes = [];
+  (t.id || []).forEach((id, i) => {
+    if (idDepuisRef(t.ID2 && t.ID2[i]) !== idDepuisRef(idDemande)) return;
+    const liste = Array.isArray(t.Lien && t.Lien[i]) ? t.Lien[i].filter(x => typeof x === "number") : [];
+    const fichiers = liste.map(att => { const k = meta ? meta.id.indexOf(att) : -1; return { att, nom: k >= 0 ? meta.fileName[k] : "fichier " + att, taille: k >= 0 ? meta.fileSize[k] : 0, date: k >= 0 ? meta.timeUploaded[k] : 0 }; });
+    lignes.push({ id, titre: t.Titre ? t.Titre[i] : "", fichiers });
+  });
+  lignes.sort((a, b) => a.id - b.id);
+  return { absente: false, lignes };
+}
+async function rafraichirOngletPj() {
+  const zone = document.getElementById("fiche-pj"); if (!zone) return;
+  const id = ligneSelectionneeId;
+  if (pjDemandeId !== id) { pjEnAttente = []; pjDemandeId = id; pjMessage = { texte: "", erreur: false }; }
+  const { absente, lignes } = await pjLire(id);
+  if (id !== ligneSelectionneeId || !document.getElementById("fiche-pj")) return;
+  const btnTab = document.getElementById("tab-btn-pj-fiche"); if (btnTab) btnTab.textContent = "Pièces jointes" + (lignes.length ? " (" + lignes.length + ")" : "");
+  if (absente) {
+    zone.innerHTML = "<div class='pj-aide'>La table <b>" + TABLE_PJ + "</b> n'existe pas dans ce document. <button type='button' id='pj-creer-table' class='btn-secondaire'>Créer la table</button><span id='pj-msg' class='pj-msg'></span></div>";
+    document.getElementById("pj-creer-table").addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      try { await grist.docApi.applyUserActions([["AddTable", TABLE_PJ, [{ id: "ID2", type: "Ref:Emergence", label: "ID" }, { id: "Titre", type: "Text" }, { id: "Lien", type: "Attachments" }]]]); rafraichirOngletPj(); }
+      catch (err) { e.target.disabled = false; pjAfficherMessage("Création impossible : " + err.message, true); }
+    });
+    return;
+  }
+  const ex = lignes.map(l => {
+    const f = l.fichiers[0];
+    return "<div class='pj-ligne' data-pj='" + l.id + "'><div class='pj-haut'><input type='text' class='pj-titre' data-pj-titre='" + l.id + "' maxlength='120' value=\"" + escapeHtml(l.titre || (f ? f.nom : "")) + "\" title='Cliquer pour renommer (Entrée pour valider)'>" +
+      (f ? "<a class='pj-ouvrir btn-secondaire' href='#' data-att='" + f.att + "' title='Ouvrir / télécharger'>⬇ Ouvrir</a>" : "") +
+      "<button type='button' class='pj-suppr' data-pj-suppr='" + l.id + "' title='Supprimer cette pièce jointe'>🗑</button></div>" +
+      "<div class='pj-info'>" + (f ? escapeHtml(f.nom) + " · " + pjTaille(f.taille) + (f.date ? " · ajoutée le " + escapeHtml(formaterDate(Math.floor(f.date > 1e11 ? f.date / 1000 : f.date))) : "") : "<i>fichier absent</i>") + "</div></div>";
+  }).join("") || "<div class='pj-vide'>Aucune pièce jointe.</div>";
+  const att = pjEnAttente.map((f, i) => "<div class='pj-ligne pj-att'><div class='pj-haut'><input type='text' class='pj-titre' data-pj-att='" + i + "' maxlength='120' value=\"" + escapeHtml(f.titre) + "\" aria-label='Titre' " + (pjEnvoiEnCours ? "disabled" : "") + ">" +
+    "<button type='button' class='pj-retirer' data-pj-retirer='" + i + "' title='Retirer' " + (pjEnvoiEnCours ? "disabled" : "") + ">✕</button></div><div class='pj-info" + (f.erreur ? " erreur" : "") + "'>" + escapeHtml(f.erreur || f.etat || f.fichier.name + " · " + pjTaille(f.fichier.size)) + "</div></div>").join("");
+  zone.innerHTML = "<label class='pj-zone' id='pj-zone'><input type='file' id='pj-fichiers' multiple><strong>Choisir des fichiers</strong> ou les déposer ici</label>" +
+    (att ? "<div class='pj-bloc-titre'>À envoyer</div>" + att + "<div class='pj-actions'><button type='button' id='pj-envoyer' class='btn-secondaire' " + (pjEnvoiEnCours ? "disabled" : "") + ">⬆ Envoyer (" + pjEnAttente.length + ")</button></div>" : "") +
+    "<span id='pj-msg' class='pj-msg" + (pjMessage.erreur ? " erreur" : "") + "'>" + escapeHtml(pjMessage.texte) + "</span>" +
+    "<div class='pj-bloc-titre'>Pièces jointes de la demande</div>" + ex;
+}
+function pjAjouter(liste) {
+  if (pjEnvoiEnCours) return;
+  Array.from(liste || []).forEach(fichier => pjEnAttente.push({ fichier, titre: (fichier.name.replace(/\.[^.]+$/, "") || fichier.name).slice(0, 120), erreur: "", etat: "" }));
+  pjAfficherMessage("");
+  rafraichirOngletPj();
+}
+async function pjTeleverser(fichier) {
+  const acces = await grist.docApi.getAccessToken({ readOnly: false });
+  const donnees = new FormData(); donnees.append("upload", fichier, fichier.name);
+  const reponse = await fetch(acces.baseUrl + "/attachments?auth=" + encodeURIComponent(acces.token), { method: "POST", body: donnees, headers: { "X-Requested-With": "XMLHttpRequest" } });
+  if (!reponse.ok) {
+    if (reponse.status === 413) throw new Error("fichier trop volumineux pour ce serveur Grist");
+    const detail = await reponse.json().catch(() => ({}));
+    throw new Error(detail.error || "erreur HTTP " + reponse.status);
+  }
+  return (await reponse.json())[0];
+}
+async function pjEnvoyer() {
+  if (pjEnvoiEnCours || !pjEnAttente.length) return;
+  const idDemande = ligneSelectionneeId; pjEnvoiEnCours = true; let nb = 0;
+  try {
+    for (const f of pjEnAttente) {
+      f.erreur = ""; f.etat = "Envoi en cours…"; await rafraichirOngletPj();
+      try {
+        if (!f.idPj) f.idPj = await pjTeleverser(f.fichier); // id conservé : un échec de création de ligne ne renvoie pas le fichier
+        await appliquerActions([["AddRecord", TABLE_PJ, null, { ID2: idDemande, Titre: f.titre.trim() || f.fichier.name, Lien: ["L", f.idPj] }]]);
+        f.termine = true; nb++;
+      } catch (err) { f.etat = ""; f.erreur = f.fichier.name + " : " + err.message; }
+    }
+    pjEnAttente = pjEnAttente.filter(f => !f.termine);
+    pjAfficherMessage(pjEnAttente.length ? nb + " envoyée(s), " + pjEnAttente.length + " en échec" : (nb > 1 ? nb + " pièces jointes ajoutées" : "Pièce jointe ajoutée"), pjEnAttente.length > 0);
+  } finally { pjEnvoiEnCours = false; rafraichirOngletPj(); }
+}
+(function initOngletPj() {
+  const racine = document.getElementById("fiche-container"); if (!racine) return;
+  racine.addEventListener("change", (e) => { if (e.target.id === "pj-fichiers") { pjAjouter(e.target.files); e.target.value = ""; } });
+  racine.addEventListener("input", (e) => { const i = e.target.getAttribute && e.target.getAttribute("data-pj-att"); if (i != null && pjEnAttente[i]) pjEnAttente[i].titre = e.target.value; });
+  racine.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.getAttribute && e.target.getAttribute("data-pj-titre")) e.target.blur(); });
+  racine.addEventListener("focusout", async (e) => {
+    const idp = e.target.getAttribute && e.target.getAttribute("data-pj-titre"); if (!idp) return;
+    const ligne = e.target.closest(".pj-ligne"); const v = e.target.value.trim().slice(0, 120);
+    if (e.target.defaultValue === e.target.value || !v) { if (!v) rafraichirOngletPj(); return; }
+    try { await appliquerActions([["UpdateRecord", TABLE_PJ, Number(idp), { Titre: v }]]); e.target.defaultValue = e.target.value; } catch (err) { pjAfficherMessage("Renommage impossible : " + err.message, true); }
+  });
+  racine.addEventListener("click", async (e) => {
+    const t = e.target;
+    if (t.closest("#pj-envoyer")) { pjEnvoyer(); return; }
+    const ret = t.closest("[data-pj-retirer]"); if (ret) { if (!pjEnvoiEnCours) { pjEnAttente.splice(Number(ret.getAttribute("data-pj-retirer")), 1); rafraichirOngletPj(); } return; }
+    const ouv = t.closest(".pj-ouvrir");
+    if (ouv) { e.preventDefault(); const url = await urlAttachment(Number(ouv.getAttribute("data-att"))); window.open(url, "_blank", "noopener"); return; }
+    const sup = t.closest("[data-pj-suppr]");
+    if (sup) {
+      if (!sup.classList.contains("confirmer")) { sup.classList.add("confirmer"); sup.textContent = "Supprimer ?"; setTimeout(() => { if (sup.isConnected) { sup.classList.remove("confirmer"); sup.textContent = "🗑"; } }, 3000); return; }
+      sup.disabled = true;
+      try { await appliquerActions([["RemoveRecord", TABLE_PJ, Number(sup.getAttribute("data-pj-suppr"))]]); pjAfficherMessage("Pièce jointe supprimée"); }
+      catch (err) { pjAfficherMessage("Suppression impossible : " + err.message, true); }
+      rafraichirOngletPj();
+    }
+  });
+  // dépôt par glisser-déposer sur la zone (un fichier lâché ailleurs ne doit pas remplacer la page du widget)
+  document.addEventListener("dragover", (e) => { const z = document.getElementById("pj-zone"); if (!z) return; e.preventDefault(); z.classList.toggle("survol", z.contains(e.target)); });
+  document.addEventListener("dragleave", (e) => { const z = document.getElementById("pj-zone"); if (z && !e.relatedTarget) z.classList.remove("survol"); });
+  document.addEventListener("drop", (e) => { const z = document.getElementById("pj-zone"); if (!z) return; e.preventDefault(); z.classList.remove("survol"); if (z.contains(e.target)) pjAjouter(e.dataTransfer.files); });
+})();
+
 // ----- Onglet « Historique » de la fiche (v1.1) -----
 let histoFiltreAuteur = "", histoFiltreChamp = "";
 async function rafraichirOngletHistorique() {
@@ -4366,6 +4484,7 @@ function afficherFicheComplete(ligne) {
       <button class="tab-btn ${ongletActif === 'main-courante' ? 'active' : ''}" data-tab="main-courante">Main courante</button>
       <button class="tab-btn ${ongletActif === 'autres' ? 'active' : ''}" data-tab="autres">Autres champs</button>
       <button class="tab-btn ${ongletActif === 'messages' ? 'active' : ''}" data-tab="messages" id="tab-btn-messages-fiche">Messages</button>
+      <button class="tab-btn ${ongletActif === 'pj' ? 'active' : ''}" data-tab="pj" id="tab-btn-pj-fiche">Pièces jointes</button>
       <button class="tab-btn ${ongletActif === 'historique' ? 'active' : ''}" data-tab="historique" id="tab-btn-historique-fiche" title="Qui a modifié quoi, et quand">Historique</button>
     </div>
     <div class="tab-panel ${ongletActif === 'rida' ? 'active' : ''}" data-panel="rida">${ridaContenu}</div>
@@ -4389,10 +4508,12 @@ function afficherFicheComplete(ligne) {
       <ul class="liste-champs">${listeChamps}</ul>
     </div>
     <div class="tab-panel ${ongletActif === 'messages' ? 'active' : ''}" data-panel="messages"><div id="fiche-messages"></div></div>
+    <div class="tab-panel ${ongletActif === 'pj' ? 'active' : ''}" data-panel="pj"><div id="fiche-pj"></div></div>
     <div class="tab-panel ${ongletActif === 'historique' ? 'active' : ''}" data-panel="historique"><div id="fiche-historique"></div></div>
   `;
   rafraichirOngletMessagesFiche();
   if (ongletActif === "historique") rafraichirOngletHistorique();
+  rafraichirOngletPj(); // charge aussi le compteur de l'onglet
 
   conteneur.querySelectorAll(".tab-btn").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -4402,6 +4523,7 @@ function afficherFicheComplete(ligne) {
       btn.classList.add("active");
       conteneur.querySelector(".tab-panel[data-panel='" + ongletActif + "']").classList.add("active");
       if (ongletActif === "historique") rafraichirOngletHistorique();
+      if (ongletActif === "pj") rafraichirOngletPj();
     });
   });
 
@@ -5533,14 +5655,18 @@ document.getElementById("modale-acteur-valider").addEventListener("click", async
 // pas supprimés : ils peuvent concerner d'autres demandes, seul leur lien avec la fiche est retiré.
 async function planSuppressionDemande(id) {
   const rida = ridaToutes.filter(r => idDepuisRef(r.ID2) === id).map(r => r.id);
-  let images = [];
+  let images = [], pj = [];
   try {
     const t = await grist.docApi.fetchTable(TABLE_IMAGES);
     images = (t.id || []).filter((x, k) => Number(t.ID2 && t.ID2[k]) === id);
   } catch (e) { /* table images absente : rien à supprimer */ }
+  try {
+    const t = await grist.docApi.fetchTable(TABLE_PJ);
+    pj = (t.id || []).filter((x, k) => idDepuisRef(t.ID2 && t.ID2[k]) === id);
+  } catch (e) { /* table des pièces jointes absente : rien à supprimer */ }
   if (!messagesCharges) { try { await chargerMessages(); } catch (e) { /* ignoré */ } }
   const messages = messagesBrut.filter(m => m.demandes.includes(id));
-  return { rida, images, messages };
+  return { rida, images, pj, messages };
 }
 let planSuppr = null;
 document.getElementById("btn-supprimer-demande").addEventListener("click", async () => {
@@ -5552,6 +5678,7 @@ document.getElementById("btn-supprimer-demande").addEventListener("click", async
   const elements = [];
   if (planSuppr.rida.length) elements.push(n(planSuppr.rida.length, "ligne RIDA", "lignes RIDA"));
   if (planSuppr.images.length) elements.push(n(planSuppr.images.length, "image", "images"));
+  if (planSuppr.pj.length) elements.push(n(planSuppr.pj.length, "pièce jointe", "pièces jointes"));
   document.getElementById("modale-suppr-texte").textContent =
     "Voulez-vous vraiment supprimer la fiche « " + (ligne && ligne.Titre ? ligne.Titre : "Sans titre") + " » ?" +
     (elements.length ? " Seront aussi supprimés : " + elements.join(", ") + "." : "") +
@@ -5579,6 +5706,7 @@ document.getElementById("modale-suppr-valider").addEventListener("click", async 
     const actionsSuppression = [];
     if (plan.rida.length) actionsSuppression.push(["BulkRemoveRecord", TABLE_RIDA, plan.rida]);
     if (plan.images.length) actionsSuppression.push(["BulkRemoveRecord", TABLE_IMAGES, plan.images]);
+    if (plan.pj.length) actionsSuppression.push(["BulkRemoveRecord", TABLE_PJ, plan.pj]);
     plan.messages.forEach(m => {
       const reste = m.demandes.filter(x => x !== ligneSelectionneeId);
       actionsSuppression.push(["UpdateRecord", TABLE_MESSAGES, m.id, { Demandes: reste.length ? ["L"].concat(reste) : null }]);
