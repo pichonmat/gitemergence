@@ -14772,7 +14772,7 @@ $("btn-restituer").addEventListener("click", async () => {
 
 // ===================== Mail de suivi au demandeur (v1.24) =====================
 // Deux webhooks n8n : le premier reçoit la main courante et les actions du RIDA, et fait
-// rédiger le récapitulatif par le LLM ; le second, appelé après validation dans la popup, envoie le mail puis trace l'envoi dans la main courante.
+// rédiger le récapitulatif par le LLM ; le second, appelé après validation dans la popup, envoie le mail ; le widget trace ensuite l'envoi dans la main courante.
 // La rubrique « Actions à venir » est recopiée du RIDA par le widget, sans réécriture par le LLM.
 const PARAM_MAIL_WEBHOOK = "mail_suivi_webhook";
 const CLE_STOCKAGE_JETON_MAIL = "emergence_mail_suivi_jeton";
@@ -14860,7 +14860,7 @@ async function appelerWebhookMail(param, donnees) {
   return (Array.isArray(json) ? json[0] : json) || {};
 }
 
-// Notes transmises au LLM : sans les images ni les traces d'envois précédents (écrites par n8n).
+// Notes transmises au LLM : sans les images ni les traces d'envois précédents.
 function notesPourMail(texte) {
   return String(texte || "").split("\n").filter(l => !l.includes("✉️ Mail de suivi envoyé")).join("\n").replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim();
 }
@@ -14879,6 +14879,15 @@ function adresseSaisie(texte, contacts) {
   const m = t.match(/<([^<>]+)>$/);
   const mail = (m ? m[1] : t).trim();
   return /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(mail) ? mail : "";
+}
+
+// Ajoute la ligne datée à la main courante, relue juste avant pour ne pas écraser une saisie faite entre-temps.
+async function tracerMailSuivi(idDemande, a, cc, objet) {
+  const ligne = await lireDemandeFraiche(idDemande);
+  const d = new Date(), date = String(d.getDate()).padStart(2, "0") + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + d.getFullYear();
+  const trace = "**" + date + "** — ✉️ Mail de suivi envoyé à " + a.join(", ") + (cc.length ? " (copie : " + cc.join(", ") + ")" : "") + " — « " + objet + " »";
+  const avant = String(ligne.Main_courante || "").trimEnd();
+  await appliquerActions([["UpdateRecord", TABLE_PRINCIPALE, idDemande, { Main_courante: (avant ? avant + "\n\n" : "") + trace }]]);
 }
 
 async function lireDemandeFraiche(idDemande) {
@@ -14995,8 +15004,12 @@ async function ouvrirMailSuivi(idDemande) {
       return;
     }
     // Le mail est parti : on ne propose plus de renvoyer.
+    let trace = reponse.trace === true;
+    if (!trace) {
+      try { await tracerMailSuivi(idDemande, dest.a, dest.cc, objet); trace = true; } catch (e) { console.error("Mail de suivi, trace :", e); }
+    }
     envoiEnCours = false;
-    if (reponse.trace) fermer();
+    if (trace) fermer();
     else {
       el("mail-annuler").disabled = false; el("mail-annuler").textContent = "Fermer";
       message("Mail envoyé, mais la ligne n'a pas pu être ajoutée à la main courante : ajoutez-la à la main.", true);
