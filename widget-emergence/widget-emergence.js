@@ -14849,12 +14849,12 @@ async function appelerWebhookMail(param, donnees) {
   const url = String(lireParametreJson(param, "") || "").trim();
   if (!url) throw new Error("adresse non configurée : Paramètres → Messages");
   const jeton = lireJetonMail();
-  if (!jeton) throw new Error("jeton d'accès absent de ce navigateur : Paramètres → Messages");
-  const entetes = { "Content-Type": "application/json", "Authorization": "Bearer " + jeton };
+  const entetes = { "Content-Type": "application/json" };
+  if (jeton) entetes["Authorization"] = "Bearer " + jeton; // facultatif : seulement si le webhook n8n en demande un
   const rep = await fetch(url, { method: "POST", headers: entetes, body: JSON.stringify(donnees) });
   if (!rep.ok) {
     const detail = (await rep.text().catch(() => "")).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 150);
-    throw new Error("erreur " + rep.status + (detail ? " : " + detail : "") + (rep.status === 403 ? " — jeton envoyé : " + jeton.length + " caractères" : ""));
+    throw new Error("erreur " + rep.status + (detail ? " : " + detail : "") + (rep.status === 403 ? (jeton ? " — jeton envoyé : " + jeton.length + " caractères" : " — aucun jeton enregistré dans ce navigateur") : ""));
   }
   const json = await rep.json();
   return (Array.isArray(json) ? json[0] : json) || {};
@@ -15036,7 +15036,7 @@ async function ouvrirMailSuivi(idDemande) {
       if (champGen) await ecrireParametreJson(PARAM_MAIL_GENERATION, urlGen, "Webhook de génération du récapitulatif");
       await ecrireParametreJson(PARAM_MAIL_WEBHOOK, url, "Webhook d'envoi du mail de suivi");
       if (champModele) await ecrireParametreJson(PARAM_MAIL_MODELE, modele === MODELE_MAIL_DEFAUT ? "" : modele, "Modèle du mail de suivi");
-      msg.textContent = "Enregistré. Jeton : " + lireJetonMail().length + " caractères." + (garde ? "" : " Ce navigateur refuse de le conserver : à ressaisir après chaque rechargement."); msg.className = "modale-msg";
+      msg.textContent = "Enregistré." + (lireJetonMail() ? " Jeton : " + lireJetonMail().length + " caractères." : " Sans jeton.") + (garde || !lireJetonMail() ? "" : " Ce navigateur refuse de le conserver : à ressaisir après chaque rechargement."); msg.className = "modale-msg";
     } catch (e) { msg.textContent = "Erreur : " + e.message; msg.className = "modale-msg erreur"; }
   });
 })();
