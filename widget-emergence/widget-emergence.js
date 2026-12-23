@@ -1,6 +1,6 @@
 // Widget Emergence — v1.23
 // Numéro de release : <majeure>.<build> (1.23 = release majeure 1, build 23).
-const VERSION_WIDGET = "1.23";
+const VERSION_WIDGET = "1.24";
 // --- Configuration ---
 // Aucune adresse de serveur ni identifiant de document n'est écrit en dur : tout est dérivé de l'API Grist (jeton d'accès).
 const TABLE_PRINCIPALE = "Emergence";
@@ -4519,6 +4519,7 @@ function afficherFicheComplete(ligne) {
       <button class="tab-btn ${ongletActif === 'messages' ? 'active' : ''}" data-tab="messages" id="tab-btn-messages-fiche">Messages</button>
       <button class="tab-btn ${ongletActif === 'pj' ? 'active' : ''}" data-tab="pj" id="tab-btn-pj-fiche">Pièces jointes</button>
       <button class="tab-btn ${ongletActif === 'historique' ? 'active' : ''}" data-tab="historique" id="tab-btn-historique-fiche" title="Qui a modifié quoi, et quand">Historique</button>
+      <button type="button" class="btn-secondaire" id="btn-mail-suivi" title="Préparer le mail de suivi au demandeur (rien ne part sans confirmation)">✉️ Envoyer le suivi</button>
     </div>
     <div class="tab-panel ${ongletActif === 'rida' ? 'active' : ''}" data-panel="rida">${ridaContenu}</div>
     <div class="tab-panel ${ongletActif === 'brm' ? 'active' : ''}" data-panel="brm">
@@ -4547,6 +4548,7 @@ function afficherFicheComplete(ligne) {
   rafraichirOngletMessagesFiche();
   if (ongletActif === "historique") rafraichirOngletHistorique();
   rafraichirOngletPj(); // charge aussi le compteur de l'onglet
+  conteneur.querySelector("#btn-mail-suivi").addEventListener("click", () => ouvrirMailSuivi(ligne.id));
 
   conteneur.querySelectorAll(".tab-btn").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -10102,6 +10104,10 @@ function ouvrirParametres() {
   document.getElementById("param-version").textContent = "v" + VERSION_WIDGET;
   document.getElementById("param-journal-rida").checked = journalModificationsActif;
   const caMaj = document.getElementById("param-maj-auto"); if (caMaj) caMaj.checked = lireParametreJson("maj_auto", false) === true;
+  const champHook = document.getElementById("param-mail-webhook"); if (champHook) champHook.value = String(lireParametreJson(PARAM_MAIL_WEBHOOK, "") || "");
+  const champGen = document.getElementById("param-mail-generation"); if (champGen) champGen.value = String(lireParametreJson(PARAM_MAIL_GENERATION, "") || "");
+  const champModele = document.getElementById("param-mail-modele"); if (champModele) champModele.value = modeleMail();
+  const champJeton = document.getElementById("param-mail-jeton"); if (champJeton) champJeton.value = lireJetonMail();
   const champLien = document.getElementById("param-lien-base"); if (champLien) champLien.value = String(lireParametreJson(PARAM_LIEN_BASE, "") || "");
   document.getElementById("param-llm-fournisseur").value = FOURNISSEURS_LLM[cfg.fournisseur] ? cfg.fournisseur : "general";
   document.getElementById("param-llm-url").value = cfg.url || "";
@@ -14762,4 +14768,262 @@ $("btn-restituer").addEventListener("click", async () => {
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(maj).observe(nav);
   const sous = document.getElementById("sous-onglets-reporting"); // barre des sous-onglets du Reporting (collée sous la nav, v0.262)
   if (sous) { const maj2 = () => document.documentElement.style.setProperty("--hauteur-sous-onglets", sous.getBoundingClientRect().height + "px"); maj2(); window.addEventListener("resize", maj2); if (typeof ResizeObserver !== "undefined") new ResizeObserver(maj2).observe(sous); }
+})();
+
+// ===================== Mail de suivi au demandeur (v1.24) =====================
+// Deux webhooks n8n : le premier reçoit la main courante et les actions du RIDA, et fait
+// rédiger le récapitulatif par le LLM ; le second, appelé après validation dans la popup, envoie le mail puis trace l'envoi dans la main courante.
+// La rubrique « Actions à venir » est recopiée du RIDA par le widget, sans réécriture par le LLM.
+const PARAM_MAIL_WEBHOOK = "mail_suivi_webhook";
+const CLE_STOCKAGE_JETON_MAIL = "emergence_mail_suivi_jeton";
+const MAIL_SUIVI_EXPEDITEUR = "innovation-numerique-relations@interieur.gouv.fr";
+const MAIL_SUIVI_COPIE_BRM = "dtnum-brm-contacts@interieur.gouv.fr";
+let jetonMailMemoire = ""; // repli si le navigateur refuse localStorage
+// Le widget ajoute lui-même « Bearer » : on retire celui qui aurait été collé, et les espaces ou caractères invisibles.
+function nettoyerJetonMail(v) { return String(v || "").replace(/[\s\u200B-\u200D\uFEFF]+/g, " ").trim().replace(/^Bearer\s+/i, ""); }
+function lireJetonMail() {
+  let v = "";
+  try { v = window.localStorage.getItem(CLE_STOCKAGE_JETON_MAIL) || ""; } catch (e) { /* stockage indisponible */ }
+  return nettoyerJetonMail(v || jetonMailMemoire);
+}
+// Renvoie false si le jeton n'est gardé que jusqu'à la fermeture de la page.
+function sauverJetonMail(v) {
+  jetonMailMemoire = nettoyerJetonMail(v);
+  try { window.localStorage.setItem(CLE_STOCKAGE_JETON_MAIL, jetonMailMemoire); return true; } catch (e) { return false; }
+}
+
+// Référence BRM, ou chaîne vide (« 0 » signifie « à ajouter » : ce n'est pas une référence).
+function refBrmMail(ligne) {
+  const r = String(refBrm(ligne) || "").trim();
+  return r === "0" ? "" : r;
+}
+
+function objetMailSuivi(ligne) {
+  return ["Suite à notre échange", "EMG " + ligne.id, String(ligne.Titre || "").trim(), refBrmMail(ligne)].filter(Boolean).join(" - ");
+}
+
+// Actions du RIDA de la demande non encore réalisées, les plus proches d'abord (sans date en dernier).
+function actionsAVenir(rida, idDemande) {
+  return rida.filter(r => idDepuisRef(r.ID2) === idDemande && r.RIDA === "A" && !r.Fait_le)
+    .sort((a, b) => (Number(a.Pour_le) || Infinity) - (Number(b.Pour_le) || Infinity) || a.id - b.id);
+}
+
+function texteActionsMail(actions) {
+  if (!actions.length) return "Aucune action à venir.";
+  return actions.map(a => {
+    const details = [a.Porteur ? "porteur : " + a.Porteur : "", a.Pour_le ? "pour le " + formaterDate(a.Pour_le) : ""].filter(Boolean).join(", ");
+    return "- " + (String(a.Description || "").trim() || "(action sans description)") + (details ? " (" + details + ")" : "");
+  }).join("\n");
+}
+
+const PARAM_MAIL_MODELE = "mail_suivi_modele";
+const MODELE_MAIL_DEFAUT = [
+  "Bonjour,",
+  "",
+  "Merci pour notre échange au sujet de « {titre} » ({reference}). En voici le récapitulatif.",
+  "",
+  "{recapitulatif}",
+  "",
+  "Actions à venir",
+  "{actions}",
+  "",
+  "N'hésitez pas à nous répondre pour compléter ou corriger ces éléments.",
+  "",
+  "Bien cordialement,",
+  "L'équipe Émergence"
+].join("\n");
+
+function modeleMail() {
+  return String(lireParametreJson(PARAM_MAIL_MODELE, "") || "").trim() || MODELE_MAIL_DEFAUT;
+}
+
+// Remplacement en une passe : un texte inséré qui contiendrait une balise n'est pas réinterprété.
+function composerCorpsMail(ligne, recap, actions) {
+  const valeurs = { titre: String(ligne.Titre || "").trim(), reference: "EMG " + ligne.id, recapitulatif: recap, actions: texteActionsMail(actions) };
+  return modeleMail().replace(/\{(titre|reference|recapitulatif|actions)\}/g, (_, cle) => valeurs[cle]);
+}
+
+const PARAM_MAIL_GENERATION = "mail_suivi_generation";
+
+async function appelerWebhookMail(param, donnees) {
+  const url = String(lireParametreJson(param, "") || "").trim();
+  if (!url) throw new Error("adresse non configurée : Paramètres → Messages");
+  const jeton = lireJetonMail();
+  if (!jeton) throw new Error("jeton d'accès absent de ce navigateur : Paramètres → Messages");
+  const entetes = { "Content-Type": "application/json", "Authorization": "Bearer " + jeton };
+  const rep = await fetch(url, { method: "POST", headers: entetes, body: JSON.stringify(donnees) });
+  if (!rep.ok) {
+    const detail = (await rep.text().catch(() => "")).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 150);
+    throw new Error("erreur " + rep.status + (detail ? " : " + detail : "") + (rep.status === 403 ? " — jeton envoyé : " + jeton.length + " caractères" : ""));
+  }
+  const json = await rep.json();
+  return (Array.isArray(json) ? json[0] : json) || {};
+}
+
+// Notes transmises au LLM : sans les images ni les traces d'envois précédents (écrites par n8n).
+function notesPourMail(texte) {
+  return String(texte || "").split("\n").filter(l => !l.includes("✉️ Mail de suivi envoyé")).join("\n").replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim();
+}
+
+async function genererRecapMail(idDemande, notes, actions) {
+  const texte = String((await appelerWebhookMail(PARAM_MAIL_GENERATION, { demande: idDemande, notes, actions: texteActionsMail(actions) })).text || "").trim();
+  if (!texte) throw new Error("réponse vide");
+  return texte;
+}
+
+// Adresse saisie : e-mail seul, « Nom <e-mail> » ou nom exact d'un contact. Chaîne vide si rien de valide.
+function adresseSaisie(texte, contacts) {
+  const t = String(texte || "").trim();
+  const contact = contacts.find(c => c.libelle === t || c.nom.toLowerCase() === t.toLowerCase());
+  if (contact) return contact.mail;
+  const m = t.match(/<([^<>]+)>$/);
+  const mail = (m ? m[1] : t).trim();
+  return /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(mail) ? mail : "";
+}
+
+async function lireDemandeFraiche(idDemande) {
+  return tableVersLignes(await grist.docApi.fetchTable(TABLE_PRINCIPALE)).find(l => l.id === idDemande);
+}
+
+let mailSuiviOuvert = false;
+async function ouvrirMailSuivi(idDemande) {
+  if (mailSuiviOuvert) return;
+  mailSuiviOuvert = true;
+  const fond = document.createElement("div");
+  fond.className = "modale-fond"; fond.id = "modale-mail-suivi"; fond.style.display = "flex";
+  fond.innerHTML =
+    "<div class='modale-boite' style='width:720px;max-width:95vw;max-height:92vh;overflow:auto;'>" +
+    "<div class='modale-titre'>✉️ Mail de suivi</div>" +
+    "<div class='modale-champ'><label>Expéditeur</label><div>" + escapeHtml(MAIL_SUIVI_EXPEDITEUR) + "</div></div>" +
+    "<div class='modale-champ'><label>Destinataires</label><div id='mail-a'></div></div>" +
+    "<div class='modale-champ'><label>Copie</label><div id='mail-cc'></div></div>" +
+    "<div class='modale-champ'><label>Ajouter un destinataire</label><div style='display:flex;gap:6px;'>" +
+    "<input type='text' id='mail-ajout' list='mail-contacts' placeholder='Nom de contact ou adresse e-mail' style='flex:1;'><datalist id='mail-contacts'></datalist>" +
+    "<button type='button' class='btn-secondaire' id='mail-ajout-a'>+ Destinataire</button><button type='button' class='btn-secondaire' id='mail-ajout-cc'>+ Copie</button></div></div>" +
+    "<div class='modale-champ'><label>Objet</label><input type='text' id='mail-objet'></div>" +
+    "<div class='modale-champ'><label>Message</label><textarea id='mail-corps' rows='18' style='width:100%;box-sizing:border-box;'></textarea></div>" +
+    "<div class='modale-msg' id='mail-msg'>Préparation du mail…</div>" +
+    "<div style='display:flex;gap:8px;justify-content:flex-end;'>" +
+    "<button type='button' class='btn-secondaire' id='mail-annuler'>Annuler</button>" +
+    "<button type='button' class='btn-secondaire' id='mail-confirmer' disabled>Envoyer</button></div></div>";
+  document.body.appendChild(fond);
+  const el = id => fond.querySelector("#" + id);
+  const message = (texte, erreur) => { el("mail-msg").textContent = texte; el("mail-msg").className = "modale-msg" + (erreur ? " erreur" : ""); };
+  let ferme = false, envoiEnCours = false;
+  const fermer = () => { if (envoiEnCours) return; ferme = true; mailSuiviOuvert = false; fond.remove(); };
+  el("mail-annuler").addEventListener("click", fermer);
+  fond.addEventListener("mousedown", e => { if (e.target === fond) fermer(); });
+
+  // Destinataires : le demandeur et le BRM sont proposés d'office, les autres s'ajoutent ici.
+  const dest = { a: [], cc: [] };
+  let contacts = [];
+  const afficherDest = () => {
+    ["a", "cc"].forEach(type => {
+      const zone = el("mail-" + type);
+      zone.innerHTML = dest[type].map(m => "<span class='mail-puce' style='display:inline-block;background:#eef2ff;border-radius:12px;padding:2px 8px;margin:2px 4px 2px 0;'>" + escapeHtml(m) +
+        (m === MAIL_SUIVI_COPIE_BRM && brmAuto ? " <span title='Ajouté automatiquement : Ref BRM renseignée'>🔒</span>"
+          : " <button type='button' title='Retirer' data-mail=\"" + escapeHtml(m) + "\" style='border:none;background:none;cursor:pointer;padding:0 2px;'>×</button>") + "</span>").join("") || "—";
+      zone.querySelectorAll("button[data-mail]").forEach(b => b.addEventListener("click", () => {
+        dest[type] = dest[type].filter(m => m !== b.getAttribute("data-mail")); afficherDest();
+      }));
+    });
+  };
+  let brmAuto = false;
+  const ajouterDest = (type) => {
+    const mail = adresseSaisie(el("mail-ajout").value, contacts);
+    if (!mail) { message("Contact sans e-mail ou adresse invalide.", true); return; }
+    if (dest.a.concat(dest.cc).some(m => m.toLowerCase() === mail.toLowerCase())) { message("Cette adresse est déjà dans la liste.", true); return; }
+    dest[type].push(mail); el("mail-ajout").value = ""; message(""); afficherDest();
+  };
+  el("mail-ajout-a").addEventListener("click", () => ajouterDest("a"));
+  el("mail-ajout-cc").addEventListener("click", () => ajouterDest("cc"));
+  el("mail-ajout").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); ajouterDest("a"); } });
+
+  let ligne;
+  try {
+    await fileEcritures; // la saisie en cours (main courante, RIDA) est enregistrée avant lecture
+    ligne = await lireDemandeFraiche(idDemande);
+    const rida = tableVersLignes(await grist.docApi.fetchTable(TABLE_RIDA));
+    await chargerParametres();
+    if (ferme) return;
+    const actions = actionsAVenir(rida, idDemande);
+    const acteurs = tableVersLignes(await grist.docApi.fetchTable(TABLE_ACTEURS));
+    if (ferme) return;
+    contacts = acteurs.map(a => ({ id: a.id, nom: String(a.Nom_et_Prenom || "").trim(), mail: adresseSaisie(a.mail, []) })).filter(c => c.mail)
+      .map(c => Object.assign(c, { libelle: c.nom + " <" + c.mail + ">" }));
+    el("mail-contacts").innerHTML = contacts.map(c => "<option value=\"" + escapeHtml(c.libelle) + "\"></option>").join("");
+    const demandeurs = refListVersIds(ligne.Sponsor);
+    dest.a = [...new Set(contacts.filter(c => demandeurs.includes(c.id)).map(c => c.mail))];
+    brmAuto = !!refBrmMail(ligne);
+    if (brmAuto) dest.cc.push(MAIL_SUIVI_COPIE_BRM);
+    afficherDest();
+    el("mail-objet").value = objetMailSuivi(ligne);
+    let recap = "", alerte = "";
+    const notes = notesPourMail(ligne.Main_courante);
+    if (!notes) alerte = "Main courante vide : aucun récapitulatif généré.";
+    else {
+      try { recap = await genererRecapMail(idDemande, notes, actions); }
+      catch (e) { alerte = "Génération IA impossible (" + e.message + "). Rédigez le récapitulatif à la main."; }
+    }
+    if (ferme) return;
+    el("mail-corps").value = composerCorpsMail(ligne, recap, actions);
+    const url = String(lireParametreJson(PARAM_MAIL_WEBHOOK, "") || "").trim();
+    if (!url) { message("Envoi non configuré : Paramètres → Messages → Envoi du mail de suivi.", true); return; }
+    message(alerte || "Relisez et corrigez avant d'envoyer.", !!alerte);
+    el("mail-confirmer").disabled = false;
+  } catch (e) {
+    if (!ferme) message("Préparation impossible : " + e.message, true);
+    return;
+  }
+
+  el("mail-confirmer").addEventListener("click", async () => {
+    const objet = el("mail-objet").value.trim(), corps = el("mail-corps").value.trim();
+    if (el("mail-ajout").value.trim()) { message("Une adresse est saisie mais pas ajoutée : cliquez sur « + Destinataire » ou « + Copie », ou videz le champ.", true); return; }
+    if (!dest.a.length) { message("Ajoutez au moins un destinataire.", true); return; }
+    if (!objet || !corps) { message("L'objet et le message sont obligatoires.", true); return; }
+    envoiEnCours = true;
+    const verrouiller = v => fond.querySelectorAll("button, input, textarea").forEach(x => { x.disabled = v; });
+    verrouiller(true);
+    message("Envoi en cours…");
+    let reponse;
+    try {
+      reponse = await appelerWebhookMail(PARAM_MAIL_WEBHOOK, { demande: idDemande, a: dest.a, copie: dest.cc, objet, corps });
+      if (reponse.envoye !== true) throw new Error("réponse inattendue");
+    } catch (e) {
+      envoiEnCours = false; verrouiller(false);
+      message("Envoi non confirmé (" + e.message + "). Vérifiez que le mail n'est pas parti avant de réessayer.", true);
+      return;
+    }
+    // Le mail est parti : on ne propose plus de renvoyer.
+    envoiEnCours = false;
+    if (reponse.trace) fermer();
+    else {
+      el("mail-annuler").disabled = false; el("mail-annuler").textContent = "Fermer";
+      message("Mail envoyé, mais la ligne n'a pas pu être ajoutée à la main courante : ajoutez-la à la main.", true);
+    }
+    try { await rechargerEmergenceEtRafraichir(idDemande); } catch (e) { console.error("Mail de suivi, rechargement :", e); }
+  });
+}
+
+(function initParametresMail() {
+  const hook = document.getElementById("param-mail-webhook"), jeton = document.getElementById("param-mail-jeton"), btn = document.getElementById("param-mail-enregistrer");
+  if (!hook || !jeton || !btn) return;
+  btn.addEventListener("click", async () => {
+    const msg = document.getElementById("param-mail-msg");
+    const url = hook.value.trim();
+    if (url && !/^https:\/\//i.test(url)) { msg.textContent = "L'adresse doit commencer par https://"; msg.className = "modale-msg erreur"; return; }
+    try {
+      const garde = sauverJetonMail(jeton.value);
+      const champModele = document.getElementById("param-mail-modele");
+      const modele = champModele ? champModele.value.trim() : "";
+      if (modele && (!modele.includes("{recapitulatif}") || !modele.includes("{actions}"))) { msg.textContent = "Le modèle doit contenir {recapitulatif} et {actions}."; msg.className = "modale-msg erreur"; return; }
+      const champGen = document.getElementById("param-mail-generation");
+      const urlGen = champGen ? champGen.value.trim() : "";
+      if (urlGen && !/^https:\/\//i.test(urlGen)) { msg.textContent = "L'adresse de génération doit commencer par https://"; msg.className = "modale-msg erreur"; return; }
+      if (champGen) await ecrireParametreJson(PARAM_MAIL_GENERATION, urlGen, "Webhook de génération du récapitulatif");
+      await ecrireParametreJson(PARAM_MAIL_WEBHOOK, url, "Webhook d'envoi du mail de suivi");
+      if (champModele) await ecrireParametreJson(PARAM_MAIL_MODELE, modele === MODELE_MAIL_DEFAUT ? "" : modele, "Modèle du mail de suivi");
+      msg.textContent = "Enregistré. Jeton : " + lireJetonMail().length + " caractères." + (garde ? "" : " Ce navigateur refuse de le conserver : à ressaisir après chaque rechargement."); msg.className = "modale-msg";
+    } catch (e) { msg.textContent = "Erreur : " + e.message; msg.className = "modale-msg erreur"; }
+  });
 })();
